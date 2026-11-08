@@ -89,6 +89,21 @@ export function createGuardView(): GuardView {
   right.rotation.z = -0.5; // the arm comes forward and up a little (rotation about the shoulder)
   body.add(left, right);
 
+  // a soft glow at the flashlight's lens, so the light can be seen from far down a hall (additive, not fogged)
+  const glowCanvas = document.createElement("canvas");
+  glowCanvas.width = glowCanvas.height = 64;
+  const gg = glowCanvas.getContext("2d")!;
+  const grad = gg.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,240,200,1)");
+  grad.addColorStop(0.3, "rgba(255,225,170,0.45)");
+  grad.addColorStop(1, "rgba(255,210,150,0)");
+  gg.fillStyle = grad;
+  gg.fillRect(0, 0, 64, 64);
+  const glowTex = new THREE.CanvasTexture(glowCanvas);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, opacity: 0.9 }));
+  glow.scale.set(0.9, 0.9, 1);
+  glow.position.set(0.55, 0.95, -0.2);
+  root.add(glow);
   const light = new THREE.PointLight(0xffe2b0, 0, 9, 1.6);
   light.position.set(0.7, 1.15, -0.2);
   root.add(light);
@@ -111,6 +126,8 @@ export function createGuardView(): GuardView {
     dispose() {
       geos.forEach((geo) => geo.dispose());
       [uniform, shirt, skin, dark, metal, lens].forEach((m) => m.dispose());
+      glowTex.dispose();
+      glow.material.dispose();
     },
   };
 }
