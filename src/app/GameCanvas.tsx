@@ -17,7 +17,7 @@ export default function GameCanvas() {
   const [status, setStatus] = useState<PlayerStatus | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [subtitle, setSubtitle] = useState<string | null>(null);
-  const [ended, setEnded] = useState<"guard" | null>(null);
+  const [ended, setEnded] = useState<"guard" | "garage" | "main" | null>(null);
   const [note, setNote] = useState<{ title: string; body: string[] } | null>(null);
   const [monitor, setMonitor] = useState<{ label: string; index: number; total: number; glitch: number; clock: string } | null>(null);
   // Loading (the runtime reports it). ?loading=<0 to 1> holds the screen at that progress, for screenshots and design.
@@ -129,10 +129,10 @@ export default function GameCanvas() {
       {locked && status?.prompt && <div className="game-prompt">{notice ?? es.prompts[status.prompt]}</div>}
       {locked && !status?.prompt && notice && <div className="game-prompt">{notice}</div>}
       {ended && (
-        <div className="game-ending" role="dialog" aria-label={es.endingGuardTitle}>
+        <div className="game-ending" role="dialog" aria-label={es.endings[ended].title}>
           <div>
-            <h1>{es.endingGuardTitle}</h1>
-            <p>{es.endingGuardText}</p>
+            <h1>{es.endings[ended].title}</h1>
+            <p>{es.endings[ended].text}</p>
             <button onClick={() => window.location.reload()}>{es.restart}</button>
           </div>
         </div>

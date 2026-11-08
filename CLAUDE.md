@@ -137,7 +137,7 @@ There are two ways to win. Either one ends the game.
   - **Garage:** reach the payphone, intercom, or attendant booth, then the ramp out.
   - **Service corridor or dock door:** opens only after the mall has opened its sections in sequence.
 - **Exits fade as sanity drops,** so the player needs enough composure to find them.
-- **Count:** start with 3; any one wins. Build them in the order their areas get built, starting with the garage.
+- **Count:** start with 3; any one wins. Build them in the order their areas get built, starting with the garage. (First pass built: the garage (payphone, gate, ramp) and the main doors (go up when the exit is below); the rules are proposals awaiting Augusto's approval, see `docs/engine-architecture.md`. The third exit is not built.)
 - **Ending tone:** the player understood the mall and got out on their own.
 
 ## Current priority: vertical slice

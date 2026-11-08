@@ -5,7 +5,9 @@ import { AtriumTracker } from "./atrium";
 import { createAudio } from "./audio";
 import { NavGrid, type NavData } from "./nav";
 import { Doors } from "./doors";
-import { GARAGE, atGoal, generateGarage, resolveGarage, type GarageLayout } from "./garage-gen";
+import { EXIT_MIN, EXIT_FLAGS, LOBBY_ARRIVAL, MAIN_DOORS, atMainDoors, exitVisibility, mainDoorsRule, seesMainDoors } from "./exits";
+import { createExitView } from "./exit-view";
+import { GARAGE, atExit, atGoal, generateGarage, resolveGarage, type GarageLayout } from "./garage-gen";
 import { createGarageView, type GarageView } from "./garage-view";
 import { CAMERAS, Monitoring, SECURITY, consoleInReach } from "./security";
 import { createSecurityView } from "./security-view";
@@ -60,7 +62,7 @@ export interface RuntimeOptions {
   onNote?: (note: { title: string; body: string[] } | null) => void;
   /** The security monitors: what the screen overlay shows (the selected camera's label, a clock, how much static), or null when closed. */
   /** The game is won: the guard led the player out and the mall let them go. */
-  onEnding?: (ending: "guard") => void;
+  onEnding?: (ending: "guard" | "garage" | "main") => void;
   onMonitor?: (view: { label: string; index: number; total: number; glitch: number; clock: string } | null) => void;
   /** Loading progress for the loading screen: 0 to 1, `ready` once everything is loaded and warmed up, `error` if the mall could not load. */
   /** The game lowered the graphics preset by itself because frames were slow. */
@@ -255,6 +257,28 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   watchers.enabled = params.get("watchers") !== "off";
   const watchersView = createWatchersView();
   scene.add(watchersView.object);
+  // The elusive exits (exits.ts): the garage (answer the payphone, the gate rises, up the ramp) and the main doors (seen from the
+  // atrium railing; the way down leads elsewhere, the way UP from floor 2 opens them). Exits fade as sanity drops. `progress.exits`
+  // (saved) holds what was seen and opened. ?exit=main|garage opens that exit's last step at once (debug).
+  const exitView = createExitView();
+  scene.add(exitView.object);
+  const has = (flag: string) => progress.exits.includes(flag);
+  const mark = (flag: string) => {
+    if (!progress.exits.includes(flag)) progress.exits.push(flag);
+  };
+  let lastFloor = floor;
+  let mainSeenFor = 0;
+  let garageStage = 0; // 0 the phone rings, 1 answered (the gate is rising), 2 the gate is up
+  let garageGateT = 0;
+  let garageBoxes: GarageLayout["boxes"] = [];
+  const endGame = (kind: "guard" | "garage" | "main", delayMs: number) => {
+    if (ended) return;
+    ended = true;
+    setTimeout(() => {
+      options.onEnding?.(kind);
+      if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+    }, delayMs);
+  };
   // The guard's rounds and the guard ending (guard-rounds.ts): after the opening he is gone; once the player has scouted enough
   // he returns and patrols; audio cues come first. Meeting him (within 3.6 m, in sight) starts the escort to the main doors and
   // the ending. ?rounds=now brings him back at once, key B calls him near, ?roundsat=x,y,floor places him (screenshots).
@@ -322,6 +346,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const MALL_RETURN = { floor: 1, x: 13.5, y: 88 }; // back in the parking strip, north of the door
   /** In the garage, standing under a working tube counts as light for sanity (like a lit area did). */
   const litByTube = (lay: GarageLayout, x: number, y: number) => lay.lights.some((l) => l.state === "on" && Math.hypot(l.x - x, l.y - y) < 3.5);
+  let exitDebug = params.get("exit") ?? "";
   let roundsAtPending = params.has("roundsat");
   let watchersAtPending = params.has("watchersat");
   let girlAtPending = params.has("girlat");
@@ -512,6 +537,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (!saved || saved.area !== "mall") return false; // the garage is its own level, not built yet
     hiding.reset();
     guardScene?.finish(); // a load is not the opening
+    lastFloor = Math.min(2, Math.max(0, Math.floor((saved.height + 0.6) / FLOOR_HEIGHT)));
     opening = "skip";
     player.set(saved.x, saved.height, -saved.y);
     yaw = saved.yaw;
@@ -574,6 +600,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     hiding.reset();
     shadow?.reset(60);
     showArea("garage");
+    garageStage = 0;
+    garageBoxes = [...garage.layout.boxes]; // the gate is in the collision until the telephone has been answered
+    garage.view.setGate(0);
+    lastFloor = 0;
     const sp = garage.layout.spawn;
     floor = 0;
     player.set(sp.x, 0, -sp.y);
@@ -588,6 +618,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (area !== "garage") return;
     showArea("mall");
     sanity.setDrain("garage", 0);
+    lastFloor = floor;
   };
 
   /** She appears now, ahead of the player. False if there is nowhere in sight to put her. */
@@ -610,6 +641,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     closeNote();
     stopMonitoring();
     floor = toFloor;
+    lastFloor = toFloor;
     player.set(x, toFloor * FLOOR_HEIGHT, -y);
     yaw = toYaw;
     pitch = 0;
@@ -624,6 +656,19 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (fail.reason === "to_garage") {
       scouting.visitedGarage();
       enterGarage();
+      return;
+    }
+    if (fail.reason === "misled") {
+      // the way down never leads to the doors: it leads somewhere else on floors 2 or 3
+      const f = 1 + Math.floor(Math.random() * 2);
+      const spot = nav?.randomSpot(f, player.x, -player.z, 15, 70, Math.random) ?? null;
+      placePlayer(f, spot ? spot[0] : SPAWNS[f].x, spot ? spot[1] : SPAWNS[f].y, Math.random() * Math.PI * 2);
+      return;
+    }
+    if (fail.reason === "main_open") {
+      // the way up made no sense, and the mall opens the doors: the player is in the lobby, the doors glowing
+      mark(EXIT_FLAGS.mainOpen);
+      placePlayer(0, LOBBY_ARRIVAL.x, LOBBY_ARRIVAL.y, headingToYaw(Math.atan2(MAIN_DOORS[0].y - LOBBY_ARRIVAL.y, MAIN_DOORS[0].x - LOBBY_ARRIVAL.x)));
       return;
     }
     if (fail.reason === "escort") {
@@ -736,6 +781,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const jump = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
     if (jump !== undefined) {
       floor = jump;
+      lastFloor = jump;
       hiding.reset();
       guardScene?.finish();
       opening = "skip";
@@ -847,7 +893,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       player.x += velocity.x * dt;
       player.z += velocity.y * dt;
       if (area === "garage" && garage) {
-        const [gx, gy] = resolveGarage(garage.layout.boxes, player.x, -player.z, PLAYER_RADIUS);
+        const [gx, gy] = resolveGarage(garageBoxes, player.x, -player.z, PLAYER_RADIUS);
         player.x = gx;
         player.z = -gy;
       } else walk.collide();
@@ -881,6 +927,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         rounds.facing = Math.atan2(-player.z - at[1], player.x - at[0]);
       }
     }
+    if (exitDebug && warmDone && nav) {
+      const which = exitDebug;
+      exitDebug = "";
+      if (which === "main") {
+        mark(EXIT_FLAGS.mainSeen);
+        mark(EXIT_FLAGS.mainOpen);
+        placePlayer(0, LOBBY_ARRIVAL.x, LOBBY_ARRIVAL.y, headingToYaw(Math.atan2(MAIN_DOORS[0].y - LOBBY_ARRIVAL.y, MAIN_DOORS[0].x - LOBBY_ARRIVAL.x)));
+      }
+    }
     if (monitorStart && warmDone && nav) {
       monitorStart = false;
       monitoring.enter();
@@ -907,6 +962,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (startInGarage && garage && warmDone) {
       startInGarage = false;
       enterGarage();
+      if (params.get("garagestage") === "2" && garage) {
+        // debug (screenshots): the gate is already up
+        garageStage = 2;
+        garageBoxes = garageBoxes.filter((b) => b !== garage!.layout.gate);
+        garage.view.setGate(1);
+      }
       if (params.has("x") && params.has("y")) {
         // debug (screenshots): ?x ?y ?yaw ?pitch place the player inside the garage, in garage plan coordinates
         player.set(num("x", 0), 0, -num("y", 0));
@@ -920,14 +981,35 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (area === "garage" && garage) {
       const lay = garage.layout;
       sanity.setDrain("garage", GARAGE_DRAIN);
+      const vis = exitVisibility(sanity.level); // exits fade as sanity drops
+      garage.view.setExitStrength(vis);
       if (dt > 0 && !fail.locked) {
-        ringTimer += dt;
-        if (ringTimer >= 3.4) {
-          ringTimer = 0;
-          audio.ring(lay.goal.x, 1.2, -lay.goal.y);
+        if (garageStage === 0) {
+          ringTimer += dt;
+          if (ringTimer >= 3.4) {
+            ringTimer = 0;
+            if (vis > 0.05) audio.ring(lay.goal.x, 1.2, -lay.goal.y); // at the bottom of sanity even the ring is gone
+          }
+          if (atGoal(lay, player.x, -player.z) && vis >= EXIT_MIN) {
+            // the telephone is answered: a voice, and the gate begins to rise
+            garageStage = 1;
+            garageGateT = 0;
+            options.onSubtitle?.(es.garagePhone);
+            setTimeout(() => options.onSubtitle?.(null), 3600);
+            audio.creak(lay.gate.x0, 1.2, -(lay.gate.y0 + lay.gate.y1) / 2);
+          }
+        } else if (garageStage === 1) {
+          garageGateT += dt;
+          garage.view.setGate(Math.min(1, Math.max(0, (garageGateT - 1.5) / 3))); // a beat of silence, then three seconds up
+          if (garageGateT >= 4.5) {
+            garageStage = 2;
+            garageBoxes = garageBoxes.filter((b) => b !== lay.gate);
+            mark(EXIT_FLAGS.garageOpen);
+          }
+        } else if (atExit(lay, player.x, -player.z) && vis >= EXIT_MIN) {
+          endGame("garage", 1500);
         }
-        if (atGoal(lay, player.x, -player.z) && fail.trigger("to_mall")) options.onNotice?.("garageDone");
-        else if (sanity.level <= 0.02 && fail.trigger("faint")) options.onNotice?.("caught");
+        if (sanity.level <= 0.02 && fail.trigger("faint")) options.onNotice?.("caught");
       }
       garage.view.update(now / 1000);
     }
@@ -1045,6 +1127,24 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       sanity.setDrain("watchers", 0);
       watchersView.update([], now / 1000);
     }
+    // The main doors: seen from the atrium railing, ruled by the stairs, glowing once open, the way out at them.
+    if (area === "mall") {
+      if (dt > 0 && !fail.locked && !ended) {
+        if (floor !== lastFloor) {
+          const rule = mainDoorsRule(lastFloor, floor, has(EXIT_FLAGS.mainSeen), has(EXIT_FLAGS.mainOpen));
+          lastFloor = floor;
+          if (rule === "elsewhere") fail.trigger("misled");
+          else if (rule === "open") fail.trigger("main_open");
+        }
+        if (!has(EXIT_FLAGS.mainSeen)) {
+          mainSeenFor = seesMainDoors(floor, player.x, -player.z, yawToHeading(yaw)) ? mainSeenFor + dt : 0;
+          if (mainSeenFor > 1) mark(EXIT_FLAGS.mainSeen); // looked at the doors far below for a second
+        }
+        const vis = exitVisibility(sanity.level);
+        if (has(EXIT_FLAGS.mainOpen) && floor === 0 && atMainDoors(player.x, -player.z) && vis >= EXIT_MIN) endGame("main", 1200);
+      }
+      exitView.update(has(EXIT_FLAGS.mainOpen) && floor === 0, exitVisibility(sanity.level), now / 1000);
+    } else exitView.update(false, 0, 0);
     // The guard's rounds: scouting, his return, cues, the meeting, the escort and the ending.
     if (area === "mall" && nav && !ended) {
       if (dt > 0 && !fail.locked) {
@@ -1086,13 +1186,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
             options.onSubtitle?.(es.guardWaiting);
             setTimeout(() => options.onSubtitle?.(null), 2800);
           } else if (ev.type === "arrived") {
-            ended = true;
             options.onSubtitle?.(es.guardArrived);
             progress.guard = 3;
-            setTimeout(() => {
-              options.onEnding?.("guard");
-              if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-            }, 2800);
+            endGame("guard", 2800);
           }
         }
         if (meet) {
@@ -1224,6 +1320,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       stats?.remove();
       blackout.remove();
       guardView.dispose();
+      exitView.dispose();
       securityView.dispose();
       notesView.dispose();
       girlView.dispose();
