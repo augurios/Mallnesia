@@ -26,6 +26,7 @@ import { setBakedAO, styleBlockout } from "./materials";
 import { LoadProgress } from "./load-progress";
 import { NoiseDirector, pickNoiseSpot } from "./night-noise";
 import { createNoiseWorld, type NoiseWorld } from "./noise-view";
+import { isTouchDevice, lookDelta } from "./touch";
 import { createPost } from "./post";
 import { loadProps, type Props } from "./props";
 import { Sanity, stillLook } from "./sanity";
@@ -72,6 +73,13 @@ export interface RuntimeOptions {
 
 export interface Runtime {
   requestLock(): void;
+  /** True on a phone or tablet: the game then shows touch controls and does not use the pointer lock. */
+  readonly isTouch: boolean;
+  /** Touch: the walking stick (forward and strafe -1 to 1, run), the look drag in pixels, a button, and pause. */
+  setTouchMove(forward: number, strafe: number, run: boolean): void;
+  touchLook(dx: number, dy: number): void;
+  touchPress(button: "interact" | "flashlight" | "left" | "right"): void;
+  touchPause(): void;
   getQuality(): QualityLevel;
   /** Applies a preset right away and remembers it for next time. */
   setQuality(level: QualityLevel): void;
@@ -143,6 +151,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
 
   renderer.toneMappingExposure = parseFloat(params.get("exposure") ?? "") || 1.6; // debug: ?exposure=<number>
   const ambientLevel = parseFloat(params.get("ambient") ?? "");
+  const isTouch = params.get("touch") === "1" || isTouchDevice({ coarsePointer: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, maxTouchPoints: navigator.maxTouchPoints, mobileUA: /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) }); // debug: ?touch=1 forces touch mode
+  const touchMove = { forward: 0, strafe: 0, run: false };
   const exploration = params.get("epx") === "1"; // debug: ?epx=1 is exploration mode: the flashlight never runs out
   const lodOverride = parseFloat(params.get("lod") ?? ""); // debug: ?lod=<meters> (0 draws every kit piece far, 999 near)
   // debug: ?stats=1 shows triangles and draw calls per frame (all passes) in the corner
@@ -805,14 +815,22 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     yaw -= e.movementX * speed;
     pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * speed));
   };
-  const onLockChange = () => {
-    locked = document.pointerLockElement === renderer.domElement;
+  const setLocked = (value: boolean) => {
+    locked = value;
     skipMouse = true;
     closeNote();
     stopMonitoring();
     keys.clear();
+    touchMove.forward = touchMove.strafe = 0;
+    touchMove.run = false;
     velocity.set(0, 0); // resume from standing still, never mid-stride
     options.onLockChange?.(locked);
+  };
+  const onLockChange = () => setLocked(document.pointerLockElement === renderer.domElement);
+  /** A key press from a touch button: the same as the keyboard, without leaving the key held. */
+  const press = (code: string) => {
+    onKeyDown({ code, repeat: false } as KeyboardEvent);
+    keys.delete(code);
   };
   const resize = () => {
     const w = root.clientWidth || window.innerWidth;
@@ -872,14 +890,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (hiding.active) flashOn = false;
     // The velocity eases toward what the keys ask for, so starting, stopping and turning a corner never jolt.
     const stand = fail.locked || reading !== null || monitoring.active || meet !== null || ended; // reading a note, or going down: no walking
-    const forward = stand ? 0 : (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
-    const strafe = stand ? 0 : (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
+    const forward = stand ? 0 : Math.max(-1, Math.min(1, (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) + touchMove.forward));
+    const strafe = stand ? 0 : Math.max(-1, Math.min(1, (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0) + touchMove.strafe));
     const moving = !pose && (forward !== 0 || strafe !== 0);
-    const running = moving && (keys.has("ShiftLeft") || keys.has("ShiftRight"));
+    const running = moving && (keys.has("ShiftLeft") || keys.has("ShiftRight") || touchMove.run);
     let targetX = 0;
     let targetZ = 0;
     if (moving) {
-      const speed = (running ? RUN_SPEED : WALK_SPEED) / Math.hypot(forward, strafe);
+      const hyp = Math.hypot(forward, strafe);
+      const speed = ((running ? RUN_SPEED : WALK_SPEED) * Math.min(1, hyp)) / hyp; // a thumb stick pulled halfway walks at half speed
       targetX = (-Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * speed;
       targetZ = (-Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * speed;
     }
@@ -1278,7 +1297,29 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   return {
     requestLock() {
       audio.resume();
-      renderer.domElement.requestPointerLock();
+      if (isTouch) setLocked(true); // no pointer lock on a phone: playing is just a state
+      else renderer.domElement.requestPointerLock();
+    },
+    isTouch,
+    setTouchMove(forward, strafe, run) {
+      touchMove.forward = Math.max(-1, Math.min(1, forward));
+      touchMove.strafe = Math.max(-1, Math.min(1, strafe));
+      touchMove.run = run;
+    },
+    touchLook(dx, dy) {
+      if (!locked || monitoring.active) return;
+      const d = lookDelta(dx, dy, view.sensitivity);
+      yaw += d.yaw;
+      pitch = Math.max(-1.4, Math.min(1.4, pitch + d.pitch));
+    },
+    touchPress(button) {
+      if (!locked) return;
+      if (button === "interact") press("KeyE");
+      else if (button === "flashlight") press("KeyF");
+      else press(button === "left" ? "KeyA" : "KeyD"); // switching cameras at the monitors
+    },
+    touchPause() {
+      if (isTouch && locked) setLocked(false);
     },
     getQuality: () => quality,
     setQuality(level) {
