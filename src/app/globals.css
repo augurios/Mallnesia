@@ -241,6 +241,14 @@ body {
   pointer-events: none;
   z-index: 5
 }
+/* On a phone the bottom belongs to the stick and the buttons: the tip goes up top and may wrap. */
+.game-tip-touch {
+  top: 10%;
+  bottom: auto;
+  width: max-content;
+  max-width: min(80vw, 560px);
+  text-align: center;
+}
 
 .game-monitor {
   position: absolute;

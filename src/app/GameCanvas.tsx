@@ -126,7 +126,7 @@ export default function GameCanvas() {
           </label>
         </div>
       )}
-      {locked && tip && <div className="game-tip">{es.tips[tip]}</div>}
+      {locked && tip && <div className={isTouch ? "game-tip game-tip-touch" : "game-tip"}>{(isTouch ? es.touch.tips : es.tips)[tip]}</div>}
       {locked && monitor && (
         <div className="game-monitor" style={{ ["--glitch" as string]: monitor.glitch }} aria-label={monitor.label}>
           <div className="game-monitor-top">
@@ -136,25 +136,12 @@ export default function GameCanvas() {
             <span>{monitor.clock}</span>
           </div>
           <div className="game-monitor-bottom">
-            {monitor.index + 1} / {monitor.total} · {es.monitorHelp}
+            {monitor.index + 1} / {monitor.total} · {isTouch ? es.touch.monitorHelp : es.monitorHelp}
           </div>
         </div>
       )}
       {locked && isTouch && touchRuntime && <TouchControls runtime={touchRuntime} monitoring={monitor !== null} canInteract={status?.prompt != null} />}
       {isTouch && <div className="touch-portrait">{es.portrait}</div>}
-      {locked && monitor && (
-        <div className="game-monitor" style={{ ["--glitch" as string]: monitor.glitch }} aria-label={monitor.label}>
-          <div className="game-monitor-top">
-            <span>
-              <i className="game-monitor-rec" /> {monitor.label}
-            </span>
-            <span>{monitor.clock}</span>
-          </div>
-          <div className="game-monitor-bottom">
-            {monitor.index + 1} / {monitor.total} · {es.monitorHelp}
-          </div>
-        </div>
-      )}
       {locked && note && (
         <div className="game-note" role="dialog" aria-label={note.title}>
           <h2>{note.title}</h2>
@@ -164,7 +151,7 @@ export default function GameCanvas() {
         </div>
       )}
       {locked && subtitle && <div className="game-subtitle">{subtitle}</div>}
-      {locked && status?.prompt && <div className="game-prompt">{notice ?? (isTouch ? es.prompts[status.prompt].replace("Presiona E", "Toca «Usar»") : es.prompts[status.prompt])}</div>}
+      {locked && status?.prompt && <div className="game-prompt">{notice ?? (isTouch ? es.touch.prompts : es.prompts)[status.prompt]}</div>}
       {locked && !status?.prompt && notice && <div className="game-prompt">{notice}</div>}
       {ended && (
         <div className="game-ending" role="dialog" aria-label={es.endings[ended].title}>

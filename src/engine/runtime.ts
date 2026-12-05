@@ -781,6 +781,23 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const keys = new Set<string>();
   let locked = false;
   let touchPausedAt = -Infinity; // when the touch pause button was last used (see requestLock)
+  // Touch: "Toca para jugar" (a user gesture) also asks for fullscreen, which hides the address bar, and locks landscape.
+  // Android browsers and iPads allow it; an iPhone's Safari does not (only from the home screen), so failures are ignored.
+  // Leaving fullscreen (the back gesture) does not pause; the next tap to play asks for it again.
+  const enterFullscreen = () => {
+    const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    if (document.fullscreenElement || doc.webkitFullscreenElement) return;
+    const request = root.requestFullscreen?.bind(root) ?? root.webkitRequestFullscreen?.bind(root);
+    if (!request) return;
+    try {
+      Promise.resolve(request({ navigationUI: "hide" } as FullscreenOptions))
+        .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.("landscape"))
+        .catch(() => {});
+    } catch {
+      // not allowed here (an iframe without allowfullscreen, no gesture): play in the page as before
+    }
+  };
   let charge = 1;
   /** Near the guard on the way out, the player stands in his flashlight's light: the shadow sees them as if their own were on. */
   /** The legends hit harder on the walk out with the guard (escort.ts). */
@@ -1985,6 +2002,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     requestLock() {
       if (isTouch && performance.now() - touchPausedAt < 400) return; // the tap that paused must not also resume
       audio.resume();
+      if (isTouch) enterFullscreen();
       if (isTouch) setLocked(true); // no pointer lock on a phone: playing is just a state
       else renderer.domElement.requestPointerLock();
     },
