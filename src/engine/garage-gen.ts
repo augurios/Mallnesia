@@ -228,9 +228,14 @@ export const GARAGE = {
   RAMP_HOLE_FROM: 0.9,
   /** Standing this high (m) on a ramp, the player is above the ceiling, in the dark, and the world swaps to the next garage. */
   RAMP_SWAP: 1.9,
+  /** The way out: a roll-up gate in the east wall south of the booth, this wide (m) and this far from the booth's centre line, and the ramp beyond it. */
+  GATE_FROM: [-5.6, -2.2] as [number, number],
+  RAMP_LENGTH: 9,
+  RAMP_WIDTH_EXTRA: 0.3,
+  EXIT_R: 1.4,
 };
 
-export type BoxKind = "wall" | "column" | "car" | "van" | "booth" | "ramp" | "door" | "phone";
+export type BoxKind = "wall" | "column" | "car" | "van" | "booth" | "ramp" | "door" | "phone" | "gate";
 
 /** An axis-aligned block: collision and, in the view, the solid it is drawn as. */
 export interface Box {
@@ -302,6 +307,11 @@ export interface GarageLayout {
   /** The payphone beside the booth: the goal is reached within `r` of (x, y). */
   goal: { x: number; y: number; r: number };
   booth: { x0: number; x1: number; y0: number; y1: number };
+  /** The roll-up gate that closes the way out (in `boxes` while closed: the game removes it from the collision when the telephone has been answered) and the ramp beyond it. An arrival garage has none (a zero box, no ramp walls, an unreachable zone). */
+  gate: Box;
+  /** The ramp's side walls and end (collision), and the zone at its far end that is the way out. */
+  rampBoxes: Box[];
+  exitZone: { x: number; y: number; r: number };
   /** Ramps that climb into the ceiling, drawn as wedges: the box and the heading they rise toward. Each leads to another garage (`rampTouch`). */
   ramps: { box: Box; rise: number }[];
   /** A garage the player reaches by a ramp (no booth, no payphone, no ramps of its own): the way out is the first column. */
@@ -505,6 +515,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
 
   const boxes: Box[] = [];
   const W = GARAGE.WALL;
+  let gate: Box = { kind: "gate", x0: 0, x1: 0, y0: 0, y1: 0, top: 0 };
 
   // ---- walls: every cell edge is a wall, with a doorway (centred) where the maze opens it
   const wallX = (x: number, y0: number, y1: number) => boxes.push({ kind: "wall", x0: x - W / 2, x1: x + W / 2, y0, y1, top: HEIGHT });
@@ -516,7 +527,15 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
       const y1 = (j + 1) * CELL;
       const exitDoor = arrival && i === 0 && j === entryRow; // a garage reached by a ramp: the way out is an open doorway
       const open = exitDoor || (i > 0 && i < COLS && openE[j][i - 1]);
-      if (!open) wallX(x, y0, y1);
+      if (!arrival && i === COLS && j === goalRow) {
+        // the way out: the east wall has a gap here, closed by a roll-up gate
+        const gy0 = cy(j) + GARAGE.GATE_FROM[0];
+        const gy1 = cy(j) + GARAGE.GATE_FROM[1];
+        wallX(x, y0, gy0);
+        wallX(x, gy1, y1);
+        gate = { kind: "gate", x0: x - W / 2, x1: x + W / 2 + 0.15, y0: gy0, y1: gy1, top: HEIGHT };
+        boxes.push(gate);
+      } else if (!open) wallX(x, y0, y1);
       else {
         const g = exitDoor ? GARAGE.GAP : wideE[j][i - 1] ? GARAGE.GAP_WIDE : GARAGE.GAP;
         wallX(x, y0, cy(j) - g);
@@ -542,6 +561,18 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   // columns at every grid corner
   const C = GARAGE.COLUMN;
   for (let j = 0; j <= ROWS; j++) for (let i = 0; i <= COLS; i++) boxes.push({ kind: "column", x0: i * CELL - C / 2, x1: i * CELL + C / 2, y0: j * CELL - C / 2, y1: j * CELL + C / 2, top: HEIGHT });
+
+  // the ramp beyond the gate: two side walls and an end wall (collision), and the exit zone at its far end
+  const rampBoxes: Box[] = [];
+  const rx0 = COLS * CELL + W / 2;
+  const rx1 = rx0 + GARAGE.RAMP_LENGTH;
+  if (!arrival) {
+    rampBoxes.push({ kind: "wall", x0: rx0, x1: rx1, y0: gate.y0 - GARAGE.RAMP_WIDTH_EXTRA, y1: gate.y0, top: HEIGHT });
+    rampBoxes.push({ kind: "wall", x0: rx0, x1: rx1, y0: gate.y1, y1: gate.y1 + GARAGE.RAMP_WIDTH_EXTRA, top: HEIGHT });
+    rampBoxes.push({ kind: "wall", x0: rx1, x1: rx1 + W, y0: gate.y0 - GARAGE.RAMP_WIDTH_EXTRA, y1: gate.y1 + GARAGE.RAMP_WIDTH_EXTRA, top: HEIGHT });
+    boxes.push(...rampBoxes);
+  }
+  const exitZone = { x: rx1 - 1.5, y: (gate.y0 + gate.y1) / 2, r: arrival ? -1 : GARAGE.EXIT_R };
 
   // ---- what each cell holds
   const cars: Car[] = [];
@@ -733,6 +764,9 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
     stairDoor,
     goal,
     booth,
+    gate,
+    rampBoxes,
+    exitZone,
     ramps,
     arrival,
     landing,
@@ -817,6 +851,9 @@ export function rampHole(r: { box: Box; rise: number }): { x0: number; x1: numbe
 }
 
 /** Whether the player is at the payphone. */
+/** Whether the player is at the way out (the far end of the ramp beyond the gate). */
+export const atExit = (layout: GarageLayout, x: number, y: number) => Math.hypot(x - layout.exitZone.x, y - layout.exitZone.y) <= layout.exitZone.r;
+
 export const atGoal = (layout: GarageLayout, x: number, y: number) => Math.hypot(x - layout.goal.x, y - layout.goal.y) <= layout.goal.r;
 
 /**

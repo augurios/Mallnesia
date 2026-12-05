@@ -39,8 +39,13 @@ export const es = {
   // He sees none of what the mall shows the player on the way out: only someone who keeps stopping. Calm, a bit impatient.
   guardWaiting: ["¿Viene? No me gusta quedarme quieto aquí.", "¿Qué le pasa? Sígame, es por aquí.", "No se me quede atrás.", "Calma, aquí no hay nadie más. Venga.", "Ya casi llegamos, no se detenga."],
   guardArrived: "Ya llegamos. Salga, y no vuelva de noche.",
-  endingGuardTitle: "El centro comercial te deja ir.",
-  endingGuardText: "Esta vez.",
+  // The endings. DRAFT WORDS for Augusto to review.
+  endings: {
+    guard: { title: "El centro comercial te deja ir.", text: "Esta vez." },
+    garage: { title: "Saliste por la rampa.", text: "El parqueo no te sigue. Todavía." },
+    main: { title: "Las puertas se abren.", text: "Subiste cuando todo decía bajar." },
+  },
+  garagePhone: "…¿Aló?… Sí. Ya les abrí la rampa. Suban.",
   restart: "Volver a empezar",
   debugGuard: "B: llamar al guarda de la ronda (provisional); ?rounds=now lo hace volver ya",
   caught: "Algo te alcanzó",
