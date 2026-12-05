@@ -780,6 +780,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
 
   const keys = new Set<string>();
   let locked = false;
+  let touchPausedAt = -Infinity; // when the touch pause button was last used (see requestLock)
   let charge = 1;
   /** Near the guard on the way out, the player stands in his flashlight's light: the shadow sees them as if their own were on. */
   /** The legends hit harder on the walk out with the guard (escort.ts). */
@@ -1982,6 +1983,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
 
   return {
     requestLock() {
+      if (isTouch && performance.now() - touchPausedAt < 400) return; // the tap that paused must not also resume
       audio.resume();
       if (isTouch) setLocked(true); // no pointer lock on a phone: playing is just a state
       else renderer.domElement.requestPointerLock();
@@ -2005,7 +2007,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       else press(button === "left" ? "KeyA" : "KeyD"); // switching cameras at the monitors
     },
     touchPause() {
-      if (isTouch && locked) setLocked(false);
+      if (isTouch && locked) {
+        touchPausedAt = performance.now();
+        setLocked(false);
+      }
     },
     getQuality: () => quality,
     setQuality(level) {
