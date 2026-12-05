@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createRuntime, type PlayerStatus, type Runtime } from "@/engine/runtime";
+import TouchControls from "./TouchControls";
 import { QUALITY_LEVELS, type QualityLevel } from "@/engine/quality";
 import { SENSITIVITY_MAX, SENSITIVITY_MIN, SENSITIVITY_STEP, type ViewSettings } from "@/engine/view";
 import { es } from "@/strings/es-CR";
@@ -16,6 +17,8 @@ export default function GameCanvas() {
   const [view, setView] = useState<ViewSettings>({ sensitivity: 1, motion: true });
   const [status, setStatus] = useState<PlayerStatus | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [isTouch, setIsTouch] = useState(false);
+  const [touchRuntime, setTouchRuntime] = useState<Runtime | null>(null); // the runtime, for the touch controls (a ref cannot be read while rendering)
   const [subtitle, setSubtitle] = useState<string | null>(null);
   const [tip, setTip] = useState<"move" | "flashlight" | null>(null);
   const [ended, setEnded] = useState<"guard" | "garage" | "main" | null>(null);
@@ -56,6 +59,8 @@ export default function GameCanvas() {
       },
     });
     runtimeRef.current = runtime;
+    setIsTouch(runtime.isTouch);
+    if (runtime.isTouch) setTouchRuntime(runtime);
     setQuality(runtime.getQuality());
     setView(runtime.getView());
     return () => {
@@ -64,6 +69,12 @@ export default function GameCanvas() {
       runtimeRef.current = null;
     };
   }, []);
+
+  // Debug: ?autoplay=1 starts playing by itself once everything is loaded (touch only: a desktop browser needs a click for the pointer lock).
+  const autoplay = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("autoplay") === "1";
+  useEffect(() => {
+    if (autoplay && load.ready && isTouch) runtimeRef.current?.requestLock();
+  }, [autoplay, load.ready, isTouch]);
 
   // The pause menu reads the saved times each time it opens (a checkpoint may have been written while playing).
   useEffect(() => {
@@ -129,6 +140,8 @@ export default function GameCanvas() {
           </div>
         </div>
       )}
+      {locked && isTouch && touchRuntime && <TouchControls runtime={touchRuntime} monitoring={monitor !== null} canInteract={status?.prompt != null} />}
+      {isTouch && <div className="touch-portrait">{es.portrait}</div>}
       {locked && monitor && (
         <div className="game-monitor" style={{ ["--glitch" as string]: monitor.glitch }} aria-label={monitor.label}>
           <div className="game-monitor-top">
@@ -151,7 +164,7 @@ export default function GameCanvas() {
         </div>
       )}
       {locked && subtitle && <div className="game-subtitle">{subtitle}</div>}
-      {locked && status?.prompt && <div className="game-prompt">{notice ?? es.prompts[status.prompt]}</div>}
+      {locked && status?.prompt && <div className="game-prompt">{notice ?? (isTouch ? es.prompts[status.prompt].replace("Presiona E", "Toca «Usar»") : es.prompts[status.prompt])}</div>}
       {locked && !status?.prompt && notice && <div className="game-prompt">{notice}</div>}
       {ended && (
         <div className="game-ending" role="dialog" aria-label={es.endings[ended].title}>
@@ -185,15 +198,15 @@ export default function GameCanvas() {
       {!locked && load.ready && !ended && (
         <div className="game-hint" onClick={() => runtimeRef.current?.requestLock()}>
           <div>
-            <h1>{started ? es.paused : es.clickToPlay}</h1>
-            <p>{started ? es.resume : es.controls}</p>
-            {!started && <p>{es.debugFloors}</p>}
-            {!started && <p>{es.debugDoors}</p>}
-            {!started && <p>{es.debugSanity}</p>}
-            {!started && <p>{es.debugShadow}</p>}
-            {!started && <p>{es.debugFaint}</p>}
-            {!started && <p>{es.debugGarage}</p>}
-            {!started && <p>{es.debugGuard}</p>}
+            <h1>{started ? es.paused : isTouch ? es.tapToPlay : es.clickToPlay}</h1>
+            <p>{started ? es.resume : isTouch ? es.touchControls : es.controls}</p>
+            {!started && !isTouch && <p>{es.debugFloors}</p>}
+            {!started && !isTouch && <p>{es.debugDoors}</p>}
+            {!started && !isTouch && <p>{es.debugSanity}</p>}
+            {!started && !isTouch && <p>{es.debugShadow}</p>}
+            {!started && !isTouch && <p>{es.debugFaint}</p>}
+            {!started && !isTouch && <p>{es.debugGarage}</p>}
+            {!started && !isTouch && <p>{es.debugGuard}</p>}
             <div className="game-quality" onClick={(e) => e.stopPropagation()}>
               {started && <button onClick={saveGame}>{es.saveGame}</button>}
               <button disabled={savedTimes.manual === null} onClick={() => loadGame("manual")}>
