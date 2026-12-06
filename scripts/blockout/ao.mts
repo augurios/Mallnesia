@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { CELL, NX, NY, SOLIDC, EMPTY } from "./config.mts";
-import { floors, outsideMask } from "./grid.mts";
+import { floors, kindAt, outsideMask } from "./grid.mts";
 
 // Baked ambient occlusion for floors and ceilings. The shell's floors are a few huge quads, so per-vertex AO
 // would need the whole mall subdivided; a small map in plan space gives the same result at no geometry cost.
@@ -12,6 +12,10 @@ import { floors, outsideMask } from "./grid.mts";
 export const AO_PATH = "public/models/ao.png";
 const RADIUS = 5; // cells: 2.5 m
 const STRENGTH = 0.8; // how dark a floor cell hard against a wall gets, at most
+// The stair towers are enclosed wells with the treads in the middle of them, so a flight is dimmer than an open hall even away from the walls:
+// this much occlusion is added on every stair-zone cell (on top of the walls' falloff). The stairs' own material samples this map (src/engine/materials.ts).
+const STAIR_WELL = 0.22;
+const STAIR_KINDS = new Set(["stairzone", "stairzone_o", "stair_landing", "stair_landing_o"]);
 
 /** Occlusion per cell, 0 (open) to 1: the falloff-weighted share of solid cells within RADIUS. */
 function occlusion(solid: Uint8Array): Float32Array {
@@ -70,7 +74,8 @@ export function bakeAO() {
     const occ = occlusion(solid);
     for (let j = 0; j < NY; j++)
       for (let i = 0; i < NX; i++) {
-        const v = Math.round(255 * (1 - STRENGTH * Math.min(1, occ[j * NX + i] * 2)));
+        const well = STAIR_KINDS.has(kindAt(f, i, j)) ? STAIR_WELL : 0;
+        const v = Math.round(255 * (1 - STRENGTH * Math.min(1, occ[j * NX + i] * 2 + well)));
         gray[(fi * NY + j) * NX + i] = v;
         if (v < darkest) darkest = v;
       }

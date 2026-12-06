@@ -38,6 +38,8 @@ const KINDS: Record<string, Kind> = {
 const AO_CELL = 0.5;
 const AO_SIZE = { x: 300, y: 420, floors: 3 }; // keep in sync with scripts/blockout/config.mts
 const AO_STRENGTH: Partial<Record<Kind, number>> = { porcelain: 1, porcelain45: 1, tile: 1, concrete: 1, panels: 0.6 };
+// Stair treads sample the same map, by material name (the columns share their look but must not be darkened by the cell they stand in).
+const AO_BY_MATERIAL: Record<string, number> = { stairs: 0.85 };
 const white = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
 white.needsUpdate = true;
 const bakedAO = { value: white as THREE.Texture };
@@ -371,7 +373,7 @@ function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolea
     let color = back ? `if (!gl_FrontFacing) { diffuseColor.rgb = ${back}; } else ${COLOR[kind]}` : COLOR[kind];
     if (leaf) color += LEAF;
     if (wear) color += WEAR_COMMON + (WEAR[kind] ?? "");
-    const ao = AO_STRENGTH[kind];
+    const ao = AO_STRENGTH[kind] ?? AO_BY_MATERIAL[m.name];
     let frag = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${HEADER.replace("varying vec3 vWPos;", varyings)}${ao ? AO_FRAGMENT(ao) : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${color}`);
@@ -391,7 +393,8 @@ function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolea
     shader.fragmentShader = frag;
   };
   // Programs are cached by this key; the closure above differs per kind but its source does not.
-  m.customProgramCacheKey = () => `mallstyle-${kind}${wear ? "-wear" : ""}${leaf ? "-leaf" : ""}`;
+  const aoKey = AO_STRENGTH[kind] === undefined && AO_BY_MATERIAL[m.name] !== undefined ? "-ao" : ""; // the stairs and the columns share a kind but not a program
+  m.customProgramCacheKey = () => `mallstyle-${kind}${aoKey}${wear ? "-wear" : ""}${leaf ? "-leaf" : ""}`;
   m.needsUpdate = true;
 }
 
