@@ -94,7 +94,8 @@ export default function TouchControls({ runtime, monitoring, canInteract }: { ru
           </button>
         </div>
       )}
-      <button className="touch-pause" onPointerDown={() => runtime.touchPause()} aria-label={es.paused}>
+      {/* onClick, not onPointerDown: pausing on the press shows the menu under the finger, and the tap's own click then resumes */}
+      <button className="touch-pause" onClick={() => runtime.touchPause()} aria-label={es.paused}>
         ❚❚
       </button>
     </div>

@@ -5,20 +5,35 @@ export const es = {
   reload: "Recargar",
   clickToPlay: "Clic para jugar",
   tapToPlay: "Toca para jugar",
-  touchControls: "Palanca izquierda: caminar (hasta el borde, correr) · arrastra a la derecha: mirar",
+  touchControls: "Palanca izquierda: caminar (hasta el borde, correr) · arrastra a la derecha: mirar · «Linterna» y «Usar»: botones a la derecha · ❚❚: pausar",
   portrait: "Gira el teléfono para jugar",
-  touch: { flashlight: "Linterna", interact: "Usar", exit: "Salir", prev: "◀", next: "▶" },
+  touch: {
+    flashlight: "Linterna",
+    interact: "Usar",
+    exit: "Salir",
+    prev: "◀",
+    next: "▶",
+    // The touch versions of the tips, prompts and monitor help below (same keys).
+    tips: { move: "Palanca izquierda para caminar · Arrastra a la derecha para mirar · Palanca hasta el borde para correr", flashlight: "Toca «Linterna» para la linterna" },
+    prompts: { interact: "Toca «Usar» para interactuar", hide: "Toca «Usar» para esconderte", leave: "Toca «Usar» para salir", read: "Toca «Usar» para leer", close: "Toca «Usar» para cerrar", monitor: "Toca «Usar» para ver las cámaras" },
+    monitorHelp: "◀ ▶: cambiar de cámara · «Salir»: salir",
+  },
   controls: "WASD para moverse, Shift para correr, F para la linterna, E para interactuar, ratón para mirar, Esc para pausar",
   debugFloors: "1, 2, 3: saltar de piso (provisional)",
   debugDoors: "O: forzar la puerta más cercana, K: azotarla (provisional)",
   debugSanity: "Z / X: bajar / subir la cordura (provisional)",
   prompts: { interact: "Presiona E para interactuar", hide: "Presiona E para esconderte", leave: "Presiona E para salir", read: "Presiona E para leer", close: "Presiona E para cerrar", monitor: "Presiona E para ver las cámaras" },
+  // Controls hints after the guard's opening: the movement ones once he has spoken, the flashlight one once he is gone.
+  tips: { move: "WASD para moverse · Ratón para mirar · Shift para correr", flashlight: "F para linterna" },
   doorLocked: "No cede",
   checkpoint: "Punto de control",
-  // The guard's opening (he is a real, ordinary worker). Words for Augusto to review.
-  guardOpening: ["Disculpe, ya cerramos.", "El mall cerró hace rato; no puede estar aquí.", "Termino mi ronda y vuelvo. Mejor que ya no lo encuentre aquí."],
-  garageDone: "La línea se corta. Estás otra vez en el piso de los parqueos.",
-  debugGarage: "P: entrar o salir del parqueo (provisional); ?garageseed=random cambia el parqueo",
+  // The guard's opening (he is a real, ordinary worker). Genre neutral: usted and "le", never lo/la or señor/señora. Words for Augusto to review.
+  guardOpening: ["Disculpe, ya cerramos.", "El mall cerró hace rato; no puede estar aquí.", "Voy a hacer mi ronda, Mejor que ya no le encuentre aquí."],
+  // The girl in white calling for her parents (words for Augusto to review).
+  girlCalls: ["¿Mami?", "¿Papi? ¿Dónde estás?", "Mami, tengo miedo...", "No me dejen sola...", "¿Mami? ¿Me oyes?"],
+  rampArrive: "Otro nivel. Lejos, algo suena donde entra la luz.",
+  garageDone: "La línea se corta. Atrás, por donde entraste, algo se abrió.",
+  debugGarage: "P: entrar o salir del parqueo (provisional); ?garageseed=random cambia el parqueo; ?area=ramp entra por una rampa",
   // The notes. DRAFT WORDS for Augusto to rewrite: they follow the content guidelines (a fictional mall, no real names or
   // crimes) and hint each exit's rule. Keyed by the ids in src/engine/notes.ts.
   notes: {
@@ -35,7 +50,8 @@ export const es = {
   monitorHelp: "← → o A D: cambiar de cámara · E o Esc: salir",
   // The guard when he finds the player, and the ending. DRAFT WORDS for Augusto to review.
   guardMeet: ["¡Ahí está! Qué susto, ya me tenía preocupado.", "Usted no debería estar aquí a esta hora. Venga, yo lo saco.", "Sígame y no se me quede atrás."],
-  guardWaiting: "¿Viene? No me gusta quedarme quieto aquí.",
+  // He sees none of what the mall shows the player on the way out: only someone who keeps stopping. Calm, a bit impatient.
+  guardWaiting: ["¿Viene? No me gusta quedarme quieto aquí.", "¿Qué le pasa? Sígame, es por aquí.", "No se me quede atrás.", "Calma, aquí no hay nadie más. Venga.", "Ya casi llegamos, no se detenga."],
   guardArrived: "Ya llegamos. Salga, y no vuelva de noche.",
   // The endings. DRAFT WORDS for Augusto to review.
   endings: {
@@ -60,6 +76,8 @@ export const es = {
   savedAt: "Guardada",
   floor: "Piso",
   flashlight: "Linterna",
+  stamina: "Aguante",
+  sanity: "Cordura",
   paused: "Pausa",
   resume: "Continuar",
   quality: "Calidad gráfica",

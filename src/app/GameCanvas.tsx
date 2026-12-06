@@ -20,6 +20,7 @@ export default function GameCanvas() {
   const [isTouch, setIsTouch] = useState(false);
   const [touchRuntime, setTouchRuntime] = useState<Runtime | null>(null); // the runtime, for the touch controls (a ref cannot be read while rendering)
   const [subtitle, setSubtitle] = useState<string | null>(null);
+  const [tip, setTip] = useState<"move" | "flashlight" | null>(null);
   const [ended, setEnded] = useState<"guard" | "garage" | "main" | null>(null);
   const [note, setNote] = useState<{ title: string; body: string[] } | null>(null);
   const [monitor, setMonitor] = useState<{ label: string; index: number; total: number; glitch: number; clock: string } | null>(null);
@@ -40,6 +41,7 @@ export default function GameCanvas() {
       },
       onStatus: setStatus,
       onSubtitle: setSubtitle,
+      onTip: setTip,
       onNote: setNote,
       onEnding: setEnded,
       onMonitor: setMonitor,
@@ -108,15 +110,23 @@ export default function GameCanvas() {
         </div>
       )}
       {status && (
-        <div className="game-flashlight" aria-label={es.flashlight}>
-          <div
-            className={status.flashlightOn ? "game-flashlight-fill on" : "game-flashlight-fill"}
-            style={{ width: `${Math.round(status.charge * 100)}%` }}
-          />
+        <div className="game-vitals">
+          <label className={status.sanity < 0.3 ? "critical" : undefined}>
+            {es.sanity}
+            <meter min={0} max={100} low={30} optimum={100} value={Math.round(status.sanity * 100)} />
+            <span>{Math.ceil(status.sanity * 100)}%</span>
+          </label>
+          <label className={status.exhausted ? "critical" : undefined}>
+            {es.stamina}
+            <meter min={0} max={100} low={30} optimum={100} value={Math.round(status.stamina * 100)} />
+          </label>
+          <label className={status.flashlightOn ? "lit" : undefined}>
+            {es.flashlight}
+            <meter min={0} max={100} low={15} optimum={100} value={Math.round(status.charge * 100)} />
+          </label>
         </div>
       )}
-      {locked && isTouch && touchRuntime && <TouchControls runtime={touchRuntime} monitoring={monitor !== null} canInteract={status?.prompt != null} />}
-      {isTouch && <div className="touch-portrait">{es.portrait}</div>}
+      {locked && tip && <div className={isTouch ? "game-tip game-tip-touch" : "game-tip"}>{(isTouch ? es.touch.tips : es.tips)[tip]}</div>}
       {locked && monitor && (
         <div className="game-monitor" style={{ ["--glitch" as string]: monitor.glitch }} aria-label={monitor.label}>
           <div className="game-monitor-top">
@@ -126,10 +136,12 @@ export default function GameCanvas() {
             <span>{monitor.clock}</span>
           </div>
           <div className="game-monitor-bottom">
-            {monitor.index + 1} / {monitor.total} · {es.monitorHelp}
+            {monitor.index + 1} / {monitor.total} · {isTouch ? es.touch.monitorHelp : es.monitorHelp}
           </div>
         </div>
       )}
+      {locked && isTouch && touchRuntime && <TouchControls runtime={touchRuntime} monitoring={monitor !== null} canInteract={status?.prompt != null} />}
+      {isTouch && <div className="touch-portrait">{es.portrait}</div>}
       {locked && note && (
         <div className="game-note" role="dialog" aria-label={note.title}>
           <h2>{note.title}</h2>
@@ -139,7 +151,7 @@ export default function GameCanvas() {
         </div>
       )}
       {locked && subtitle && <div className="game-subtitle">{subtitle}</div>}
-      {locked && status?.prompt && <div className="game-prompt">{notice ?? (isTouch ? es.prompts[status.prompt].replace("Presiona E", "Toca «Usar»") : es.prompts[status.prompt])}</div>}
+      {locked && status?.prompt && <div className="game-prompt">{notice ?? (isTouch ? es.touch.prompts : es.prompts)[status.prompt]}</div>}
       {locked && !status?.prompt && notice && <div className="game-prompt">{notice}</div>}
       {ended && (
         <div className="game-ending" role="dialog" aria-label={es.endings[ended].title}>
