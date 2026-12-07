@@ -52,3 +52,5 @@ next-env.d.ts
 /backrooms-main
 # Python bytecode (Blender writes it next to the build scripts it imports)
 __pycache__/
+# Ableton's analysis files, written next to audio it has opened (not part of the game)
+*.asd

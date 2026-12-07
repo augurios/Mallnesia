@@ -1,5 +1,8 @@
-// Placeholder sound: everything is synthesized with Web Audio, no files. Positional, so a slam
+// Placeholder sound: the effects are synthesized with Web Audio, no files. Positional, so a slam
 // down a hall sounds like it comes from that hall. Swap for recorded samples later.
+// The score is the one thing played from files (public/soundtrack/, rules in music.ts).
+
+import { MUSIC, MUSIC_URLS, duckLevel, layerLevels, loopOffset, syncAction } from "./music";
 
 /** The shadow's voice: a low rumble and a breathy hiss that follow it. Silent until `update` gives it a level above 0. */
 export interface ShadowSound {
@@ -14,6 +17,15 @@ export interface GirlSound {
   update(x: number, y: number, z: number, level: number): void;
   /** A wailing "ma-má": two falling notes with a quaver. */
   call(): void;
+  dispose(): void;
+}
+
+/** The background score: three layers in sync, mixed by sanity and stepping back while the shadow is about. */
+export interface Music {
+  /** Starts it (from a user gesture, with `Audio.resume`); harmless if it is already playing. */
+  start(): void;
+  /** Every frame: sanity (0 to 1), how present the shadow is (0 absent to 1 fully in), whether it hunts, frame time (s). */
+  update(sanity: number, shadowPresence: number, hunting: boolean, dt: number): void;
   dispose(): void;
 }
 
@@ -42,6 +54,8 @@ export interface Audio {
   shadow(): ShadowSound;
   /** A low hit, in the head, for the moment the shadow notices the player. */
   sting(): void;
+  /** The background score (call once). */
+  music(): Music;
   dispose(): void;
 }
 
@@ -542,6 +556,85 @@ export function createAudio(): Audio {
       hiss.connect(band).connect(hissGain).connect(c.destination);
       hiss.start(t);
       hiss.stop(t + 1.3);
+    },
+    music() {
+      // Streamed, not decoded: three 3-minute layers decoded would hold about 200 MB. Media elements drift apart a
+      // little, so every SYNC_EVERY seconds each layer is checked against the loudest one and eased (or, if far off,
+      // moved) back to it.
+      const c = ctx;
+      const layers: { el: HTMLAudioElement; gain: GainNode | null; mix: number }[] = MUSIC_URLS.map((url) => {
+        const el = new window.Audio(url);
+        el.loop = true;
+        el.preload = "auto";
+        el.preservesPitch = false; // a speed change for sync is a tiny pitch change, not time-stretching
+        let gain: GainNode | null = null;
+        if (c) {
+          gain = c.createGain();
+          gain.gain.value = 0;
+          c.createMediaElementSource(el).connect(gain);
+        } else el.volume = 0; // no Web Audio: the elements play on their own
+        return { el, gain, mix: 0 };
+      });
+      let master: GainNode | null = null;
+      if (c) {
+        master = c.createGain();
+        master.gain.value = MUSIC.VOLUME;
+        master.connect(c.destination);
+        for (const l of layers) l.gain?.connect(master);
+      }
+      let duck = 1;
+      let lastSync = 0;
+      let started = false;
+      const sync = () => {
+        let lead = layers[0];
+        for (const l of layers) if (l.mix > lead.mix) lead = l;
+        if (lead.el.paused || lead.el.seeking) return;
+        for (const l of layers) {
+          if (l === lead) {
+            l.el.playbackRate = 1;
+            continue;
+          }
+          if (l.el.seeking) continue;
+          const off = loopOffset(l.el.currentTime, lead.el.currentTime, lead.el.duration);
+          const act = syncAction(off, l.mix > MUSIC.AUDIBLE_ABOVE);
+          if (act.seek) l.el.currentTime = lead.el.currentTime;
+          l.el.playbackRate = act.rate;
+        }
+      };
+      return {
+        start() {
+          started = true;
+          for (const l of layers) void l.el.play().catch(() => {
+            // blocked or not loaded yet: the next start (the next click) tries again
+          });
+        },
+        update(sanity, presence, hunting, dt) {
+          if (!started) return;
+          const want = layerLevels(sanity);
+          const k = dt > 0 ? 1 - Math.exp(-dt / MUSIC.MIX_TIME) : 0;
+          const kd = dt > 0 ? 1 - Math.exp(-dt / MUSIC.DUCK_TIME) : 0;
+          duck += (duckLevel(presence, hunting) - duck) * kd;
+          layers.forEach((l, i) => {
+            l.mix += (want[i] - l.mix) * k;
+            const level = l.mix * duck;
+            if (l.gain && c) l.gain.gain.setTargetAtTime(level, c.currentTime, 0.05);
+            else if (!c) l.el.volume = Math.min(1, level * MUSIC.VOLUME);
+          });
+          const now = performance.now() / 1000; // wall time: the layers keep playing (and drifting) while paused
+          if (now - lastSync >= MUSIC.SYNC_EVERY) {
+            lastSync = now;
+            sync();
+          }
+        },
+        dispose() {
+          for (const l of layers) {
+            l.el.pause();
+            l.el.removeAttribute("src");
+            l.el.load();
+          }
+          master?.disconnect();
+        },
+      };
     },
     dispose() {
       void ctx?.close();

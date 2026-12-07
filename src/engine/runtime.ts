@@ -485,6 +485,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const shadowView = createShadowView((origin, dir, far) => walk.castWall(origin, dir, far));
   scene.add(shadowView.object);
   const shadowSound = audio.shadow();
+  // The score: three layers mixed by sanity, stepping back while the shadow is in the mall (music.ts).
+  // ?music=off (debug) leaves it out.
+  const music = params.get("music") === "off" ? null : audio.music();
   const shadowMode = params.get("shadow"); // debug: ?shadow=off (it never comes), ?shadow=now (it comes within seconds)
   doors.auto = params.get("doors") !== "off"; // debug: ?doors=off stops the mall moving doors by itself
 
@@ -1693,6 +1696,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     sanity.recovers = !escorting;
     sanity.setDrain("escort", escorting ? ESCORT.DRAIN : 0);
     sanity.update(dt, flashOn || (area === "garage" && garage ? litByTube(garage.layout, player.x, -player.z) : false) ? 1 : 0);
+    const shadowPresence = shadow && area === "mall" && shadow.state !== "absent" ? shadow.fade : 0;
+    music?.update(sanity.level, shadowPresence, shadow?.hunting ?? false, dt);
     if (sanity.level <= 0 && dt > 0) fail.trigger("faint"); // out of sanity anywhere: faint (ignored while a fail is already under way)
     doors.tempo = sanity.shift;
     const glitch = monitoring.active ? Monitoring.glitch(sanity.level) : 0;
@@ -2002,6 +2007,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     requestLock() {
       if (isTouch && performance.now() - touchPausedAt < 400) return; // the tap that paused must not also resume
       audio.resume();
+      music?.start();
       if (isTouch) enterFullscreen();
       if (isTouch) setLocked(true); // no pointer lock on a phone: playing is just a state
       else renderer.domElement.requestPointerLock();
@@ -2061,6 +2067,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       document.removeEventListener("pointerlockchange", onLockChange);
       if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
       shadowSound.dispose();
+      music?.dispose();
       shadowView.dispose();
       girlVoice.dispose();
       audio.dispose();
