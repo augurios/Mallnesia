@@ -1,5 +1,5 @@
 // Music test: runs the score's own mixing and sync rules (src/engine/music.ts). Run: npm run test:music
-import { MUSIC, layerGains, layerLevels, duckLevel, loopOffset, syncAction } from "../src/engine/music.ts";
+import { MUSIC, layerGains, layerLevels, carveAmount, carveEq, duckLevel, loopOffset, syncAction } from "../src/engine/music.ts";
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -35,6 +35,13 @@ check("no duck without the shadow", duckLevel(0, false) === 1 && duckLevel(0, tr
 check("a subtle duck while it is about", near(duckLevel(1, false), 1 - MUSIC.DUCK_PRESENT));
 check("deeper while it hunts", duckLevel(1, true) < duckLevel(1, false));
 check("the duck follows its fade in", near(duckLevel(0.5, false), 1 - MUSIC.DUCK_PRESENT / 2));
+
+check("no carve without the shadow", carveAmount(0, true) === 0 && carveEq(0).lowDb === 0 && carveEq(0).midDb === 0 && carveEq(0).lowpassHz === 20000);
+check("part carve while it is about, all of it while it hunts", carveAmount(1, false) === MUSIC.CARVE_PRESENT && carveAmount(1, true) === 1);
+check("full carve: the set cuts", carveEq(1).lowDb === MUSIC.CARVE_LOW_DB && carveEq(1).midDb === MUSIC.CARVE_MID_DB && Math.abs(carveEq(1).lowpassHz - MUSIC.CARVE_LOWPASS_HZ) < 1e-6);
+const half = carveEq(0.5).lowpassHz;
+check("the low-pass moves evenly by ear (log scale)", Math.abs(half - Math.sqrt(20000 * MUSIC.CARVE_LOWPASS_HZ)) < 1, `${half.toFixed(0)} Hz at half`);
+check("subtle: the carve never cuts more than 6 dB", Math.abs(MUSIC.CARVE_LOW_DB) <= 6 && Math.abs(MUSIC.CARVE_MID_DB) <= 6);
 
 check("offset: plain difference", near(loopOffset(10.05, 10, 187), 0.05));
 check("offset: a layer that just looped is a little ahead, not a piece behind", near(loopOffset(0.02, 186.99, 187), 0.03, 1e-9));

@@ -3,7 +3,7 @@
 // From files: the score (public/soundtrack/, rules in music.ts) and the player's footsteps (public/sounds/).
 // Every effect plays in the mall's acoustics: a send into one shared reverb (reverb.ts), wetter the farther away.
 
-import { MUSIC, MUSIC_URLS, duckLevel, layerLevels, loopOffset, syncAction } from "./music";
+import { MUSIC, MUSIC_URLS, carveAmount, carveEq, duckLevel, layerLevels, loopOffset, syncAction } from "./music";
 import { REVERB, inverseGain, mallImpulse, wetFor } from "./reverb";
 import { newStride, nextStep } from "./footsteps";
 
@@ -670,13 +670,30 @@ export function createAudio(): Audio {
         return { el, gain, mix: 0 };
       });
       let master: GainNode | null = null;
+      // The carve (music.ts): a low shelf under the shadow's rumble, a dip at its breath, a darkening low-pass.
+      let eq: { low: BiquadFilterNode; mid: BiquadFilterNode; lowpass: BiquadFilterNode } | null = null;
       if (c) {
         master = c.createGain();
         master.gain.value = MUSIC.VOLUME;
-        master.connect(c.destination);
+        const low = c.createBiquadFilter();
+        low.type = "lowshelf";
+        low.frequency.value = MUSIC.CARVE_LOW_HZ;
+        low.gain.value = 0;
+        const mid = c.createBiquadFilter();
+        mid.type = "peaking";
+        mid.frequency.value = MUSIC.CARVE_MID_HZ;
+        mid.Q.value = MUSIC.CARVE_MID_Q;
+        mid.gain.value = 0;
+        const lowpass = c.createBiquadFilter();
+        lowpass.type = "lowpass";
+        lowpass.frequency.value = 20000;
+        lowpass.Q.value = 0.5; // no resonant bump at the cutoff
+        master.connect(low).connect(mid).connect(lowpass).connect(c.destination);
+        eq = { low, mid, lowpass };
         for (const l of layers) l.gain?.connect(master);
       }
       let duck = 1;
+      let carve = 0;
       let lastSync = 0;
       let started = false;
       const sync = () => {
@@ -708,6 +725,14 @@ export function createAudio(): Audio {
           const k = dt > 0 ? 1 - Math.exp(-dt / MUSIC.MIX_TIME) : 0;
           const kd = dt > 0 ? 1 - Math.exp(-dt / MUSIC.DUCK_TIME) : 0;
           duck += (duckLevel(presence, hunting) - duck) * kd;
+          carve += (carveAmount(presence, hunting) - carve) * kd;
+          if (eq && c) {
+            const q = carveEq(carve);
+            const t = c.currentTime;
+            eq.low.gain.setTargetAtTime(q.lowDb, t, 0.05);
+            eq.mid.gain.setTargetAtTime(q.midDb, t, 0.05);
+            eq.lowpass.frequency.setTargetAtTime(q.lowpassHz, t, 0.05);
+          }
           layers.forEach((l, i) => {
             l.mix += (want[i] - l.mix) * k;
             const level = l.mix * duck;

@@ -5,7 +5,8 @@
 // The files loop seamlessly: the last 6 s of each bounce were crossfaded into its opening (all three cut the same,
 // so they stay the same length; originals 187.3 s, loops 181.3 s, 128 kbps).
 //
-// The shadow is found by ear (its rumble and breath, audio.ts), so while it is in the mall the score steps back.
+// The shadow is found by ear (its rumble and breath, audio.ts), so while it is in the mall the score steps back:
+// quieter, and EQ'd out of the way of the shadow's voice (the carve).
 
 /** The layers, calmest first. Same length, same piece: only the darkness changes. */
 export const MUSIC_URLS = [
@@ -29,8 +30,22 @@ export const MUSIC = {
   /** How far the score drops while the shadow is in the mall (fraction of its level), and while it hunts. */
   DUCK_PRESENT: 0.3,
   DUCK_HUNTING: 0.5,
-  /** Seconds the duck takes to come in and to go back. */
+  /** Seconds the duck (and the carve below) takes to come in and to go back. */
   DUCK_TIME: 1.2,
+  /**
+   * The carve: while the shadow is about, the score's EQ makes room for its voice (audio.ts: a low rumble under
+   * 240 Hz and a breath band at 1.1 kHz). How much of it while the shadow is merely present (hunting is all of it).
+   */
+  CARVE_PRESENT: 0.6,
+  /** At full carve: the low shelf's cut under the rumble (dB, at Hz). */
+  CARVE_LOW_DB: -6,
+  CARVE_LOW_HZ: 200,
+  /** At full carve: the dip where the breath sits (dB, at Hz, its width as Q). */
+  CARVE_MID_DB: -5,
+  CARVE_MID_HZ: 1100,
+  CARVE_MID_Q: 1.1,
+  /** At full carve: the low-pass that darkens the score, so it steps back (Hz; wide open is 20 kHz). */
+  CARVE_LOWPASS_HZ: 3800,
   /** How often (s) the layers are checked against the lead. */
   SYNC_EVERY: 0.5,
   /** Keeping the layers together: within this (s) a layer is left alone. */
@@ -79,6 +94,22 @@ export function layerLevels(sanity: number): number[] {
 export function duckLevel(presence: number, hunting: boolean): number {
   const p = Math.max(0, Math.min(1, presence));
   return 1 - p * (hunting ? MUSIC.DUCK_HUNTING : MUSIC.DUCK_PRESENT);
+}
+
+/** How much the score is carved for the shadow (0 none to 1 full): its fade in, all of it while it hunts. */
+export function carveAmount(presence: number, hunting: boolean): number {
+  const p = Math.max(0, Math.min(1, presence));
+  return p * (hunting ? 1 : MUSIC.CARVE_PRESENT);
+}
+
+/** The score's EQ at this carve: low shelf and mid dip in dB, and the low-pass's cutoff (moved on a log scale). */
+export function carveEq(amount: number): { lowDb: number; midDb: number; lowpassHz: number } {
+  const a = Math.max(0, Math.min(1, amount));
+  return {
+    lowDb: MUSIC.CARVE_LOW_DB * a,
+    midDb: MUSIC.CARVE_MID_DB * a,
+    lowpassHz: 20000 * Math.pow(MUSIC.CARVE_LOWPASS_HZ / 20000, a),
+  };
 }
 
 /**
