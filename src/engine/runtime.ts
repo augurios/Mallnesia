@@ -286,6 +286,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const hunted = () => (shadow?.hunting ?? false) || fail.state !== "playing"; // manual saves are refused while it hunts, and during a fail
   const snapshot = () => ({ area: "mall" as const, x: player.x, y: -player.z, height: player.y, yaw, notesRead: [...progress.notesRead], guard: progress.guard, exits: [...progress.exits] });
   let walked = 0; // meters, drives the head bob phase
+  let lastStepCycle = 0; // the bob cycle of the last footstep (footsteps land at the bob's low point)
   let flashOn = params.get("flash") === "1"; // the game starts with the flashlight off (debug: ?flash=1 starts with it on, for screenshots)
   let crouch = 0; // 0 standing, 1 fully hidden: lowers the eye
   let bob = 0; // current head bob height, eased toward the target
@@ -1494,7 +1495,18 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         }
       }
     }
-    walked += Math.hypot(player.x - startX, player.z - startZ);
+    const stepMoved = Math.hypot(player.x - startX, player.z - startZ);
+    walked += stepMoved;
+    // A footstep each time the head bob reaches its low point (the foot landing): one per 1.75 m, so a walk is
+    // about 1.8 steps a second and a sprint 4. Not while hidden, falling, or moved by the game (a swap, a wake-up).
+    const stepCycle = Math.floor((walked * BOB_FREQ - 1.5 * Math.PI) / (2 * Math.PI));
+    if (stepCycle !== lastStepCycle) {
+      if (moving && !pose && walk.fallSpeed === 0 && stepMoved < 1) {
+        const speed = Math.hypot(velocity.x, velocity.y);
+        audio.footstep((speed - 1) / (RUN_SPEED - 1));
+      }
+      lastStepCycle = stepCycle;
+    }
     if (area === "mall") {
       if (!pose) walk.followGround(dt, floor);
       floor = Math.min(2, Math.max(0, Math.floor((player.y + 0.6) / FLOOR_HEIGHT)));

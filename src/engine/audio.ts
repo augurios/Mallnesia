@@ -1,8 +1,14 @@
-// Placeholder sound: the effects are synthesized with Web Audio, no files. Positional, so a slam
+// Placeholder sound: most effects are synthesized with Web Audio, no files. Positional, so a slam
 // down a hall sounds like it comes from that hall. Swap for recorded samples later.
-// The score is the one thing played from files (public/soundtrack/, rules in music.ts).
+// From files: the score (public/soundtrack/, rules in music.ts) and the player's footsteps (public/sounds/).
+// Every effect plays in the mall's acoustics: a send into one shared reverb (reverb.ts), wetter the farther away.
 
 import { MUSIC, MUSIC_URLS, duckLevel, layerLevels, loopOffset, syncAction } from "./music";
+import { REVERB, inverseGain, mallImpulse, wetFor } from "./reverb";
+
+/** The player's footstep (from "ESM_GF_fx_cobblestone_one_shots_footstep_boots_dry_interior_40.wav", Augusto's,
+ * made 48 kHz mono and trimmed). */
+const FOOTSTEP_URL = "./sounds/footstep_boots.wav";
 
 /** The shadow's voice: a low rumble and a breathy hiss that follow it. Silent until `update` gives it a level above 0. */
 export interface ShadowSound {
@@ -54,6 +60,8 @@ export interface Audio {
   shadow(): ShadowSound;
   /** A low hit, in the head, for the moment the shadow notices the player. */
   sting(): void;
+  /** One of the player's own footsteps: `loudness` 0 to 1 (a slow walk to a sprint). */
+  footstep(loudness: number): void;
   /** The background score (call once). */
   music(): Music;
   dispose(): void;
@@ -70,6 +78,44 @@ export function createAudio(): Audio {
 
   const ready = () => (ctx && ctx.state === "running" ? ctx : null);
 
+  // The buses: effects go dry to `sfx` and, through a send, to the room (`roomIn`, the reverb).
+  let sfx: AudioNode | null = null;
+  let roomIn: AudioNode | null = null;
+  if (ctx) {
+    const c = ctx;
+    sfx = c.destination;
+    const room = c.createConvolver();
+    const ir = mallImpulse(c.sampleRate);
+    const buf = c.createBuffer(2, ir[0].length, c.sampleRate);
+    ir.forEach((ch, i) => buf.copyToChannel(ch as Float32Array<ArrayBuffer>, i));
+    room.buffer = buf;
+    const hp = c.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = REVERB.RETURN_HIGHPASS;
+    const lp = c.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = REVERB.RETURN_LOWPASS;
+    room.connect(hp).connect(lp).connect(c.destination);
+    roomIn = room;
+  }
+  const listener = { x: 0, y: 0, z: 0 };
+  /** Each positional sound's send into the room, so a moving one can be re-levelled as it moves. */
+  const sends = new WeakMap<PannerNode, GainNode>();
+
+  let footstepBuffer: AudioBuffer | null = null;
+  if (ctx) {
+    const c = ctx;
+    fetch(FOOTSTEP_URL)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((data) => c.decodeAudioData(data))
+      .then((b) => {
+        footstepBuffer = b;
+      })
+      .catch(() => {
+        // no footsteps: the game plays on without them
+      });
+  }
+
   function noiseBuffer(c: AudioContext) {
     if (!noise) {
       noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
@@ -79,18 +125,39 @@ export function createAudio(): Audio {
     return noise;
   }
 
-  function panner(c: AudioContext, x: number, y: number, z: number) {
+  /** The send level for a source here: the room carries what the direct sound loses with distance. */
+  function sendLevel(p: PannerNode, x: number, y: number, z: number) {
+    const d = Math.hypot(x - listener.x, y - listener.y, z - listener.z);
+    return wetFor(inverseGain(d, p.refDistance, p.rolloffFactor));
+  }
+
+  function panner(c: AudioContext, x: number, y: number, z: number, refDistance = 3, rolloff = 1.3) {
     const p = c.createPanner();
     p.panningModel = "HRTF";
     p.distanceModel = "inverse";
-    p.refDistance = 3;
+    p.refDistance = refDistance;
     p.maxDistance = 80;
-    p.rolloffFactor = 1.3;
+    p.rolloffFactor = rolloff;
     p.positionX.value = x;
     p.positionY.value = y;
     p.positionZ.value = z;
-    p.connect(c.destination);
+    p.connect(sfx ?? c.destination);
+    if (roomIn) {
+      const send = c.createGain();
+      send.gain.value = sendLevel(p, x, y, z);
+      p.connect(send).connect(roomIn);
+      sends.set(p, send);
+    }
     return p;
+  }
+
+  /** Moves a positional sound (smoothly) and re-levels its send into the room. */
+  function place(c: AudioContext, p: PannerNode, x: number, y: number, z: number) {
+    const t = c.currentTime;
+    p.positionX.setTargetAtTime(x, t, 0.05);
+    p.positionY.setTargetAtTime(y, t, 0.05);
+    p.positionZ.setTargetAtTime(z, t, 0.05);
+    sends.get(p)?.gain.setTargetAtTime(sendLevel(p, x, y, z), t, 0.2);
   }
 
   return {
@@ -100,6 +167,9 @@ export function createAudio(): Audio {
     setListener(x, y, z, yaw) {
       const c = ready();
       if (!c) return;
+      listener.x = x;
+      listener.y = y;
+      listener.z = z;
       const l = c.listener;
       l.positionX.value = x;
       l.positionY.value = y;
@@ -193,8 +263,7 @@ export function createAudio(): Audio {
     girl() {
       let nodes: { out: PannerNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
       const build = (c: AudioContext) => {
-        const out = panner(c, 0, 0, 0);
-        out.refDistance = 4;
+        const out = panner(c, 0, 0, 0, 4);
         const level = c.createGain();
         level.gain.value = 0;
         level.connect(out);
@@ -240,11 +309,8 @@ export function createAudio(): Audio {
           const c = ready();
           if (!c) return;
           nodes ??= build(c);
-          const t = c.currentTime;
-          nodes.out.positionX.setTargetAtTime(x, t, 0.05);
-          nodes.out.positionY.setTargetAtTime(y, t, 0.05);
-          nodes.out.positionZ.setTargetAtTime(z, t, 0.05);
-          nodes.level.gain.setTargetAtTime(lvl, t, 0.3);
+          place(c, nodes.out, x, y, z);
+          nodes.level.gain.setTargetAtTime(lvl, c.currentTime, 0.3);
         },
         call() {
           const c = ready();
@@ -376,9 +442,7 @@ export function createAudio(): Audio {
       const c = ready();
       if (!c) return;
       const t = c.currentTime;
-      const out = panner(c, x, y, z);
-      out.refDistance = 6;
-      out.rolloffFactor = 1.0; // it carries down the whole garage: it is the way to go
+      const out = panner(c, x, y, z, 6, 1.0); // it carries down the whole garage: it is the way to go
       for (const at of [0, 0.5]) {
         for (const f of [1330, 1670]) {
           const osc = c.createOscillator();
@@ -465,8 +529,7 @@ export function createAudio(): Audio {
     shadow() {
       let nodes: { out: PannerNode; rumbleGain: GainNode; hissGain: GainNode; rumbleFilter: BiquadFilterNode; sources: AudioScheduledSourceNode[] } | null = null;
       const build = (c: AudioContext) => {
-        const out = panner(c, 0, 0, 0);
-        out.refDistance = 5; // carries farther than a door: it is a presence, not a noise
+        const out = panner(c, 0, 0, 0, 5); // carries farther than a door: it is a presence, not a noise
         const loop = (filter: BiquadFilterNode) => {
           const src = c.createBufferSource();
           src.buffer = noiseBuffer(c);
@@ -508,9 +571,7 @@ export function createAudio(): Audio {
           if (!c) return;
           nodes ??= build(c);
           const t = c.currentTime;
-          nodes.out.positionX.setTargetAtTime(x, t, 0.05);
-          nodes.out.positionY.setTargetAtTime(y, t, 0.05);
-          nodes.out.positionZ.setTargetAtTime(z, t, 0.05);
+          place(c, nodes.out, x, y, z);
           nodes.rumbleGain.gain.setTargetAtTime(level * (hunting ? 1.6 : 1.0), t, 0.4);
           nodes.hissGain.gain.setTargetAtTime(level * (hunting ? 0.5 : 0.22), t, 0.4);
           nodes.rumbleFilter.frequency.setTargetAtTime(hunting ? 240 : 130, t, 0.6);
@@ -540,7 +601,14 @@ export function createAudio(): Audio {
       toneGain.gain.setValueAtTime(0.0001, t);
       toneGain.gain.exponentialRampToValueAtTime(0.9, t + 0.06);
       toneGain.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
-      tone.connect(toneGain).connect(c.destination);
+      const sting = c.createGain(); // in the head, but it still fills the room
+      sting.connect(c.destination);
+      if (roomIn) {
+        const send = c.createGain();
+        send.gain.value = REVERB.WET;
+        sting.connect(send).connect(roomIn);
+      }
+      tone.connect(toneGain).connect(sting);
       tone.start(t);
       tone.stop(t + 1.6);
       const hiss = c.createBufferSource();
@@ -553,9 +621,32 @@ export function createAudio(): Audio {
       hissGain.gain.setValueAtTime(0.0001, t);
       hissGain.gain.exponentialRampToValueAtTime(0.35, t + 0.25);
       hissGain.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
-      hiss.connect(band).connect(hissGain).connect(c.destination);
+      hiss.connect(band).connect(hissGain).connect(sting);
       hiss.start(t);
       hiss.stop(t + 1.3);
+    },
+    footstep(loudness) {
+      const c = ready();
+      if (!c || !footstepBuffer) return;
+      const t = c.currentTime;
+      const k = Math.max(0, Math.min(1, loudness));
+      // Never the same step twice: a little pitch and level each time (a heavier foot is a touch lower).
+      const src = c.createBufferSource();
+      src.buffer = footstepBuffer;
+      src.playbackRate.value = 0.93 + Math.random() * 0.12 - k * 0.03;
+      const g = c.createGain();
+      g.gain.value = (0.22 + 0.33 * k) * (0.85 + Math.random() * 0.3);
+      // Soft steps lose their click: a low-pass that opens with the effort.
+      const tone = c.createBiquadFilter();
+      tone.type = "lowpass";
+      tone.frequency.value = 3500 + 8000 * k;
+      src.connect(tone).connect(g).connect(sfx ?? c.destination);
+      if (roomIn) {
+        const send = c.createGain();
+        send.gain.value = REVERB.WET * 0.9;
+        g.connect(send).connect(roomIn);
+      }
+      src.start(t);
     },
     music() {
       // Streamed, not decoded: three 3-minute layers decoded would hold about 200 MB. Media elements drift apart a
