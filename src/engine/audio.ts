@@ -5,9 +5,10 @@
 
 import { MUSIC, MUSIC_URLS, duckLevel, layerLevels, loopOffset, syncAction } from "./music";
 import { REVERB, inverseGain, mallImpulse, wetFor } from "./reverb";
+import { newStride, nextStep } from "./footsteps";
 
-/** The player's footstep (from "ESM_GF_fx_cobblestone_one_shots_footstep_boots_dry_interior_40.wav", Augusto's,
- * made 48 kHz mono and trimmed). */
+/** The player's footstep (from "ESM_GF_fx_concrete_one_shots_footstep_boots_running_dry_punchy_crispy_interior_2.wav",
+ * Augusto's, made 48 kHz mono). */
 const FOOTSTEP_URL = "./sounds/footstep_boots.wav";
 
 /** The shadow's voice: a low rumble and a breathy hiss that follow it. Silent until `update` gives it a level above 0. */
@@ -103,6 +104,7 @@ export function createAudio(): Audio {
   const sends = new WeakMap<PannerNode, GainNode>();
 
   let footstepBuffer: AudioBuffer | null = null;
+  let stride = newStride(); // which foot lands next, and how the force is wandering (footsteps.ts)
   if (ctx) {
     const c = ctx;
     fetch(FOOTSTEP_URL)
@@ -628,25 +630,26 @@ export function createAudio(): Audio {
     footstep(loudness) {
       const c = ready();
       if (!c || !footstepBuffer) return;
-      const t = c.currentTime;
-      const k = Math.max(0, Math.min(1, loudness));
-      // Never the same step twice: a little pitch and level each time (a heavier foot is a touch lower).
+      // Never the same step twice, and uneven like a real run: footsteps.ts decides the level, speed and tone.
+      const step = nextStep(loudness, stride);
+      stride = step.state;
       const src = c.createBufferSource();
       src.buffer = footstepBuffer;
-      src.playbackRate.value = 0.93 + Math.random() * 0.12 - k * 0.03;
+      src.playbackRate.value = step.rate;
       const g = c.createGain();
-      g.gain.value = (0.22 + 0.33 * k) * (0.85 + Math.random() * 0.3);
-      // Soft steps lose their click: a low-pass that opens with the effort.
+      g.gain.value = step.gain;
       const tone = c.createBiquadFilter();
       tone.type = "lowpass";
-      tone.frequency.value = 3500 + 8000 * k;
+      tone.frequency.value = step.cutoff;
+      tone.Q.value = 0.5;
       src.connect(tone).connect(g).connect(sfx ?? c.destination);
       if (roomIn) {
+        // taken before the low-pass: the room answers the whole step, so even a soft one rings down the hall
         const send = c.createGain();
-        send.gain.value = REVERB.WET * 0.9;
-        g.connect(send).connect(roomIn);
+        send.gain.value = REVERB.FOOTSTEP_WET * step.gain;
+        src.connect(send).connect(roomIn);
       }
-      src.start(t);
+      src.start(c.currentTime);
     },
     music() {
       // Streamed, not decoded: three 3-minute layers decoded would hold about 200 MB. Media elements drift apart a

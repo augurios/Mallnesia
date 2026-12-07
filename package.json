@@ -32,6 +32,7 @@
     "test:sanity": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-sanity.mts",
     "test:music": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-music.mts",
     "test:reverb": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-reverb.mts",
+    "test:footsteps": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-footsteps.mts",
     "shots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/shots.mts",
     "bench:load": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/load-bench.mts",
     "pieces": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/piece-shots.mts",

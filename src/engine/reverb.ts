@@ -26,6 +26,11 @@ export const REVERB = {
   ] as const,
   /** How much of a sound goes into the reverb at the reference distance (the send level). */
   WET: 0.32,
+  /**
+   * The player's own footsteps' send. Higher than WET: they are right at the ear, so the direct sound is loud and the
+   * room has to be strong to be heard under it (and in an empty mall your own steps echoing is the point).
+   */
+  FOOTSTEP_WET: 0.8,
   /** Far sounds are mostly room: the send grows as the direct sound fades, up to this many times WET. */
   WET_FAR_MAX: 3,
   /** The reverb's return is band-limited: no rumble build-up, no fizz. Hz. */
