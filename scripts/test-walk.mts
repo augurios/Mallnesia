@@ -27,7 +27,9 @@ const walk = new Walk(player);
 const manifest = JSON.parse(readFileSync("public/models/props.json", "utf8")) as PropsManifest;
 const props = await buildProps(manifest, async (url) => {
   const file = readFileSync(url.replace("./", "public/"));
-  return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, "")).scene;
+  // textures are left out (Node has no image decoder, and walking needs only the shapes): the shop front's shutter has some
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({ name: "no_textures", loadTexture: () => Promise.resolve(null as unknown as THREE.Texture) }));
+  return (await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, "")).scene;
 });
 walk.load(gltf.scene, props.colliders);
 if (!walk.ready) throw new Error(`${OUT} has no collision or ground geometry`);
@@ -113,7 +115,10 @@ const insideProp = (x: number, y: number, floorY: number) =>
       const dz = -y - flat[n + 2];
       const c = Math.cos(flat[n + 3]);
       const sn = Math.sin(flat[n + 3]);
-      if (Math.abs(dx * c - dz * sn) < hx && Math.abs(dx * sn + dz * c) < hz) return true; // yaw turns local x to (cos, -sin)
+      // yaw turns local x to (cos, -sin). On the box's face counts as inside: a player centred exactly on a face gets no
+      // push from it (walk.ts ignores a zero distance), and collision never lets a real one get there (shop front bays can
+      // end on a cell centre)
+      if (Math.abs(dx * c - dz * sn) <= hx + 1e-6 && Math.abs(dx * sn + dz * c) <= hz + 1e-6) return true;
     }
     return false;
   });

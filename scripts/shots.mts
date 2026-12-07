@@ -38,6 +38,11 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "piece_planter_plant", floor: 2, x: 44.75, y: 162.31, yaw: 360, pitch: -12, extra: "&ambient=8&fov=70" },
   { name: "piece_tray_stand", floor: 2, x: 59.74, y: 29.75, yaw: 90, pitch: -12, extra: "&ambient=8&fov=70" },
   { name: "chair_closeup", floor: 2, x: 64.4, y: 24.5, yaw: 231, pitch: -22, extra: "&ambient=30&fov=70" },
+  // shop fronts along the hall between the W1 and W2 store blocks (floor 1): lit, at night by flashlight, close up
+  { name: "shops_hall", floor: 1, x: 30, y: 80, yaw: 0, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "shops_hall_night", floor: 1, x: 30, y: 80, yaw: 0, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "lod_shops", floor: 1, x: 30, y: 80, yaw: 0, pitch: 2, extra: "&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "shops_close", floor: 1, x: 30.5, y: 86, yaw: 300, pitch: -4, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
   // kit piece LOD: the triangle counter on, near everywhere against the normal switch (?lod=999 vs the preset)
   { name: "lod_foodcourt_near", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4, extra: "&stats=1&lod=999&ambient=8" },
   { name: "lod_foodcourt", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4, extra: "&stats=1&ambient=8" },

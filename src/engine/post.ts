@@ -114,6 +114,13 @@ export interface Post {
 export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Post {
   const composer = new EffectComposer(renderer);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 0.85);
+  // One pixel that is not a finite number (a NaN from a sliver of some far kit piece, a highlight overflowing the
+  // half-float buffer) would be blurred over the whole frame and turn it black: the bright pass leaves it out.
+  bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace(
+    "vec4 texel = texture2D( tDiffuse, vUv );",
+    "vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\tif ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );\n\t\t\ttexel = min( texel, vec4( 64.0 ) );",
+  );
+  bloom.materialHighPassFilter.needsUpdate = true;
   const film = new ShaderPass(FilmShader);
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(bloom);

@@ -74,6 +74,55 @@ export function refine(g: Geo, max: number): Geo {
   return r;
 }
 
+/**
+ * Like refine, for geometry built only of quads (four vertices and two triangles each, as Geo.quad and quadN emit):
+ * every quad is cut into an even grid of smaller ones, at most `max` meters a side. Midpoint splitting turns a long
+ * flat face into fans of slivers, and the wear interpolated along them shows as diagonal streaks; a grid keeps it
+ * smooth. Falls back to refine when the geometry is not all quads.
+ */
+export function refineQuads(g: Geo, max: number): Geo {
+  const quads = g.idx.length / 6;
+  for (let q = 0; q < quads; q++) {
+    const b = q * 4;
+    const t = g.idx.slice(q * 6, q * 6 + 6);
+    if (t[0] !== b || t[1] !== b + 1 || t[2] !== b + 2 || t[3] !== b || t[4] !== b + 2 || t[5] !== b + 3) return refine(g, max);
+  }
+  if (g.pos.length / 3 !== quads * 4) return refine(g, max);
+  const out = new Geo();
+  if (g.uv) out.uv = [];
+  const P = (i: number) => [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]];
+  const N = (i: number) => [g.nrm[i * 3], g.nrm[i * 3 + 1], g.nrm[i * 3 + 2]];
+  const T = (i: number) => [g.uv?.[i * 2] ?? 0, g.uv?.[i * 2 + 1] ?? 0];
+  const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const bilerp = (v: number[][], s: number, u: number) => v[0].map((_, k) => (1 - s) * (1 - u) * v[0][k] + s * (1 - u) * v[1][k] + s * u * v[2][k] + (1 - s) * u * v[3][k]);
+  for (let q = 0; q < quads; q++) {
+    const c = [0, 1, 2, 3].map((k) => q * 4 + k);
+    const p = c.map(P);
+    const n = c.map(N);
+    const uv = c.map(T);
+    // corners a, b, c, d: s runs a->b (and d->c), u runs a->d (and b->c). A thin strip (a mullion's side, a molding's
+    // facet) does not streak, so its long side is cut half as often
+    const ls = Math.max(dist(p[0], p[1]), dist(p[3], p[2]));
+    const lu = Math.max(dist(p[0], p[3]), dist(p[1], p[2]));
+    const thin = Math.min(ls, lu) < max / 4 ? 2 : 1;
+    const ns = Math.max(1, Math.ceil(ls / (max * thin)));
+    const nu = Math.max(1, Math.ceil(lu / (max * thin)));
+    const base = out.pos.length / 3;
+    for (let j = 0; j <= nu; j++)
+      for (let i = 0; i <= ns; i++) {
+        const [s, u] = [i / ns, j / nu];
+        out.pos.push(...bilerp(p, s, u));
+        const m = bilerp(n, s, u);
+        const l = Math.hypot(m[0], m[1], m[2]) || 1;
+        out.nrm.push(m[0] / l, m[1] / l, m[2] / l);
+        if (out.uv) out.uv.push(...bilerp(uv, s, u));
+      }
+    const at = (i: number, j: number) => base + j * (ns + 1) + i;
+    for (let j = 0; j < nu; j++) for (let i = 0; i < ns; i++) out.idx.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
+  }
+  return out;
+}
+
 /** Points on a hemisphere around +z, denser toward the pole (cosine weighted), the same for every vertex. */
 const RAYS = (() => {
   const out: THREE.Vector3[] = [];

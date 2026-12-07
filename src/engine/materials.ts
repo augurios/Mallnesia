@@ -30,6 +30,11 @@ const KINDS: Record<string, Kind> = {
   steel: "painted",
   chair_leg: "painted",
   laminate: "laminate",
+  // shop fronts: painted cladding, aluminium frames, red kick plates, the acrylic of sign boxes and display forms
+  shop_paint: "painted",
+  alu: "painted",
+  kick: "painted",
+  sign: "molded",
 };
 
 // Baked ambient occlusion (scripts/blockout/ao.mts): one pixel per 0.5 m plan cell, the floors stacked, 255 = open.

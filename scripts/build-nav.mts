@@ -24,7 +24,9 @@ const PROP_MARGIN = 0.3; // meters of room kept around a kit piece's collider (t
 paintGrid();
 
 const props = JSON.parse(readFileSync("public/models/props.json", "utf8")) as { instances: Record<string, number[]> };
-const colliders = Object.fromEntries(Object.entries(PIECES).map(([name, make]) => [name, make().collider]));
+const made = Object.entries(PIECES).map(([name, make]) => [name, make()] as const);
+const colliders = Object.fromEntries(made.map(([name, p]) => [name, p.collider]));
+const fronts = new Set(made.filter(([, p]) => p.front).map(([name]) => name));
 
 const walk = floors.map(() => new Uint8Array(NNX * NNY));
 const opaque = floors.map(() => new Uint8Array(NNX * NNY));
@@ -47,18 +49,28 @@ floors.forEach((f, fi) => {
 });
 
 // Kit pieces block the cells their collider reaches. Instances are [x, y, z, yaw] groups; the floor follows from y.
+// Most pieces block a disc (generous: their box turned any way); a shop front, long and shallow, blocks its own box.
 let blocked = 0;
 for (const [name, flat] of Object.entries(props.instances)) {
   const { hx, hz } = colliders[name];
-  const reach = Math.hypot(hx, hz) + PROP_MARGIN; // generous: the box turned any way
+  const front = fronts.has(name);
+  const reach = Math.hypot(hx, hz) + PROP_MARGIN;
   for (let n = 0; n + 3 < flat.length; n += 4) {
     const x = flat[n];
     const y = -flat[n + 2];
     const fi = Math.round(flat[n + 1] / 5); // FLOOR_H
+    const [c, s] = [Math.cos(flat[n + 3]), Math.sin(flat[n + 3])];
     for (let J = Math.floor((y - reach) / NAV_CELL); J <= Math.floor((y + reach) / NAV_CELL); J++)
       for (let I = Math.floor((x - reach) / NAV_CELL); I <= Math.floor((x + reach) / NAV_CELL); I++) {
         if (I < 0 || J < 0 || I >= NNX || J >= NNY || !walk[fi]) continue;
-        if (Math.hypot((I + 0.5) * NAV_CELL - x, (J + 0.5) * NAV_CELL - y) > reach) continue;
+        const [px, py] = [(I + 0.5) * NAV_CELL - x, (J + 0.5) * NAV_CELL - y];
+        if (front) {
+          // into the piece's own frame: world (x, z = -y) turned back by its yaw
+          const [wx, wz] = [px, -py];
+          const lx = c * wx - s * wz;
+          const lz = s * wx + c * wz;
+          if (Math.abs(lx) > hx + PROP_MARGIN || Math.abs(lz) > hz + PROP_MARGIN) continue;
+        } else if (Math.hypot(px, py) > reach) continue;
         if (walk[fi][J * NNX + I]) blocked++;
         walk[fi][J * NNX + I] = 0;
       }

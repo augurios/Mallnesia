@@ -176,6 +176,7 @@ Record each non-original asset here so licences are traceable.
 | Security office desk (`public/models/security/desk.glb`) | Poly Haven, "Metal Office Desk" (`metal_office_desk`, https://polyhaven.com/a/metal_office_desk), 1k glTF via `scripts/security/import.mts` | 2026-11-22 | CC0 |
 | Security office monitors (`public/models/security/crt.glb`) | Poly Haven, "Television 02" (`television_02`, https://polyhaven.com/a/television_02), 1k glTF, textures 512 | 2026-11-22 | CC0 |
 | Security office chair (`public/models/security/chair.glb`) | Poly Haven, "Plastic Monobloc Chair 01" (`plastic_monobloc_chair_01`, https://polyhaven.com/a/plastic_monobloc_chair_01), 1k glTF, textures 512 | 2026-11-22 | CC0 |
+| Shop front roller shutter (`scripts/kit/polyhaven/rollershutter_door.glb`, used by the `shopfront_shutter` kit piece) | Poly Haven, "Rollershutter Door" (`rollershutter_door`, https://polyhaven.com/a/rollershutter_door), 1k glTF via `scripts/kit/import-polyhaven.mts`, the clean copy only, textures 512 | 2026-12-06 | CC0 |
 
 ## Kit piece detail standard (decided by Augusto, 2026-11-06; strengthened the same day)
 

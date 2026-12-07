@@ -38,4 +38,11 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   vinyl: { color: hex("#a5231d"), rough: 0.45 }, // red padded benches
   chair_leg: { color: hex("#8f918a"), rough: 0.5 }, // painted grey tube legs
   gravel: { color: hex("#837d72"), rough: 0.9 }, // river-stone beds (pattern added in materials.ts)
+  // shop fronts (scripts/kit/pieces.mts)
+  shop_paint: { color: hex("#8e8a84"), rough: 0.6 }, // painted pilasters and bulkhead
+  alu: { color: hex("#9a9da0"), rough: 0.35 }, // anodised aluminium frames
+  kick: { color: hex("#8c2b22"), rough: 0.5 }, // red painted kick plates, as in the hall photo
+  sign: { color: hex("#d2cec3"), rough: 0.3 }, // the acrylic face of an unlit sign box, display forms
+  interior: { color: hex("#0c0c0d"), rough: 0.95 }, // the dark of a closed shop behind its glass
+  shop_glass: { color: [0.32, 0.38, 0.42, 0.1], rough: 0.12, blend: true }, // clearer than the outside glass, so the display shows
 };

@@ -10,17 +10,17 @@
 // public/models/props.json as flat arrays of [x, y, z, yaw] per piece, with y = the floor's height.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Document, NodeIO } from "@gltf-transform/core";
-import { EXTMeshoptCompression } from "@gltf-transform/extensions";
-import { weld } from "@gltf-transform/functions";
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from "@gltf-transform/extensions";
+import { copyToDocument, weld } from "@gltf-transform/functions";
 import { MeshoptEncoder } from "meshoptimizer";
-import { PLANS, CELL, FLOOR_H, WALK, SOLIDC } from "./blockout/config.mts";
+import { PLANS, CELL, FLOOR_H, WALK, SOLIDC, NX, NY } from "./blockout/config.mts";
 import { floors, plans, at, kindAt, inPoly } from "./blockout/grid.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { isZone } from "./blockout/towers.mts";
 import { makeMaterial } from "./blockout/write.mts";
 import { boxGeo, type Geo } from "./blockout/geo.mts";
 import { PIECES } from "./kit/pieces.mts";
-import { bakeWear, refine } from "./kit/wear.mts";
+import { bakeWear, refine, refineQuads } from "./kit/wear.mts";
 import { simplified } from "./kit/lod.mts";
 
 const OUT_DIR = "public/models";
@@ -32,7 +32,8 @@ const FAR_ERROR = 0.01;
 
 type Scatter = { piece: string; floors: number[]; area?: string; box?: [number, number, number, number]; spacing: [number, number]; jitter?: number; turn?: number; skip?: number; aisle?: number; seed: number; wall?: boolean; max?: number; kinds?: string[] };
 type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number };
-const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { scatter: Scatter[]; place: Place[] };
+type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[] };
+const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { fronts?: Fronts[]; scatter: Scatter[]; place: Place[] };
 const doors = (JSON.parse(readFileSync(`${PLANS}/secret_doors.json`, "utf8")) as { doors: { floor: number; x: number; y: number }[] }).doors;
 
 paintGrid(); // the grid the mall is built from, before anything is placed
@@ -46,6 +47,17 @@ for (const [name, piece] of Object.entries(pieces)) {
   const buffer = doc.createBuffer();
   const scene = doc.createScene(name);
   const materials = new Map<string, ReturnType<typeof makeMaterial>>(); // near and far share one per material
+  // a textured part keeps its imported model's own material (and its textures), copied in from the source file
+  for (const [partName, file] of Object.entries(piece.textured ?? {})) {
+    const src = await new NodeIO().registerExtensions(ALL_EXTENSIONS).read(file);
+    const mat = src.getRoot().listMaterials()[0];
+    if (!mat) throw new Error(`${file}: no material`);
+    for (const ext of src.getRoot().listExtensionsUsed()) ext.dispose(); // specular and IOR tweaks: three.js does fine without them
+    const copy = copyToDocument(doc, src, [mat]).get(mat) as ReturnType<typeof makeMaterial>; // with its textures
+    // not metallic: the game has no environment map, and bare metal with nothing to reflect renders black
+    // and a little darker: the clean galvanised texture is near white, and blows out in the flashlight
+    materials.set(partName, copy.setMetallicFactor(0).setBaseColorFactor([0.62, 0.62, 0.62, 1]));
+  }
   const add = (nodeName: string, material: string, g: Geo, wear?: number[]) => {
     if (!materials.has(material)) materials.set(material, makeMaterial(doc, material));
     const prim = doc
@@ -63,18 +75,29 @@ for (const [name, piece] of Object.entries(pieces)) {
     scene.addChild(doc.createNode(nodeName).setMesh(doc.createMesh(nodeName).addPrimitive(prim)));
   };
   // Long edges split so the baked wear (scripts/kit/wear.mts) has points to sit on, then the wear itself.
+  // Textured parts are not split and carry no wear (their textures have it), but they still shade the others.
   const names = Object.keys(piece.parts);
-  const parts = names.map((m) => refine(piece.parts[m], REFINE));
+  const textured = (m: string) => !!piece.textured?.[m];
+  // a piece with its own refine length (the large ones) is cut into even grids, so the wear on its long faces does not streak
+  const split = (g: Geo) => (piece.refine ? refineQuads(g, piece.refine) : refine(g, REFINE));
+  const parts = names.map((m) => (textured(m) ? piece.parts[m] : split(piece.parts[m])));
   const wear = bakeWear(parts, piece.wall ? -piece.collider.hx : undefined);
+  // A piece with a coarse set (the piece without its fine details, scripts/kit/pieces.mts) gets its far version
+  // from that, split and baked on its own: a material that is all fine detail has no far version.
+  const farNames = piece.coarse ? names.filter((m) => textured(m) || piece.coarse![m]) : names;
+  const farParts = piece.coarse ? farNames.map((m) => (textured(m) ? piece.parts[m] : split(piece.coarse![m]))) : parts;
+  const farWear = piece.coarse ? bakeWear(farParts, piece.wall ? -piece.collider.hx : undefined) : wear;
   names.forEach((m, k) => {
     piece.parts[m] = parts[k];
-    add(m, m, parts[k], wear[k]);
+    add(m, m, parts[k], textured(m) ? undefined : wear[k]);
   });
   let farTris = 0;
-  for (const [k, m] of names.entries()) {
-    const far = await simplified(parts[k], wear[k], FAR_ERROR);
+  for (const [k, m] of farNames.entries()) {
+    // a textured part's far version is the part itself: imported models are light already, and the simplifier would
+    // cut across their texture seams
+    const far = textured(m) ? { g: farParts[k], wear: farWear[k] } : await simplified(farParts[k], farWear[k], piece.farError ?? FAR_ERROR);
     if (!far) continue; // the whole part is smaller than the error: the far version leaves it out
-    add(`${m}_far`, m, far.g, far.wear);
+    add(`${m}_far`, m, far.g, textured(m) ? undefined : far.wear);
     farTris += far.g.idx.length / 3;
   }
   const { hx, hz, h } = piece.collider;
@@ -100,6 +123,10 @@ const rng = (seed: number) => () => {
 const instances: Record<string, number[]> = {};
 const counts: Record<string, { placed: number; dropped: Record<string, number> }> = {};
 const placed: { floor: number; x: number; y: number; radius: number }[] = [];
+/** The plan rectangle of every shop front placed, so no other piece stands in one. */
+const fronts: { floor: number; x0: number; y0: number; x1: number; y1: number }[] = [];
+/** The wall edges the shop fronts cover ("floor:i:j:dx:dy", from the hall cell), so no wall piece is set against one. */
+const coveredEdges = new Set<string>();
 /** `toWall` is the plan direction of the wall behind a wall piece: cells on or past its back plane are not checked. */
 function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: number, aisle: number, toWall?: [number, number]): boolean {
   const tally = (counts[`${name} floor ${floor}`] ??= { placed: 0, dropped: {} });
@@ -122,6 +149,8 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
     }
   if (doors.some((d) => d.floor === floor && Math.hypot(d.x - x, d.y - y) < 3)) return drop("near a secret door");
   if (placed.some((o) => o.floor === floor && Math.hypot(o.x - x, o.y - y) < o.radius + piece.radius)) return drop("on another piece");
+  const reach = piece.radius + 0.1;
+  if (fronts.some((b) => b.floor === floor && x > b.x0 - reach && x < b.x1 + reach && y > b.y0 - reach && y < b.y1 + reach)) return drop("against a shop front");
   placed.push({ floor, x, y, radius: piece.radius });
   (instances[name] ??= []).push(+x.toFixed(3), (floor - 1) * FLOOR_H, +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4)); // z = -y
   tally.placed++;
@@ -147,6 +176,7 @@ function placeAlongWalls(rule: Scatter, next: () => number, floor: number, [x0, 
       for (const [dx, dy] of DIRS) {
         const nk = kindAt(f, i + dx, j + dy);
         if (at(f, i + dx, j + dy) !== SOLIDC || isZone(nk) || WALLS_NOT_FOR_PIECES.has(nk)) continue;
+        if (coveredEdges.has(`${floor}:${i}:${j}:${dx}:${dy}`)) continue; // a shop front stands there
         // the piece's back goes against the wall: the cell edge, minus half its depth
         const edge = dx ? (dx > 0 ? (i + 1) * CELL : i * CELL) : dy > 0 ? (j + 1) * CELL : j * CELL;
         const depth = piece.collider.hx + 0.02;
@@ -166,6 +196,86 @@ function placeAlongWalls(rule: Scatter, next: () => number, floor: number, [x0, 
     if (tryPlace(rule.piece, floor, c.x, c.y, rot, rule.aisle ?? 0.9, c.w)) mine.push(c);
   }
 }
+
+/**
+ * A fronts rule: every straight run of shop wall facing the open floor is lined with shop front bays, side by side,
+ * centred on the run (what is left over at its ends stays plain wall). Each bay is one of `pieces`, picked by
+ * `weights` with the seed. A bay that would cover a secret door is left out. Fronts are placed before anything
+ * else, and nothing else may stand in one or against the wall behind it.
+ */
+function placeFronts(rule: Fronts) {
+  const next = rng(rule.seed);
+  const shops = new Set(rule.shops ?? ["shop"]);
+  const kinds = new Set(rule.kinds ?? ["hall", "foodcourt"]);
+  const weights = rule.weights ?? rule.pieces.map(() => 1);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const width = 2 * pieces[rule.pieces[0]].collider.hz; // every piece of a rule is one bay wide
+  for (const name of rule.pieces) {
+    const p = pieces[name];
+    if (!p?.front) throw new Error(`props.json: "${name}" is not a shop front piece`);
+    if (Math.abs(2 * p.collider.hz - width) > 1e-6) throw new Error(`props.json: the shop fronts of one rule must be the same width ("${name}")`);
+  }
+  for (const floor of rule.floors) {
+    const f = floors[floor - 1];
+    const face = (i: number, j: number, dx: number, dy: number) =>
+      at(f, i, j) === WALK && kinds.has(kindAt(f, i, j)) && !isZone(kindAt(f, i, j)) && at(f, i + dx, j + dy) === SOLIDC && shops.has(kindAt(f, i + dx, j + dy));
+    for (const [dx, dy] of DIRS) {
+      // runs of wall along the line between a hall column (walls facing east or west) or row and the shop beside it
+      const lines = dx ? NX : NY;
+      const len = dx ? NY : NX;
+      for (let line = 0; line < lines; line++) {
+        let start = -1;
+        for (let s = 0; s <= len; s++) {
+          const [i, j] = dx ? [line, s] : [s, line];
+          const on = s < len && face(i, j, dx, dy);
+          if (on && start < 0) start = s;
+          if (on || start < 0) continue;
+          bays(floor, rule, dx, dy, line, start, s, width, total, weights, next);
+          start = -1;
+        }
+      }
+    }
+  }
+}
+
+/** The bays along one run of shop wall: cells start..end (exclusive) along the line, the wall on side (dx, dy). */
+function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number, start: number, end: number, width: number, total: number, weights: number[], next: () => number) {
+  const length = (end - start) * CELL;
+  const n = Math.floor(length / width + 1e-6);
+  const from = start * CELL + (length - n * width) / 2; // along the run, in meters
+  // the wall's plane, and the bay's centre line half a bay depth in front of it
+  const edge = dx ? (dx > 0 ? (line + 1) * CELL : line * CELL) : dy > 0 ? (line + 1) * CELL : line * CELL;
+  for (let k = 0; k < n; k++) {
+    const pick = next(); // drawn for every bay, placed or not, so one bay never reshuffles the rest
+    let acc = 0;
+    let name = rule.pieces[rule.pieces.length - 1];
+    for (const [q, w] of weights.entries()) if (pick * total < (acc += w)) {
+      name = rule.pieces[q];
+      break;
+    }
+    const piece = pieces[name];
+    const a0 = from + k * width;
+    const a1 = a0 + width;
+    const across = edge - (dx || dy) * (piece.collider.hx + 0.005);
+    const [x, y] = dx ? [across, (a0 + a1) / 2] : [(a0 + a1) / 2, across];
+    const tally = (counts[`${name} floor ${floor}`] ??= { placed: 0, dropped: {} });
+    // a secret door in this stretch of wall, or in the hall wall just past its end
+    if (doors.some((d) => d.floor === floor && (dx ? Math.abs(d.x - edge) < 2 && d.y > a0 - 1.5 && d.y < a1 + 1.5 : Math.abs(d.y - edge) < 2 && d.x > a0 - 1.5 && d.x < a1 + 1.5))) {
+      tally.dropped["over a secret door"] = (tally.dropped["over a secret door"] ?? 0) + 1;
+      continue;
+    }
+    const depth = 2 * piece.collider.hx + 0.005;
+    const lo = Math.min(edge, edge - (dx || dy) * depth);
+    const hi = Math.max(edge, edge - (dx || dy) * depth);
+    fronts.push(dx ? { floor, x0: lo, x1: hi, y0: a0, y1: a1 } : { floor, x0: a0, x1: a1, y0: lo, y1: hi });
+    for (let c = Math.floor(a0 / CELL); c < Math.ceil(a1 / CELL); c++) coveredEdges.add(dx ? `${floor}:${line}:${c}:${dx}:${dy}` : `${floor}:${c}:${line}:${dx}:${dy}`);
+    const rot = (Math.atan2(-dy, -dx) * 180) / Math.PI;
+    (instances[name] ??= []).push(+x.toFixed(3), (floor - 1) * FLOOR_H, +(-y).toFixed(3), +((rot * Math.PI) / 180).toFixed(4));
+    tally.placed++;
+  }
+}
+
+for (const rule of data.fronts ?? []) placeFronts(rule);
 
 for (const rule of data.scatter) {
   const next = rng(rule.seed);
