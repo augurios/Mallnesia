@@ -28,7 +28,7 @@ for (let s = 1; s >= 0; s -= 0.01) {
 }
 check("the calm layer only fades as sanity falls", falls);
 
-check("calm plays 10% up", near(layerLevels(1)[0], 1.1));
+check("calm plays at its set level", near(layerLevels(1)[0], MUSIC.LAYER_LEVEL[0]));
 check("uneasy plays 20% up", near(layerLevels(uneasy)[1], 1.2));
 check("louder as it gets worse", layerLevels(uneasy)[1] > layerLevels(1)[0] && layerLevels(0)[2] >= layerLevels(uneasy)[1]);
 check("no duck without the shadow", duckLevel(0, false) === 1 && duckLevel(0, true) === 1);

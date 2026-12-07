@@ -17,8 +17,8 @@ export const MUSIC_URLS = [
 export const MUSIC = {
   /** Overall level of the score under the sound effects (0 to 1). */
   VOLUME: 0.35,
-  /** Each layer's own level on top of VOLUME, calmest first (Augusto: calm up 10%, uneasy and worse up 20%). */
-  LAYER_LEVEL: [1.1, 1.2, 1.2] as const,
+  /** Each layer's own level on top of VOLUME, calmest first (Augusto: calm up 10% then down 8%, uneasy and worse up 20%). */
+  LAYER_LEVEL: [1.012, 1.2, 1.2] as const,
   /**
    * Sanity at which each layer is the only one heard, calmest first. Between two of them the mix crossfades.
    * The calm layer holds while the screen shows no effects (sanity.ts, EFFECTS_BELOW).
