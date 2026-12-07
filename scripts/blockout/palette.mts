@@ -8,7 +8,8 @@ export const hex = (h: string, alpha = 1): [number, number, number, number] => {
 // Base colors are the surfaces' own colors from docs/art_style_reference.md (muted, as photographed), not
 // the night: darkness comes from the lighting. Surface detail (tiles, plaster, panels) is added at run time
 // by src/engine/materials.ts, keyed by these material names.
-export const MATERIALS: Record<string, { color: [number, number, number, number]; rough: number; blend?: boolean; double?: boolean }> = {
+// `glow`: an emissive color (linear), for the few things that give light of their own at night (standby LEDs).
+export const MATERIALS: Record<string, { color: [number, number, number, number]; rough: number; blend?: boolean; double?: boolean; glow?: [number, number, number] }> = {
   // Floors and ceilings are drawn on both sides (their back is the slab seen from the other floor).
   floors: { color: hex("#b4b1a8"), rough: 0.3, double: true }, // glossy off-white porcelain
   floor_atrium: { color: hex("#aaa79e"), rough: 0.3, double: true },
@@ -45,4 +46,19 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   sign: { color: hex("#d2cec3"), rough: 0.3 }, // the acrylic face of an unlit sign box, display forms
   interior: { color: hex("#0c0c0d"), rough: 0.95 }, // the dark of a closed shop behind its glass
   shop_glass: { color: [0.32, 0.38, 0.42, 0.1], rough: 0.12, blend: true }, // clearer than the outside glass, so the display shows
+  // elevator landings (scripts/kit/pieces.mts)
+  granite: { color: hex("#2a2b2e"), rough: 0.12 }, // polished black granite cladding, as in the elevator bank photo
+  brushed: { color: hex("#9b9a96"), rough: 0.3 }, // brushed stainless doors, frames and plates
+  display: { color: hex("#060607"), rough: 0.08 }, // dark glass: an unlit floor indicator, a TV screen that is off
+  // wall TVs
+  tv_plastic: { color: hex("#151517"), rough: 0.45 }, // black molded TV housing
+  mount: { color: hex("#1a1a1d"), rough: 0.5 }, // black powder-coated TV mount (thin parts: the painted chips would cover them)
+  // the cinema food stand (reference/other photos/cinema-food-stand-*)
+  cin_orange: { color: hex("#c4561c"), rough: 0.35 }, // orange laminate counter, cupboards and mosaic tiles
+  cin_navy: { color: hex("#1d2752"), rough: 0.55 }, // navy fascia, the queue belts
+  mos_orange: { color: hex("#d0601e"), rough: 0.15 }, // the back wall's glazed mosaic
+  mos_red: { color: hex("#a3231a"), rough: 0.15 },
+  mos_white: { color: hex("#d8d4ca"), rough: 0.15 },
+  mos_black: { color: hex("#18181a"), rough: 0.15 },
+  led_red: { color: hex("#5a0a06"), rough: 0.3, glow: [1, 0.04, 0.02] }, // a standby light, on all night
 };

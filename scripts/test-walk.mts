@@ -105,9 +105,12 @@ for (const s of stairs) {
   }
 }
 
+// Pieces that hang above head height (no collider): nothing to walk into.
+const OVERHEAD = new Set(Object.entries(PIECES).filter(([, make]) => make().overhead).map(([n]) => n));
 // A start inside a prop's collider is not a place a player can be: the push-out can go the wrong way, into the wall behind it.
 const insideProp = (x: number, y: number, floorY: number) =>
   Object.entries(manifest.instances).some(([name, flat]) => {
+    if (OVERHEAD.has(name)) return false; // hangs above head height, no collider
     const { hx, hz } = PIECES[name]().collider;
     for (let n = 0; n < flat.length; n += 4) {
       if (flat[n + 1] !== floorY) continue;
@@ -175,7 +178,7 @@ let blocked = 0;
 let propTries = 0;
 const loose: string[] = [];
 for (const [name, flat] of Object.entries(manifest.instances))
-  for (let n = 0; n < flat.length; n += 4) {
+  for (let n = 0; n < flat.length && !OVERHEAD.has(name); n += 4) {
     const [px, py, pz] = [flat[n], flat[n + 1], flat[n + 2]];
     for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 2 + 0.3; // not square to the table: also covers its corners
@@ -183,6 +186,7 @@ for (const [name, flat] of Object.entries(manifest.instances))
       const sz = pz + Math.sin(a) * 2.2;
       // a start that is not clear floor (a wall or pier close to the table) says nothing about the table
       if (at(floors[Math.round(py / 5)], Math.floor(sx / CELL), Math.floor(-sz / CELL)) !== WALK) continue;
+      if (insideProp(sx, -sz, py)) continue; // nor does one inside another piece, or inside a deep one like the cinema counter
       propTries++;
       place(sx, -sz, py);
       settle();

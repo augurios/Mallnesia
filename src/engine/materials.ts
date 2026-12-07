@@ -6,7 +6,7 @@ import * as THREE from "three";
 // plaster grain, skirting and corner darkening on the walls, panel joints on the ceilings, stains on the
 // concrete. Roughness varies with the pattern so the flashlight picks out grout, inserts and polish.
 
-type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate";
+type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed";
 
 const KINDS: Record<string, Kind> = {
   floors: "porcelain",
@@ -35,6 +35,17 @@ const KINDS: Record<string, Kind> = {
   alu: "painted",
   kick: "painted",
   sign: "molded",
+  // elevator landings: polished dark granite cladding, brushed stainless doors and plates
+  granite: "granite",
+  brushed: "brushed",
+  tv_plastic: "darkplastic", // TV housings
+  mount: "darkplastic", // the TV mounts' black powder coat
+  cin_orange: "molded", // the cinema stand's orange laminate
+  cin_navy: "darkplastic", // painted fascia: the painted kind's chips would read as blotches on navy
+  mos_orange: "glazed",
+  mos_red: "glazed",
+  mos_white: "glazed",
+  mos_black: "glazed",
 };
 
 // Baked ambient occlusion (scripts/blockout/ao.mts): one pixel per 0.5 m plan cell, the floors stacked, 255 = open.
@@ -228,6 +239,39 @@ const COLOR: Record<Kind, string> = {
     diffuseColor.rgb *= 0.93 + 0.12 * h13(floor(vWPos * 260.0)) + 0.04 * vnoise(vWPos * 12.0);
     gGrout = smoothstep(0.7, 0.95, vnoise(vWPos * 40.0)) * 0.5;
   }`,
+  // polished black granite (the elevator walls in the photos): a fine grain of dark and grey crystals with the odd
+  // pale fleck, slow cloudy variation, and dull patches where the polish has worn (gGrout)
+  granite: /* glsl */ `
+  {
+    float grain = h13(floor(vWPos * 600.0));
+    vec3 c = diffuseColor.rgb * (0.75 + 0.5 * grain) * (0.85 + 0.3 * fbm(vWPos * 3.0));
+    c = mix(c, vec3(0.13, 0.13, 0.14), step(0.975, grain) * 0.6);
+    diffuseColor.rgb = c;
+    gGrout = smoothstep(0.6, 0.85, fbm(vWPos * 2.5 + 7.0));
+  }`,
+  // black housing plastic (TVs): a faint mottle and a film of dust (gGrout); the chair plastic's chalky scuffs would
+  // read as blotches on black
+  darkplastic: /* glsl */ `
+  {
+    diffuseColor.rgb *= 0.85 + 0.3 * vnoise(vWPos * 40.0);
+    gGrout = smoothstep(0.6, 0.9, fbm(vWPos * 6.0));
+    diffuseColor.rgb += vec3(0.018, 0.017, 0.016) * gGrout;
+  }`,
+  // glazed ceramic (the cinema stand's mosaic): each tile a shade off its neighbours, a faint glaze ripple; its only
+  // wear is the common grime in the joints and low down (no chips: every small tile would be all edge)
+  glazed: /* glsl */ `
+  {
+    diffuseColor.rgb *= (0.9 + 0.2 * h13(floor(vWPos * 5.0 + 0.5))) * (0.96 + 0.08 * vnoise(vWPos * 30.0));
+  }`,
+  // brushed stainless: fine vertical grain, and smudges where hands push and pry at hand height (gGrout)
+  brushed: /* glsl */ `
+  {
+    float grain = vnoise(vec3(vWPos.x * 900.0, vWPos.y * 6.0, vWPos.z * 900.0));
+    diffuseColor.rgb *= 0.9 + 0.2 * grain;
+    float hgt = mod(vWPos.y + 0.001, 5.0);
+    gGrout = smoothstep(0.55, 0.8, fbm(vWPos * 9.0)) * smoothstep(0.7, 1.0, hgt) * (1.0 - smoothstep(1.5, 1.9, hgt));
+    diffuseColor.rgb *= 1.0 - 0.18 * gGrout;
+  }`,
 };
 
 // Wear on kit pieces, from the per-vertex bake in scripts/kit/wear.mts (vWear: occlusion, convex edge, concave
@@ -288,6 +332,20 @@ const WEAR: Partial<Record<Kind, string>> = {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.33, 0.22), ring * 0.45);
     diffuseColor.rgb *= 1.0 - 0.06 * wipe;
   }`,
+  // granite: chipped corners and arrises showing the paler stone inside
+  granite: /* glsl */ `
+  {
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.09, 0.095) * (0.7 + 0.6 * vnoise(vWPos * 300.0)), gEdge * 0.6);
+  }`,
+  darkplastic: /* glsl */ `
+  {
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.6 + 0.012, gEdge * 0.5);
+  }`,
+  // brushed steel: edges rubbed bright, dark tarnish in the creases
+  brushed: /* glsl */ `
+  {
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25, gEdge * 0.6);
+  }`,
   // cast concrete: chipped arrises showing paler aggregate, rain-like streaks running down from the lip
   planter: /* glsl */ `
   {
@@ -325,6 +383,7 @@ const NORMAL: Partial<Record<Kind, string>> = {
   molded: "normal = bumpN(normal, vnoise(vWPos * 160.0) * 0.0003 + 0.0006 * vnoise(vWPos * 60.0));",
   painted: "normal = bumpN(normal, vnoise(vWPos * 300.0) * 0.0004 - gGrout * 0.0008);",
   laminate: "normal = bumpN(normal, vnoise(vWPos * 500.0) * 0.00025);",
+  brushed: "normal = bumpN(normal, vnoise(vec3(vWPos.x * 1200.0, vWPos.y * 8.0, vWPos.z * 1200.0)) * 0.00012);",
 };
 
 // With the bake: dents, and chips that sit a hair below the surface around them.
@@ -336,6 +395,8 @@ const WEAR_ROUGH: Partial<Record<Kind, string>> = {
   vinyl: "roughnessFactor = mix(mix(roughnessFactor, 0.22, gEdge), 0.85, gGrime * 0.6);",
   laminate: "roughnessFactor = mix(roughnessFactor, 0.9, gGrime * 0.6);",
   planter: "roughnessFactor = mix(roughnessFactor, 1.0, gGrime * 0.5);",
+  granite: "roughnessFactor = mix(roughnessFactor, 0.9, gGrime * 0.6);",
+  brushed: "roughnessFactor = mix(roughnessFactor, 0.8, gGrime * 0.6);",
 };
 const WEAR_METAL: Partial<Record<Kind, string>> = {
   painted: "metalnessFactor = mix(metalnessFactor, 0.85, gEdge);",
@@ -360,6 +421,10 @@ const ROUGHNESS: Partial<Record<Kind, string>> = {
   molded: "roughnessFactor = mix(0.26, 0.6, gGrout);",
   painted: "roughnessFactor = mix(0.55, 0.3, gGrout);",
   laminate: "roughnessFactor = mix(0.3, 0.5, gGrout);",
+  granite: "roughnessFactor = mix(0.1, 0.4, gGrout);",
+  brushed: "roughnessFactor = mix(0.3, 0.55, gGrout);",
+  darkplastic: "roughnessFactor = mix(0.4, 0.75, gGrout);",
+  glazed: "roughnessFactor = mix(roughnessFactor, 0.8, gGrime * 0.7);",
 };
 
 /** `wear`: the geometry carries the kit bake (_wear). `leaf`: it also carries leaf coordinates (uv). */

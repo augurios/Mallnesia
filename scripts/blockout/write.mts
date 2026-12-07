@@ -44,7 +44,8 @@ export function makeMaterial(doc: Document, name: string) {
     .setRoughnessFactor(m.rough)
     .setMetallicFactor(0)
     .setDoubleSided(!!m.blend || !!m.double)
-    .setAlphaMode(m.blend ? "BLEND" : "OPAQUE");
+    .setAlphaMode(m.blend ? "BLEND" : "OPAQUE")
+    .setEmissiveFactor(m.glow ?? [0, 0, 0]);
 }
 
 export async function writeGlb(doorNodes: ReturnType<typeof buildDoors>) {

@@ -27,6 +27,7 @@ const props = JSON.parse(readFileSync("public/models/props.json", "utf8")) as { 
 const made = Object.entries(PIECES).map(([name, make]) => [name, make()] as const);
 const colliders = Object.fromEntries(made.map(([name, p]) => [name, p.collider]));
 const fronts = new Set(made.filter(([, p]) => p.front).map(([name]) => name));
+const overhead = new Set(made.filter(([, p]) => p.overhead).map(([name]) => name)); // hang above head height: block nothing
 
 const walk = floors.map(() => new Uint8Array(NNX * NNY));
 const opaque = floors.map(() => new Uint8Array(NNX * NNY));
@@ -52,6 +53,7 @@ floors.forEach((f, fi) => {
 // Most pieces block a disc (generous: their box turned any way); a shop front, long and shallow, blocks its own box.
 let blocked = 0;
 for (const [name, flat] of Object.entries(props.instances)) {
+  if (overhead.has(name)) continue;
   const { hx, hz } = colliders[name];
   const front = fronts.has(name);
   const reach = Math.hypot(hx, hz) + PROP_MARGIN;

@@ -101,7 +101,7 @@ for (const [name, piece] of Object.entries(pieces)) {
     farTris += far.g.idx.length / 3;
   }
   const { hx, hz, h } = piece.collider;
-  add("collider", "barrier", boxGeo(-hx, hx, 0, h, -hz, hz)); // the runtime keeps it for collision and never draws it
+  if (!piece.overhead) add("collider", "barrier", boxGeo(-hx, hx, 0, h, -hz, hz)); // the runtime keeps it for collision and never draws it
   // Vertices are shared between neighbouring quads (the generators emit four per quad), then meshopt-compressed
   // like the mall: the runtime reads the positions back as plain floats for the colliders.
   await doc.transform(weld());
@@ -137,6 +137,13 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
   const piece = pieces[name];
   if (!piece) throw new Error(`props.json: unknown piece "${name}" (known: ${Object.keys(pieces).join(", ")})`);
   const f = floors[floor - 1];
+  if (piece.overhead) {
+    // above head height: only the floor under it has to be open; it may hang over tables and benches
+    if (at(f, Math.floor(x / CELL), Math.floor(y / CELL)) !== WALK) return drop("not over open floor");
+    (instances[name] ??= []).push(+x.toFixed(3), (floor - 1) * FLOOR_H, +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4));
+    tally.placed++;
+    return true;
+  }
   const r = piece.radius + aisle;
   for (let j = Math.floor((y - r) / CELL); j <= Math.ceil((y + r) / CELL); j++)
     for (let i = Math.floor((x - r) / CELL); i <= Math.ceil((x + r) / CELL); i++) {
