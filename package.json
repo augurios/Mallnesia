@@ -24,6 +24,7 @@
     "test:quality": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-quality.mts",
     "test:load": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-load.mts",
     "test:noise": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-noise.mts",
+    "test:screens": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-screens.mts",
     "test:guard": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-guard.mts",
     "test:fail": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-fail.mts",
     "test:hiding": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-hiding.mts",

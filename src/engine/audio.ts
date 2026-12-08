@@ -28,6 +28,14 @@ export interface GirlSound {
   dispose(): void;
 }
 
+/** A screen that came on by itself (screens.ts): static hissing from it, or a frozen picture's hum. */
+export interface ScreenSound {
+  /** How bright the picture is now (0 to 1): the sound follows it. */
+  level(v: number): void;
+  /** It goes off: with a click when it is cut, or fading out. */
+  stop(click: boolean): void;
+}
+
 /** The background score: three layers in sync, mixed by sanity and stepping back while the shadow is about. */
 export interface Music {
   /** Starts it (from a user gesture, with `Audio.resume`); harmless if it is already playing. */
@@ -58,6 +66,8 @@ export interface Audio {
   clatter(x: number, y: number, z: number, strength: number): void;
   /** Something dragged across the floor for `seconds`. */
   scrape(x: number, y: number, z: number, seconds: number): void;
+  /** A screen coming on by itself at a world position: a relay click, then static (or a hum, for a frozen picture). */
+  screen(x: number, y: number, z: number, frozen: boolean): ScreenSound;
   /** Starts the shadow's continuous voice (call once; the returned handle is moved every frame). */
   shadow(): ShadowSound;
   /** A low hit, in the head, for the moment the shadow notices the player. */
@@ -530,6 +540,72 @@ export function createAudio(): Audio {
       shudder.start(t);
       src.stop(t + seconds + 0.05);
       shudder.stop(t + seconds + 0.05);
+    },
+    screen(x, y, z, frozen) {
+      const c = ready();
+      if (!c) return { level() {}, stop() {} };
+      const t = c.currentTime;
+      const out = panner(c, x, y, z, 3.5);
+      const click = (at: number, gain: number) => {
+        const src = c.createBufferSource();
+        src.buffer = noiseBuffer(c);
+        const hp = c.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 2500;
+        const g = c.createGain();
+        g.gain.setValueAtTime(gain, at);
+        g.gain.exponentialRampToValueAtTime(0.001, at + 0.03);
+        src.connect(hp).connect(g).connect(out);
+        src.start(at, Math.random());
+        src.stop(at + 0.04);
+      };
+      click(t, 0.9); // the set's relay
+      const level = c.createGain();
+      level.gain.value = 0;
+      level.connect(out);
+      // static: broad hiss with a crackle in it; a frozen picture is near silent, a mains hum and a faint hiss
+      const hiss = c.createBufferSource();
+      hiss.buffer = noiseBuffer(c);
+      hiss.loop = true;
+      const band = c.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 4200;
+      band.Q.value = 0.45;
+      const hissGain = c.createGain();
+      hissGain.gain.value = frozen ? 0.03 : 0.22;
+      hiss.connect(band).connect(hissGain).connect(level);
+      const crackle = c.createOscillator();
+      crackle.type = "square";
+      crackle.frequency.value = 7.3;
+      const crackleDepth = c.createGain();
+      crackleDepth.gain.value = frozen ? 0 : 0.06;
+      crackle.connect(crackleDepth).connect(hissGain.gain);
+      const hum = c.createOscillator();
+      hum.type = "sawtooth";
+      hum.frequency.value = 60; // the mains here
+      const humLow = c.createBiquadFilter();
+      humLow.type = "lowpass";
+      humLow.frequency.value = 380;
+      const humGain = c.createGain();
+      humGain.gain.value = frozen ? 0.13 : 0.04;
+      hum.connect(humLow).connect(humGain).connect(level);
+      const sources = [hiss, crackle, hum];
+      for (const n of sources) n.start(t);
+      let stopped = false;
+      return {
+        level(v) {
+          if (!stopped) level.gain.setTargetAtTime(v, c.currentTime, 0.03);
+        },
+        stop(withClick) {
+          if (stopped) return;
+          stopped = true;
+          const now = c.currentTime;
+          if (withClick) click(now, 0.7);
+          level.gain.cancelScheduledValues(now);
+          level.gain.setTargetAtTime(0, now, withClick ? 0.008 : 0.25);
+          for (const n of sources) n.stop(now + (withClick ? 0.1 : 1.5));
+        },
+      };
     },
     shadow() {
       // Timing and shape of each breath are in shadow-voice.ts; here is the sound: a heavy, grunting breath. The hiss

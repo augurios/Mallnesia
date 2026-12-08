@@ -56,6 +56,9 @@ import { setBakedAO, setMallFrame, styleBlockout } from "./materials";
 import { LoadProgress } from "./load-progress";
 import { NoiseDirector, pickNoiseSpot } from "./night-noise";
 import { createNoiseWorld, type NoiseWorld } from "./noise-view";
+import { SCREENS, ScreenDirector, ScreenEvent, inFront, pickScreen, pickShow, screenSpots, type ScreenSpot } from "./screens";
+import { createScreensView } from "./screens-view";
+import type { ScreenSound } from "./audio";
 import { isTouchDevice, lookDelta } from "./touch";
 import { createPost } from "./post";
 import { loadProps, type Props } from "./props";
@@ -316,6 +319,16 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   noiseDirector.enabled = noiseMode !== "off";
   if (noiseMode === "now") noiseDirector.soon(3);
   let noiseWorld: NoiseWorld | null = null;
+  // Screens that turn on by themselves (screens.ts): a food court TV or a cinema menu screen, out of the player's view.
+  // ?screens=off stops them, ?screens=now brings the first in 3 s, key T makes one now. Screenshots: ?screens=show turns
+  // the nearest one in front of the player on and holds it (?screenshow=frozen for a picture).
+  const screensMode = params.get("screens");
+  const screenDirector = new ScreenDirector();
+  screenDirector.enabled = screensMode !== "off" && screensMode !== "show";
+  if (screensMode === "now") screenDirector.soon(3);
+  let screenHold = screensMode === "show";
+  let screenList: ScreenSpot[] | null = null;
+  let screenOn: { event: ScreenEvent; sound: ScreenSound; hold: boolean } | null = null;
   // The girl in white (girl.ts): rare, brief apparitions ahead of the player; never moves, never chases. ?girl=off stops her,
   // ?girl=now brings the first in 3 s, key U calls her now, ?girlat=x,y places her there on the starting floor (screenshots).
   // The watchers (watchers.ts): ordinary-looking people who creep closer when the player does not look at them and freeze
@@ -405,6 +418,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const girlView = createGirlView((url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)); // fetched once the game is ready (see the loading below)
   const girlVoice = audio.girl();
   scene.add(girlView.object, girlView.light); // her light stays in the scene (dimmed to nothing), so shaders never recompile
+  const screensView = createScreensView();
+  mallRoot.add(screensView.object, screensView.light); // the same: the screen's light is always there, at 0 while every screen is off
   let apparition: Apparition | null = null;
   let girlFloor = 0; // the floor she stands on: fixed when she appears (the player may take the stairs while she is there)
   /** She appears at `spot` on the player's floor. */
@@ -531,7 +546,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       return;
     }
     const t0 = performance.now();
-    const asleep = [shadowView.object, guardView.object, girlView.object, ...(garage ? [garage.view.group] : [])].filter((o) => !o.visible);
+    const asleep = [shadowView.object, guardView.object, girlView.object, screensView.object, ...(garage ? [garage.view.group] : [])].filter((o) => !o.visible);
     asleep.forEach((o) => (o.visible = true));
     // A loose chair and a bin of each kind: they are plain meshes, a different shader variant from the instanced kit pieces.
     const mute = { onImpact: () => {}, onScrape: () => {}, walkable: () => true };
@@ -859,6 +874,40 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (!noiseWorld || !nav) return false;
     const spot = pickNoiseSpot(nav, props?.instances.table_set ?? [], FLOOR_HEIGHT, floor, player.x, -player.z, (x, y) => unseen(x, y, floor), Math.random);
     return spot ? noiseWorld.spawn(noiseDirector.pick(), spot, floor, noiseHooks, unseen) : false;
+  };
+
+  /** Every screen in the mall, from the placed kit pieces (once the props are in). */
+  const screens = () => (screenList ??= props ? screenSpots(props.instances, FLOOR_HEIGHT) : []);
+  /** Whether the player cannot see the screen right now: another floor, behind a wall, or outside the camera's view. */
+  const screenUnseen = (s: ScreenSpot) =>
+    s.floor !== floor || !nav || !nav.sees(floor, player.x, -player.z, s.x, s.y) || !frustum.setFromProjectionMatrix(projView).intersectsSphere(guardSphere.set(guardPoint.set(s.x, s.floor * FLOOR_HEIGHT + s.z, -s.y), Math.max(s.width, s.height) / 2 + 0.3));
+  /** Turns screen `i` on now. */
+  const startScreen = (i: number, show: "static" | "frozen", hold: boolean) => {
+    const spot = screens()[i];
+    let shows = show;
+    if (shows === "frozen") {
+      // the room as the screen sees it, now: kit pieces picked for its camera, then for the player's again next frame
+      const lod = Number.isFinite(lodOverride) ? lodOverride : QUALITY_PRESETS[quality].lodDistance;
+      const eye = new THREE.Vector3(player.x, player.y + EYE_HEIGHT, player.z);
+      const ok = screensView.capture(renderer, scene, spot, FLOOR_HEIGHT, eye, post.compileTarget(), (cam) => props?.update(cam, lod, QUALITY_PRESETS[quality].fogFar));
+      if (!ok) shows = "static"; // no post target (lowest settings): a picture would need shaders of its own
+    }
+    screensView.show(spot, shows, FLOOR_HEIGHT);
+    screenOn = { event: new ScreenEvent(i, shows), sound: audio.screen(spot.x, spot.floor * FLOOR_HEIGHT + spot.z, -spot.y, shows === "frozen"), hold };
+  };
+  /** One screen, now, out of the player's sight. False if there was none to turn on. */
+  const fireScreen = (): boolean => {
+    if (!nav || screenOn || area !== "mall") return false;
+    const i = pickScreen(screens(), floor, player.x, -player.z, screenUnseen, (s) => !!nav?.sees(floor, player.x, -player.z, s.x, s.y), Math.random);
+    if (i < 0) return false;
+    startScreen(i, pickShow(sanity.shift, Math.random), false);
+    return true;
+  };
+  const stopScreen = (click: boolean) => {
+    if (!screenOn) return;
+    screenOn.sound.stop(click);
+    screensView.hide();
+    screenOn = null;
   };
 
   /** Shows one area and hides the other. */
@@ -1267,6 +1316,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const onKeyDown = (e: KeyboardEvent) => {
     keys.add(e.code);
     if (e.code === "KeyN" && !e.repeat && locked) fireNoise(); // debug: a night noise now
+    if (e.code === "KeyT" && !e.repeat && locked) fireScreen(); // debug: a screen comes on now, out of sight
     if (e.code === "KeyB" && !e.repeat && locked && nav && area === "mall") {
       // debug: the guard, near, on his rounds (10 to 16 m away, out of sight if possible)
       rounds.reset();
@@ -1787,6 +1837,31 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       if (dt > 0 && !fail.locked && noiseDirector.update(dt, sanity.shift)) fireNoise();
       noiseWorld.update(dt, noiseHooks);
     }
+    // Screens that come on by themselves: the timer, then the one that is on (seeing it costs a little sanity, once;
+    // watched for a moment, it cuts off).
+    if (area === "mall") {
+      if (screenHold && props && nav && warmDone) {
+        // screenshots: the nearest screen in front of the player, on and held
+        screenHold = false;
+        let best = -1;
+        screens().forEach((s, i) => {
+          if (s.floor === floor && inFront(s, player.x, -player.z) && (best < 0 || Math.hypot(s.x - player.x, s.y + player.z) < Math.hypot(screens()[best].x - player.x, screens()[best].y + player.z))) best = i;
+        });
+        if (best >= 0) startScreen(best, params.get("screenshow") === "frozen" ? "frozen" : "static", true);
+      }
+      if (dt > 0 && !fail.locked && !screenOn && screenDirector.update(dt, sanity.shift) && !fireScreen()) screenDirector.soon(10); // none out of sight: try again soon
+      if (screenOn) {
+        const on = screenOn;
+        const spot = screens()[on.event.spot];
+        const looking = !monitoring.active && !screenUnseen(spot) && inFront(spot, player.x, -player.z);
+        if (dt > 0 && !on.hold && on.event.update(dt, looking)) sanity.drain(SCREENS.SIGHT * legendScale());
+        if (on.hold && on.event.time < SCREENS.WARM + 0.1) on.event.update(dt, false);
+        const level = on.event.level();
+        screensView.update(level, now / 1000);
+        on.sound.level(level);
+        if (on.event.done) stopScreen(on.event.cut);
+      }
+    } else stopScreen(false);
     // The girl in white: out of view, crying; seeing her costs sanity, more the closer the player is.
     if (area === "mall") {
       if (dt > 0 && !fail.locked) {
@@ -2098,6 +2173,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       girlView.dispose();
       watchersView.dispose();
       noiseWorld?.dispose();
+      stopScreen(false);
+      screensView.dispose();
     },
   };
 }
