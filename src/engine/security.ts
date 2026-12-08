@@ -27,7 +27,7 @@ export const CAMERAS: Camera[] = [
   { id: "c4", label: "CAM 4 · COMIDAS", floor: 1, x: 60, y: 12, heading: 75 },
   { id: "c5", label: "CAM 5 · ATRIO", floor: 1, x: 48, y: 98, heading: 90 },
   { id: "c6", label: "CAM 6 · ATRIO", floor: 2, x: 48, y: 100, heading: 90 },
-  { id: "c7", label: "CAM 7 · COMIDAS", floor: 2, x: 70, y: 20, heading: 135 },
+  { id: "c7", label: "CAM 7 · COMIDAS", floor: 2, x: 69, y: 19, heading: 135 },
   // outside the guard's office: on the north hall's far wall, looking through the open doorway at the desk, so the one
   // at the console is on this feed, and so is whatever comes down the hall to them
   { id: "c8", label: "CAM 8 · SEGURIDAD", floor: 2, x: 25.5, y: 164.5, heading: 253 },

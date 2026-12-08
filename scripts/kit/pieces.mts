@@ -604,7 +604,7 @@ function elevatorLanding(): Piece {
   return piece;
 }
 
-// ---- hanging TV -----------------------------------------------------------------------------------------
+// ---- TVs -------------------------------------------------------------------------------------------------
 
 /** A copy of g turned by `a` radians about the z axis through (px, py): positions and normals. */
 function tiltedZ(g: Geo, a: number, px: number, py: number): Geo {
@@ -620,37 +620,11 @@ function tiltedZ(g: Geo, a: number, px: number, py: number): Geo {
   return out;
 }
 
-// A 65-inch flat screen hung from the 3.5 m ceiling on a drop pole, tilted down at the tables, as in the food court
-// photo (reference/photos/foodcourt_second-floor.jpg). Off for the night: a black screen and a red standby light.
-// The screen faces +x; the origin is on the floor under the pole.
-const TVH = {
-  ceil: 3.5,
-  poleX: -0.12, // the pole's axis, behind the screen
-  pivot: 2.78, // the tilt head's height
-  cy: 2.42, // the screen's centre before the tilt
-  hw: 0.725, // half the screen's width and height
-  hh: 0.415,
-  tilt: -0.21, // radians, about 12 degrees down
-};
-
-function tvHanging(): Piece {
-  const { ceil, poleX, pivot, cy, hw, hh, tilt } = TVH;
-  const piece: Piece = { parts: {}, collider: { hx: 0.1, hz: hw, h: ceil }, radius: 0.8, overhead: true, refine: 0.5, farError: 0.02, coarse: {} };
-  // the ceiling escutcheon, the telescopic pole (sleeve over tube, a collar and its locking pin) and the tilt head
-  part(piece, "mount", lathe(poleX, 0, [[0, ceil], [0.09, ceil], [0.09, ceil - 0.008], [0.08, ceil - 0.02], [0.04, ceil - 0.03], [0, ceil - 0.03]], 20));
-  part(piece, "mount", lathe(poleX, 0, [[0, 3.08], [0.03, 3.08], [0.03, ceil - 0.03], [0, ceil - 0.03]], 14));
-  part(piece, "mount", lathe(poleX, 0, [[0, pivot + 0.04], [0.023, pivot + 0.04], [0.023, 3.1], [0, 3.1]], 12));
-  fine(piece, "mount", lathe(poleX, 0, [[0.023, 3.05], [0.036, 3.055], [0.038, 3.08], [0.036, 3.105], [0.023, 3.11]], 16)); // the collar
-  fine(piece, "chrome", tubePath([[poleX, 3.08, -0.055], [poleX, 3.08, 0.055]], 0.005, 0.005, 6, 1)); // its pin
-  fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.01, 0], [0.01, 0.006], [0, 0.009]], 8), [0, 0, 1], [poleX, 3.08, 0.055])); // the pin's head
-  part(piece, "mount", softBox(poleX - 0.04, poleX + 0.04, pivot - 0.05, pivot + 0.06, -0.045, 0.045, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
-  for (const s of [-1, 1]) fine(piece, "chrome", oriented(boltHead(0.008), [0, 0, s], [poleX, pivot, s * 0.045]));
-  // everything below turns with the tilt about the head's pivot
-  const T = (g: Geo) => tiltedZ(g, tilt, poleX, pivot);
-  // two arms from the head down to the mounting plate
-  for (const s of [-1, 1]) part(piece, "mount", T(softBox(poleX - 0.025, -0.078, cy - 0.1, pivot + 0.03, s * 0.06 - 0.006, s * 0.06 + 0.006, { r: 0.004, e: 0.003, steps: 1, corner: 2 })));
-  part(piece, "mount", T(softBox(-0.088, -0.078, cy - 0.16, cy + 0.16, -0.2, 0.2, { r: 0.01, e: 0.004, steps: 1, corner: 2 }))); // the VESA plate
-  for (const z of [-0.15, 0.15]) for (const y of [cy - 0.11, cy + 0.11]) fine(piece, "chrome", T(oriented(boltHead(0.007), [-1, 0, 0], [-0.088, y, z])));
+/** A 65-inch flat screen, its face at x = 0 facing +x, centred at height cy, passed through T (its mount's tilt).
+ *  Off for the night: a black screen and a red standby light. */
+const TV = { hw: 0.725, hh: 0.415 };
+function tvSet(piece: Piece, T: (g: Geo) => Geo, cy: number) {
+  const { hw, hh } = TV;
   // the set: a slim body with a deeper rounded hump at the back, the bezel round a dark screen, a logo and a standby light
   part(piece, "tv_plastic", T(softBox(-0.078, -0.03, cy - 0.27, cy + 0.25, -0.5, 0.5, { r: 0.04, e: 0.025, steps: 3, corner: 3 })));
   part(piece, "tv_plastic", T(softBox(-0.034, 0, cy - hh, cy + hh, -hw, hw, { r: 0.008, e: 0.006, steps: 2, corner: 2 })));
@@ -658,11 +632,84 @@ function tvHanging(): Piece {
   for (let k = 0; k < 7; k++) fine(piece, "tv_plastic", T(softBox(-0.081, -0.077, cy + 0.06, cy + 0.18, -0.42 + k * 0.03, -0.405 + k * 0.03, { r: 0.003, e: 0.002, steps: 1, corner: 1 }))); // vent slots' ribs
   fine(piece, "chrome", T(softBox(0, 0.0012, cy - hh + 0.005, cy - hh + 0.01, -0.035, 0.035, { r: 0.002, e: 0.0006, steps: 1, corner: 1 })));
   fine(piece, "led_red", T(oriented(lathe(0, 0, [[0, 0], [0.003, 0], [0.003, 0.0015], [0, 0.0025]], 8), [1, 0, 0], [0, cy - hh + 0.007, hw - 0.07])));
-  // the power and signal cable: out of the back, a slack loop to the pole, up the pole to the ceiling
-  const [c, s] = [Math.cos(tilt), Math.sin(tilt)];
-  const out: V3 = [poleX + (-0.08 - poleX) * c - (cy + 0.05 - pivot) * s, pivot + (-0.08 - poleX) * s + (cy + 0.05 - pivot) * c, 0.32];
-  part(piece, "mount", tubePath([out, [out[0] - 0.04, out[1] - 0.08, 0.22], [poleX - 0.01, pivot - 0.02, 0.08], [poleX - 0.01, pivot + 0.1, 0.034], [poleX - 0.01, ceil - 0.04, 0.034]], 0.005, 0.005, 6, 12));
-  for (const y of [3.0, 3.25]) fine(piece, "mount", lathe(poleX, 0, [[0.03, y], [0.042, y + 0.004], [0.042, y + 0.014], [0.03, y + 0.018]], 12)); // cable ties round the pole
+  // the VESA plate on the back, and its four bolts
+  part(piece, "mount", T(softBox(-0.088, -0.078, cy - 0.16, cy + 0.16, -0.2, 0.2, { r: 0.01, e: 0.004, steps: 1, corner: 2 })));
+  for (const z of [-0.15, 0.15]) for (const y of [cy - 0.11, cy + 0.11]) fine(piece, "chrome", T(oriented(boltHead(0.007), [-1, 0, 0], [-0.088, y, z])));
+}
+
+// ---- food court column ------------------------------------------------------------------------------------
+
+// The food court's round structural columns, as in reference/photos/foodcourt_second-floor.jpg: a 1 m column
+// clad in grey painted panels (their joints show as thin cover beads) from a brushed steel kick band up into a
+// cove at the 3.5 m ceiling, with the stuck-on signs of a food court (the red tray sign, a paper no-smoking notice)
+// and, on some, a TV on a tilt bracket at the top, facing +x. The origin is the column's centre on the floor.
+const FC = { r: 0.5, ceil: 3.5, cy: 2.95, tilt: -0.1 };
+
+/** A grid on the column's surface, `out` beyond it: angles a0..a1 (from +x towards +z), heights y0..y1. */
+function onColumn(out: number, a0: number, a1: number, y0: number, y1: number, cols = 8): V3[][] {
+  const r = FC.r + out;
+  return [y0, y1].map((y) => Array.from({ length: cols + 1 }, (_, k): V3 => {
+    const a = a0 + ((a1 - a0) * k) / cols;
+    return [Math.cos(a) * r, y, Math.sin(a) * r];
+  }));
+}
+/** A thin plate wrapped on the column: centred at angle a, w wide (m of arc), y0..y1, `out` thick. */
+function wrappedPlate(a: number, w: number, y0: number, y1: number, out: number, cols = 8): Geo {
+  const h = w / 2 / FC.r;
+  return plate(onColumn(out, a - h, a + h, y0, y1, cols), out - 0.0005, [Math.cos(a), 0, Math.sin(a)]);
+}
+
+function foodcourtColumn(tv: boolean): Piece {
+  const { r: R, ceil, cy, tilt } = FC;
+  const piece: Piece = { parts: {}, collider: { hx: 0.45, hz: 0.45, h: ceil }, radius: 0.75, refine: 0.5, farError: 0.02, coarse: {} };
+  // the brushed steel kick band, its rolled top edge and its screws
+  part(piece, "brushed", lathe(0, 0, [[R - 0.01, 0], [R + 0.012, 0], [R + 0.014, 0.004], [R + 0.014, 0.142], [R + 0.011, 0.148], [R - 0.01, 0.15]], 48));
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+    fine(piece, "chrome", oriented(boltHead(0.0045, false), [Math.cos(a), 0, Math.sin(a)], [Math.cos(a) * (R + 0.014), 0.075, Math.sin(a) * (R + 0.014)]));
+  }
+  // the shaft, and the plaster cove flaring into the ceiling
+  // (two lathes: one surface's facing is decided at its middle ring, and the cove's underside would flip the shaft)
+  part(piece, "shop_paint", lathe(0, 0, [[R, 0.148], [R, 1.2], [R, 2.3], [R, 3.38]], 48));
+  part(piece, "shop_paint", lathe(0, 0, [[R, 3.38], [R + 0.006, 3.41], [R + 0.02, 3.45], [R + 0.045, 3.485], [R + 0.07, ceil + 0.02]], 48));
+  // the cladding's four joints, thin cover beads from the band to the cove
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+    fine(piece, "shop_paint", placed(softBox(R - 0.004, R + 0.0035, 0.15, 3.39, -0.011, 0.011, { r: 0.003, e: 0.002, steps: 1, corner: 1 }), -a, 0, 0, 0));
+  }
+  // the red "Por favor, recogé tu bandeja" sign (its lettering suggested by white strips and three chevrons) and,
+  // under it, a paper no-smoking notice taped on, both on the side away from the TV
+  const sa = Math.PI * 0.55;
+  part(piece, "kick", wrappedPlate(sa, 0.4, 1.72, 1.94, 0.004));
+  fine(piece, "sign", wrappedPlate(sa + 0.07, 0.2, 1.86, 1.885, 0.0055, 4));
+  fine(piece, "sign", wrappedPlate(sa + 0.03, 0.28, 1.77, 1.835, 0.0055, 5));
+  for (let k = 0; k < 3; k++) {
+    const a = sa - 0.33 + k * 0.045;
+    fine(piece, "sign", placed(oriented(lathe(0, 0, [[0, 0], [0.016, 0], [0, 0.002]], 3), [1, 0, 0], [R + 0.004, 1.87, 0]), -a, 0, 0, 0)); // a chevron
+  }
+  const na = sa + 0.06;
+  part(piece, "sign", wrappedPlate(na, 0.2, 1.3, 1.58, 0.0012, 6));
+  fine(piece, "kick", placed(oriented(lathe(0, 0, [[0.048, 0], [0.06, 0], [0.06, 0.0008], [0.048, 0.0008]], 24), [1, 0, 0], [R + 0.0012, 1.49, 0]), -na, 0, 0, 0)); // the red ring
+  fine(piece, "kick", placed(oriented(placed(softBox(-0.006, 0.006, 0, 0.0009, -0.05, 0.05, { r: 0.002, e: 0.0003, steps: 1, corner: 1 }), Math.PI / 4, 0, 0, 0), [1, 0, 0], [R + 0.0012, 1.49, 0]), -na, 0, 0, 0)); // its slash
+  fine(piece, "steel", wrappedPlate(na, 0.06, 1.485, 1.495, 0.0016, 2)); // the cigarette
+  for (let k = 0; k < 4; k++) fine(piece, "steel", wrappedPlate(na - 0.01 + (k % 2) * 0.02, 0.14 - k * 0.015, 1.39 - k * 0.022, 1.398 - k * 0.022, 0.0016, 3)); // its small print
+  for (const [da, y] of [[-0.19, 1.58], [0.19, 1.58], [-0.19, 1.3], [0.19, 1.3]] as const) fine(piece, "glass", wrappedPlate(na + da, 0.05, y - 0.012, y + 0.012, 0.0018, 2)); // tape on the corners
+  if (tv) {
+    // the bracket: two vertical rails bolted to the column, arms out to the tilt head
+    for (const s of [-1, 1]) {
+      part(piece, "mount", softBox(R - 0.014, R + 0.012, cy - 0.32, cy + 0.32, s * 0.1 - 0.025, s * 0.1 + 0.025, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+      for (const y of [cy - 0.27, cy + 0.27]) fine(piece, "chrome", oriented(boltHead(0.008), [1, 0, 0], [R + 0.012, y, s * 0.1]));
+      for (const y of [cy - 0.12, cy + 0.12]) part(piece, "mount", softBox(R + 0.01, 0.585, y - 0.02, y + 0.02, s * 0.1 - 0.012, s * 0.1 + 0.012, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+      fine(piece, "chrome", oriented(boltHead(0.008), [0, 0, s], [0.575, cy, s * 0.112]));
+    }
+    part(piece, "mount", softBox(0.56, 0.59, cy - 0.15, cy + 0.15, -0.112, 0.112, { r: 0.008, e: 0.005, steps: 1, corner: 2 })); // the tilt head
+    tvSet(piece, (g) => tiltedZ(placed(g, 0, 0.678, 0, 0), tilt, 0.575, cy), cy);
+    // the cable: out of the set's back, down to a raceway that runs up the column into the ceiling
+    const ra = 0.62;
+    const [rx, rz] = [Math.cos(ra) * R, Math.sin(ra) * R];
+    part(piece, "shop_paint", placed(softBox(R - 0.005, R + 0.016, cy - 0.35, 3.39, -0.018, 0.018, { r: 0.005, e: 0.004, steps: 1, corner: 2 }), -ra, 0, 0, 0));
+    part(piece, "mount", tubePath([[0.6, cy - 0.05, 0.3], [0.58, cy - 0.3, 0.3], [rx + 0.04, cy - 0.42, rz + 0.02], [rx + 0.012, cy - 0.35, rz + 0.008]], 0.005, 0.005, 6, 10));
+  }
   return piece;
 }
 
@@ -809,7 +856,8 @@ function queuePosts(): Piece {
 
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: elevatorLanding,
-  tv_hanging: tvHanging,
+  foodcourt_column: () => foodcourtColumn(false),
+  foodcourt_column_tv: () => foodcourtColumn(true),
   cinema_counter_popcorn: () => cinemaCounter("popcorn"),
   cinema_counter_drinks: () => cinemaCounter("drinks"),
   queue_posts: queuePosts,

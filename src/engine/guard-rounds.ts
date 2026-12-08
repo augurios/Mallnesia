@@ -66,7 +66,7 @@ export const CHECKPOINTS: Checkpoint[] = [
   { id: "parqueo", label: "Escalera del parqueo", floor: 1, x: 14, y: 90 },
   { id: "entrada", label: "Entrada", floor: 0, x: 72, y: 28 },
   { id: "atrio_pb", label: "Atrio planta baja", floor: 0, x: 60, y: 90 },
-  { id: "comidas_3", label: "Comidas tercer piso", floor: 2, x: 70, y: 20 },
+  { id: "comidas_3", label: "Comidas tercer piso", floor: 2, x: 66, y: 20.5 },
 ];
 
 export interface Exit {

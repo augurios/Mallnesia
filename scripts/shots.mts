@@ -46,8 +46,11 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "elevators_a", floor: 1, x: 71.25, y: 47.5, yaw: 0, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "elevators_a_night", floor: 1, x: 70, y: 47, yaw: 10, pitch: -2, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
   { name: "elevators_b_night", floor: 2, x: 73, y: 164, yaw: 160, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
-  { name: "foodcourt_tvs", floor: 2, x: 68, y: 19, yaw: 280, pitch: 14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=10" },
-  { name: "foodcourt_tvs_night", floor: 2, x: 70, y: 20, yaw: 275, pitch: 16, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=3" },
+  { name: "foodcourt_columns", floor: 2, x: 80, y: 6, yaw: 45, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=10" },
+  { name: "foodcourt_column_tv", floor: 2, x: 67, y: 12, yaw: 90, pitch: 12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=10" },
+  { name: "foodcourt_column_tv_s", floor: 2, x: 71.5, y: 14, yaw: 0, pitch: 14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=10" },
+  { name: "foodcourt_column_signs", floor: 2, x: 60.6, y: 18.6, yaw: 0, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=10" },
+  { name: "foodcourt_columns_night", floor: 2, x: 67, y: 12, yaw: 90, pitch: 10, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=3" },
   { name: "cinema_stand", floor: 3, x: 61, y: 165.4, yaw: 330, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
   { name: "cinema_stand_night", floor: 3, x: 64, y: 165.6, yaw: 345, pitch: 2, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=3" },
   // kit piece LOD: the triangle counter on, near everywhere against the normal switch (?lod=999 vs the preset)

@@ -1,5 +1,5 @@
 {
- "note": "Where the kit pieces (scripts/kit/pieces.mts) stand in the mall. Read by scripts/build-props.mts, which checks every instance against the floor grid and writes public/models/props.json for the game. Meters, x east, y north, floors 1 to 3. 'scatter' fills an area with a piece on a grid: 'area' is a polygon id in the floor plans (or 'box': [x0, y0, x1, y1]); 'spacing' is the grid step [x, y]; 'jitter' moves each one up to that many meters; 'turn' turns each up to that many degrees either way; 'skip' is the chance (0 to 1) of leaving a spot empty; 'aisle' is the clear walkable margin (m) required around a piece; 'seed' makes it repeat exactly. 'place' is one piece at a place: x, y, and 'rot' in degrees. Pieces that would stand on or too close to anything but open floor, or within 3 m of a secret door, are dropped and counted in the build output. A scatter rule with \"wall\": true puts wall pieces (bench, bin, planter, tray stand: back to the wall, front facing out) along the walls of the open floor: 'spacing' [d, d] is the least distance between two of them, 'max' how many per floor, 'kinds' which floor kinds count (default hall and foodcourt), 'box' or 'area' where to look. Candidates are picked in a seeded random order. 'fronts' rules come first: every straight run of shop wall ('shops': the solid kinds, default shop) facing open floor ('kinds', default hall and foodcourt) is lined with shop front bays side by side, centred on the run; each bay is one of 'pieces', picked by 'weights' with the 'seed'. Bays over a secret door are left out, and no other piece may stand in a shop front or against the wall behind one. 'place' puts the food courts' hanging TVs (tv_hanging, rot: 0 faces east, 90 north) over the aisles between the tables: a piece that hangs above head height only needs open floor under it. The second fronts rule lines the towers' elevator walls ('shops': elevator) with elevator landings: a bay is half the 13.5 m wall, so each shaft gets one door, and the shorter 6 m ends get none. The third lines the cinema food stand (floor 3, 'shops': kiosk facing 'kinds': cinema_lobby, the only kiosk on the cinema concourse) with counter bays; 'place' adds queue posts in front of it.",
+ "note": "Where the kit pieces (scripts/kit/pieces.mts) stand in the mall. Read by scripts/build-props.mts, which checks every instance against the floor grid and writes public/models/props.json for the game. Meters, x east, y north, floors 1 to 3. 'scatter' fills an area with a piece on a grid: 'area' is a polygon id in the floor plans (or 'box': [x0, y0, x1, y1]); 'spacing' is the grid step [x, y]; 'jitter' moves each one up to that many meters; 'turn' turns each up to that many degrees either way; 'skip' is the chance (0 to 1) of leaving a spot empty; 'aisle' is the clear walkable margin (m) required around a piece; 'seed' makes it repeat exactly. 'place' is one piece at a place: x, y, and 'rot' in degrees. Pieces that would stand on or too close to anything but open floor, or within 3 m of a secret door, are dropped and counted in the build output. A scatter rule with \"wall\": true puts wall pieces (bench, bin, planter, tray stand: back to the wall, front facing out) along the walls of the open floor: 'spacing' [d, d] is the least distance between two of them, 'max' how many per floor, 'kinds' which floor kinds count (default hall and foodcourt), 'box' or 'area' where to look. Candidates are picked in a seeded random order. 'fronts' rules come first: every straight run of shop wall ('shops': the solid kinds, default shop) facing open floor ('kinds', default hall and foodcourt) is lined with shop front bays side by side, centred on the run; each bay is one of 'pieces', picked by 'weights' with the 'seed'. Bays over a secret door are left out, and no other piece may stand in a shop front or against the wall behind one. 'place' entries are placed before the scatter rules, so the tables keep clear of them. They put the food courts' round columns on a 10 m grid between the table spots (the same on floors 2 and 3, one above the other); foodcourt_column_tv carries a TV, which faces 'rot' (0 east, 90 north). A piece marked overhead (hanging above head height) would only need open floor under it. The second fronts rule lines the towers' elevator walls ('shops': elevator) with elevator landings: a bay is half the 13.5 m wall, so each shaft gets one door, and the shorter 6 m ends get none. The third lines the cinema food stand (floor 3, 'shops': kiosk facing 'kinds': cinema_lobby, the only kiosk on the cinema concourse) with counter bays; 'place' adds queue posts in front of it.",
  "fronts": [
   {
    "pieces": [
@@ -155,60 +155,102 @@
  ],
  "place": [
   {
-   "piece": "tv_hanging",
+   "piece": "foodcourt_column_tv",
    "floor": 2,
    "x": 61,
-   "y": 15.5,
+   "y": 10.5,
    "rot": 0
   },
   {
-   "piece": "tv_hanging",
+   "piece": "foodcourt_column_tv",
    "floor": 2,
-   "x": 76.5,
+   "x": 71,
+   "y": 10.5,
+   "rot": 90
+  },
+  {
+   "piece": "foodcourt_column",
+   "floor": 2,
+   "x": 61,
+   "y": 20.5,
+   "rot": 0
+  },
+  {
+   "piece": "foodcourt_column_tv",
+   "floor": 2,
+   "x": 71,
+   "y": 20.5,
+   "rot": 270
+  },
+  {
+   "piece": "foodcourt_column_tv",
+   "floor": 2,
+   "x": 81,
    "y": 20.5,
    "rot": 180
   },
   {
-   "piece": "tv_hanging",
+   "piece": "foodcourt_column",
    "floor": 2,
-   "x": 71.5,
-   "y": 30.5,
-   "rot": 270
-  },
-  {
-   "piece": "tv_hanging",
-   "floor": 2,
-   "x": 71.5,
-   "y": 5.5,
-   "rot": 90
-  },
-  {
-   "piece": "tv_hanging",
-   "floor": 3,
    "x": 61,
-   "y": 15.5,
+   "y": 30.5,
    "rot": 0
   },
   {
-   "piece": "tv_hanging",
+   "piece": "foodcourt_column",
+   "floor": 2,
+   "x": 81,
+   "y": 30.5,
+   "rot": 0
+  },
+  {
+   "piece": "foodcourt_column_tv",
    "floor": 3,
-   "x": 76.5,
+   "x": 61,
+   "y": 10.5,
+   "rot": 0
+  },
+  {
+   "piece": "foodcourt_column_tv",
+   "floor": 3,
+   "x": 71,
+   "y": 10.5,
+   "rot": 90
+  },
+  {
+   "piece": "foodcourt_column",
+   "floor": 3,
+   "x": 61,
+   "y": 20.5,
+   "rot": 0
+  },
+  {
+   "piece": "foodcourt_column_tv",
+   "floor": 3,
+   "x": 71,
+   "y": 20.5,
+   "rot": 270
+  },
+  {
+   "piece": "foodcourt_column_tv",
+   "floor": 3,
+   "x": 81,
    "y": 20.5,
    "rot": 180
   },
   {
-   "piece": "tv_hanging",
+   "piece": "foodcourt_column",
    "floor": 3,
-   "x": 71.5,
+   "x": 61,
    "y": 30.5,
-   "rot": 270
+   "rot": 0
   },
   {
-   "piece": "tv_hanging",
+   "piece": "foodcourt_column",
    "floor": 3,
-   "x": 71.5,
-   "y": 5.5,
-   "rot": 90
+   "x": 81,
+   "y": 30.5,
+   "rot": 0
   },
   {
    "piece": "queue_posts",

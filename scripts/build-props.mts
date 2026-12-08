@@ -283,6 +283,8 @@ function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number,
 }
 
 for (const rule of data.fronts ?? []) placeFronts(rule);
+// single pieces next (the food court columns), so the scattered ones keep clear of them
+for (const p of data.place) tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9);
 
 for (const rule of data.scatter) {
   const next = rng(rule.seed);
@@ -308,7 +310,6 @@ for (const rule of data.scatter) {
       }
   }
 }
-for (const p of data.place) tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9);
 
 writeFileSync(
   `${OUT_DIR}/props.json`,
