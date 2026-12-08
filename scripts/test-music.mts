@@ -32,7 +32,9 @@ check("calm plays at its set level", near(layerLevels(1)[0], MUSIC.LAYER_LEVEL[0
 check("uneasy plays 20% up", near(layerLevels(uneasy)[1], 1.2));
 check("louder as it gets worse", layerLevels(uneasy)[1] > layerLevels(1)[0] && layerLevels(0)[2] >= layerLevels(uneasy)[1]);
 check("no duck without the shadow", duckLevel(0, false) === 1 && duckLevel(0, true) === 1);
-check("a subtle duck while it is about", near(duckLevel(1, false), 1 - MUSIC.DUCK_PRESENT));
+check("the score steps back a bit while it is about", near(duckLevel(1, false), 1 - MUSIC.DUCK_PRESENT) && duckLevel(1, false) >= 0.5, duckLevel(1, false).toFixed(2));
+check("but never fully silent", duckLevel(1, true) > 0);
+check("it creeps back slower than it goes", MUSIC.DUCK_OUT > MUSIC.DUCK_IN);
 check("deeper while it hunts", duckLevel(1, true) < duckLevel(1, false));
 check("the duck follows its fade in", near(duckLevel(0.5, false), 1 - MUSIC.DUCK_PRESENT / 2));
 

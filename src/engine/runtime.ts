@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { AtriumTracker } from "./atrium";
 import { createAudio } from "./audio";
+import { moodOf } from "./shadow-voice";
 import { NavGrid, type NavData } from "./nav";
 import { Doors } from "./doors";
 import { EXIT_MIN, EXIT_FLAGS, LOBBY_ARRIVAL, MAIN_DOORS, atMainDoors, exitVisibility, mainDoorsRule, seesMainDoors } from "./exits";
@@ -1699,8 +1700,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       // Seeing it drains sanity, more while it hunts. The player's heading in plan coordinates is (-sin yaw, cos yaw).
       const seen = shadow.visibleTo(sense, -Math.sin(yaw), Math.cos(yaw));
       sanity.setDrain("shadow", seen ? (shadow.hunting ? 0.03 : 0.012) * legendScale() : 0);
-      const level = shadow.state === "absent" ? 0 : Math.max(0, 1 - shadow.distanceTo(sense) / 45) * shadow.fade;
-      shadowSound.update(shadow.x, floor * FLOOR_HEIGHT + 1.2, -shadow.y, level, shadow.hunting);
+      // Heard from far (it wanders 12 to 32 m off): the voice fades out only at 60 m, on top of the panner's own falloff.
+      const level = shadow.state === "absent" ? 0 : Math.max(0, 1 - shadow.distanceTo(sense) / 60) * shadow.fade;
+      shadowSound.update(shadow.x, floor * FLOOR_HEIGHT + 1.2, -shadow.y, level, moodOf(shadow.state));
     }
     if (shadow && area === "mall") shadowView.update(shadow, now / 1000, camera);
     // On the walk out with the guard nothing brings sanity back and a steady dread drains it (escort.ts).

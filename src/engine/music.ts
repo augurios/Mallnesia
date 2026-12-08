@@ -27,11 +27,16 @@ export const MUSIC = {
   POINTS: [0.7, 0.4, 0.15] as const,
   /** Seconds the mix takes to follow a change (a sudden drop in sanity slides, it does not jump). */
   MIX_TIME: 1.5,
-  /** How far the score drops while the shadow is in the mall (fraction of its level), and while it hunts. */
+  /**
+   * How far the score drops while the shadow is in the mall (fraction of its level), and while it hunts. A bit
+   * (Augusto): the breath is distinct enough now; with the carve below, the score just makes room for it.
+   */
   DUCK_PRESENT: 0.3,
-  DUCK_HUNTING: 0.5,
-  /** Seconds the duck (and the carve below) takes to come in and to go back. */
-  DUCK_TIME: 1.2,
+  DUCK_HUNTING: 0.45,
+  /** Seconds (time constant) the duck and the carve take to come in: slow enough to be heard as the score going away. */
+  DUCK_IN: 1.5,
+  /** Seconds they take to go back once the shadow has gone: slower, so the score creeps back. */
+  DUCK_OUT: 3.5,
   /**
    * The carve: while the shadow is about, the score's EQ makes room for its voice (audio.ts: a low rumble under
    * 240 Hz and a breath band at 1.1 kHz). How much of it while the shadow is merely present (hunting is all of it).

@@ -6,15 +6,16 @@
 import { MUSIC, MUSIC_URLS, carveAmount, carveEq, duckLevel, layerLevels, loopOffset, syncAction } from "./music";
 import { REVERB, inverseGain, mallImpulse, wetFor } from "./reverb";
 import { newStride, nextStep } from "./footsteps";
+import { SHADOW_SPACE, THROAT_DETUNE, cutShort, nextBreath, type BreathShape, type ShadowMood } from "./shadow-voice";
 
 /** The player's footstep (from "ESM_GF_fx_concrete_one_shots_footstep_boots_running_dry_punchy_crispy_interior_2.wav",
  * Augusto's, made 48 kHz mono). */
 const FOOTSTEP_URL = "./sounds/footstep_boots.wav";
 
-/** The shadow's voice: a low rumble and a breathy hiss that follow it. Silent until `update` gives it a level above 0. */
+/** The shadow's voice: a slow, heavy, grunting breath over a low rumble, following it. Silent until `update` gives it a level above 0. */
 export interface ShadowSound {
-  /** World position in meters, how present it is (0 to 1), and whether it is hunting (louder, higher, faster). */
-  update(x: number, y: number, z: number, level: number, hunting: boolean): void;
+  /** World position in meters, how present it is (0 to 1), and its mood (the breath quickens: shadow-voice.ts). */
+  update(x: number, y: number, z: number, level: number, mood: ShadowMood): void;
   dispose(): void;
 }
 
@@ -101,7 +102,7 @@ export function createAudio(): Audio {
   }
   const listener = { x: 0, y: 0, z: 0 };
   /** Each positional sound's send into the room, so a moving one can be re-levelled as it moves. */
-  const sends = new WeakMap<PannerNode, GainNode>();
+  const sends = new WeakMap<PannerNode, { gain: GainNode; scale: number }>();
 
   let footstepBuffer: AudioBuffer | null = null;
   let stride = newStride(); // which foot lands next, and how the force is wandering (footsteps.ts)
@@ -128,12 +129,13 @@ export function createAudio(): Audio {
   }
 
   /** The send level for a source here: the room carries what the direct sound loses with distance. */
-  function sendLevel(p: PannerNode, x: number, y: number, z: number) {
+  function sendLevel(p: PannerNode, x: number, y: number, z: number, scale: number) {
     const d = Math.hypot(x - listener.x, y - listener.y, z - listener.z);
-    return wetFor(inverseGain(d, p.refDistance, p.rolloffFactor));
+    return wetFor(inverseGain(d, p.refDistance, p.rolloffFactor)) * scale;
   }
 
-  function panner(c: AudioContext, x: number, y: number, z: number, refDistance = 3, rolloff = 1.3) {
+  /** `wetScale` scales its send into the room: below 1 for a sound that must be placed by ear (the room has no direction). */
+  function panner(c: AudioContext, x: number, y: number, z: number, refDistance = 3, rolloff = 1.3, wetScale = 1) {
     const p = c.createPanner();
     p.panningModel = "HRTF";
     p.distanceModel = "inverse";
@@ -146,9 +148,9 @@ export function createAudio(): Audio {
     p.connect(sfx ?? c.destination);
     if (roomIn) {
       const send = c.createGain();
-      send.gain.value = sendLevel(p, x, y, z);
+      send.gain.value = sendLevel(p, x, y, z, wetScale);
       p.connect(send).connect(roomIn);
-      sends.set(p, send);
+      sends.set(p, { gain: send, scale: wetScale });
     }
     return p;
   }
@@ -159,7 +161,8 @@ export function createAudio(): Audio {
     p.positionX.setTargetAtTime(x, t, 0.05);
     p.positionY.setTargetAtTime(y, t, 0.05);
     p.positionZ.setTargetAtTime(z, t, 0.05);
-    sends.get(p)?.gain.setTargetAtTime(sendLevel(p, x, y, z), t, 0.2);
+    const send = sends.get(p);
+    send?.gain.gain.setTargetAtTime(sendLevel(p, x, y, z, send.scale), t, 0.2);
   }
 
   return {
@@ -529,59 +532,153 @@ export function createAudio(): Audio {
       shudder.stop(t + seconds + 0.05);
     },
     shadow() {
-      let nodes: { out: PannerNode; rumbleGain: GainNode; hissGain: GainNode; rumbleFilter: BiquadFilterNode; sources: AudioScheduledSourceNode[] } | null = null;
-      const build = (c: AudioContext) => {
-        const out = panner(c, 0, 0, 0, 5); // carries farther than a door: it is a presence, not a noise
-        const loop = (filter: BiquadFilterNode) => {
-          const src = c.createBufferSource();
-          src.buffer = noiseBuffer(c);
-          src.loop = true;
-          src.connect(filter);
-          src.start();
-          return src;
-        };
+      // Timing and shape of each breath are in shadow-voice.ts; here is the sound: a heavy, grunting breath. The hiss
+      // is broad noise with an "uh" mouth colour (wide bumps, a soft low-pass: nothing narrow, nothing wobbling); the
+      // grunt is a low voice (two saw tones a hair apart, for a rough throat) through the same kind of mouth. Under it
+      // all a low rumble, high enough to be heard on small speakers.
+      type Nodes = {
+        out: PannerNode;
+        level: GainNode;
+        rumbleGain: GainNode;
+        rumbleFilter: BiquadFilterNode;
+        breath: GainNode;
+        mouth: BiquadFilterNode;
+        grunt: GainNode;
+        throat: OscillatorNode;
+        throat2: OscillatorNode;
+        sources: AudioScheduledSourceNode[];
+      };
+      let nodes: Nodes | null = null;
+      let nextAt = 0; // context time of the next breath
+      let mood: ShadowMood = "calm";
+      /** An "uh" mouth: two wide, soft vowel bumps. */
+      const uh = (c: AudioContext, input: AudioNode) => {
+        const a = c.createBiquadFilter();
+        a.type = "peaking";
+        a.frequency.value = 600;
+        a.Q.value = 1;
+        a.gain.value = 5;
+        const b = c.createBiquadFilter();
+        b.type = "peaking";
+        b.frequency.value = 1100;
+        b.Q.value = 1;
+        b.gain.value = 3;
+        return input.connect(a).connect(b);
+      };
+      const build = (c: AudioContext): Nodes => {
+        // carries far (it is the one threat the player must hear coming), and mostly dry so it can be placed by ear
+        const out = panner(c, 0, 0, 0, 6, 0.8, SHADOW_SPACE.WET_SCALE);
+        const level = c.createGain();
+        level.gain.value = 0;
+        level.connect(out);
+        const noise = c.createBufferSource();
+        noise.buffer = noiseBuffer(c);
+        noise.loop = true;
+        // the rumble
         const rumbleFilter = c.createBiquadFilter();
         rumbleFilter.type = "lowpass";
-        rumbleFilter.frequency.value = 130;
+        rumbleFilter.frequency.value = 180;
         const rumbleGain = c.createGain();
-        rumbleGain.gain.value = 0;
-        rumbleFilter.connect(rumbleGain).connect(out);
-        const hissFilter = c.createBiquadFilter();
-        hissFilter.type = "bandpass";
-        hissFilter.frequency.value = 1100;
-        hissFilter.Q.value = 5;
-        const hissGain = c.createGain();
-        hissGain.gain.value = 0;
-        const breath = c.createGain(); // the breath swells and falls on a slow wave
-        breath.gain.value = 0;
-        const lfo = c.createOscillator();
-        lfo.frequency.value = 0.23;
-        const lfoDepth = c.createGain();
-        lfoDepth.gain.value = 0.5;
-        lfo.connect(lfoDepth).connect(breath.gain);
-        const bias = c.createConstantSource();
-        bias.offset.value = 0.5;
-        bias.connect(breath.gain);
-        hissFilter.connect(breath).connect(hissGain).connect(out);
-        lfo.start();
-        bias.start();
-        return { out, rumbleGain, hissGain, rumbleFilter, sources: [loop(rumbleFilter), loop(hissFilter), lfo, bias] };
+        rumbleGain.gain.value = SHADOW_SPACE.RUMBLE;
+        noise.connect(rumbleFilter).connect(rumbleGain).connect(level);
+        // the hiss
+        const chest = c.createBiquadFilter();
+        chest.type = "highpass";
+        chest.frequency.value = 150;
+        chest.Q.value = 0.5;
+        const mouth = c.createBiquadFilter();
+        mouth.type = "lowpass";
+        mouth.Q.value = 0.3;
+        mouth.frequency.value = 1500;
+        const breath = c.createGain();
+        breath.gain.value = 0.0001;
+        uh(c, noise.connect(chest).connect(mouth)).connect(breath).connect(level);
+        // the grunt: a low voice, rough, softened and shaped like the hiss
+        const throat = c.createOscillator();
+        throat.type = "sawtooth";
+        throat.frequency.value = 100;
+        const throat2 = c.createOscillator();
+        throat2.type = "sawtooth";
+        throat2.frequency.value = 100 * THROAT_DETUNE;
+        const voice = c.createBiquadFilter();
+        voice.type = "lowpass";
+        voice.frequency.value = 1400;
+        voice.Q.value = 0.4;
+        throat.connect(voice);
+        throat2.connect(voice);
+        const grunt = c.createGain();
+        grunt.gain.value = 0.0001;
+        uh(c, voice).connect(grunt).connect(level);
+        for (const n of [noise, throat, throat2]) n.start();
+        return { out, level, rumbleGain, rumbleFilter, breath, mouth, grunt, throat, throat2, sources: [noise, throat, throat2] };
+      };
+      /** Stops what is planned from `t` on, holding the value there (no jump). */
+      const hold = (p: AudioParam, t: number) => {
+        if (typeof p.cancelAndHoldAtTime === "function") p.cancelAndHoldAtTime(t);
+        else p.cancelScheduledValues(t);
+      };
+      const breathe = (n: Nodes, t0: number, b: BreathShape) => {
+        const te = t0 + b.inhale + b.hold; // the out-breath starts
+        const tEnd = te + b.exhale;
+        for (const p of [n.breath.gain, n.grunt.gain, n.mouth.frequency, n.throat.frequency, n.throat2.frequency]) p.cancelScheduledValues(t0);
+        // in: the hiss rises, holds, and fades
+        n.breath.gain.setValueAtTime(0.0001, t0);
+        n.breath.gain.linearRampToValueAtTime(b.inLevel, t0 + b.inhale * 0.3);
+        n.breath.gain.setValueAtTime(b.inLevel, t0 + b.inhale * 0.7);
+        n.breath.gain.linearRampToValueAtTime(0.0001, t0 + b.inhale);
+        n.mouth.frequency.setValueAtTime(b.inBright, t0);
+        n.grunt.gain.setValueAtTime(0.0001, t0);
+        // out: a grunt on the push, then the hiss tails off, darker
+        n.breath.gain.setValueAtTime(0.0001, te);
+        n.breath.gain.linearRampToValueAtTime(b.outLevel, te + 0.06);
+        n.breath.gain.exponentialRampToValueAtTime(0.0001, tEnd);
+        n.mouth.frequency.setValueAtTime(b.outBright, te);
+        n.mouth.frequency.exponentialRampToValueAtTime(b.outBright * 0.7, tEnd);
+        n.grunt.gain.setValueAtTime(0.0001, te);
+        n.grunt.gain.linearRampToValueAtTime(b.grunt, te + 0.03);
+        n.grunt.gain.exponentialRampToValueAtTime(0.0001, te + b.gruntTime);
+        n.throat.frequency.setValueAtTime(b.gruntFrom, te);
+        n.throat.frequency.exponentialRampToValueAtTime(b.gruntTo, te + b.gruntTime);
+        n.throat2.frequency.setValueAtTime(b.gruntFrom * THROAT_DETUNE, te);
+        n.throat2.frequency.exponentialRampToValueAtTime(b.gruntTo * THROAT_DETUNE, te + b.gruntTime);
       };
       return {
-        update(x, y, z, level, hunting) {
+        update(x, y, z, lvl, m) {
           const c = ready();
           if (!c) return;
-          nodes ??= build(c);
-          const t = c.currentTime;
-          place(c, nodes.out, x, y, z);
-          nodes.rumbleGain.gain.setTargetAtTime(level * (hunting ? 1.6 : 1.0), t, 0.4);
-          nodes.hissGain.gain.setTargetAtTime(level * (hunting ? 0.5 : 0.22), t, 0.4);
-          nodes.rumbleFilter.frequency.setTargetAtTime(hunting ? 240 : 130, t, 0.6);
+          const now = c.currentTime;
+          if (!nodes) {
+            nodes = build(c);
+            nextAt = now + 0.5;
+          }
+          const n = nodes;
+          place(c, n.out, x, y, z);
+          n.level.gain.setTargetAtTime(lvl, now, 0.4);
+          const hunting = m === "hunting";
+          n.rumbleGain.gain.setTargetAtTime(hunting ? SHADOW_SPACE.RUMBLE_HUNTING : SHADOW_SPACE.RUMBLE, now, 0.4);
+          n.rumbleFilter.frequency.setTargetAtTime(hunting ? 320 : 180, now, 0.6);
+          if (m !== mood) {
+            // more urgent and the next breath is far off: cut this one short and breathe now
+            if (cutShort(nextAt - now, m)) {
+              for (const p of [n.breath.gain, n.grunt.gain]) {
+                hold(p, now);
+                p.linearRampToValueAtTime(0.0001, now + 0.08);
+              }
+              nextAt = now + 0.1;
+            }
+            mood = m;
+          }
+          if (now >= nextAt - 0.15) {
+            const t0 = Math.max(nextAt, now + 0.02);
+            const b = nextBreath(mood);
+            breathe(n, t0, b);
+            nextAt = t0 + b.period;
+          }
         },
         dispose() {
-          nodes?.sources.forEach((s) => {
+          nodes?.sources.forEach((src) => {
             try {
-              s.stop();
+              src.stop();
             } catch {
               // already stopped
             }
@@ -723,8 +820,10 @@ export function createAudio(): Audio {
           if (!started) return;
           const want = layerLevels(sanity);
           const k = dt > 0 ? 1 - Math.exp(-dt / MUSIC.MIX_TIME) : 0;
-          const kd = dt > 0 ? 1 - Math.exp(-dt / MUSIC.DUCK_TIME) : 0;
-          duck += (duckLevel(presence, hunting) - duck) * kd;
+          // the duck comes in at DUCK_IN and goes back at DUCK_OUT
+          const wantDuck = duckLevel(presence, hunting);
+          const kd = dt > 0 ? 1 - Math.exp(-dt / (wantDuck < duck ? MUSIC.DUCK_IN : MUSIC.DUCK_OUT)) : 0;
+          duck += (wantDuck - duck) * kd;
           carve += (carveAmount(presence, hunting) - carve) * kd;
           if (eq && c) {
             const q = carveEq(carve);
