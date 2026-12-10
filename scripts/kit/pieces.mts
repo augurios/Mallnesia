@@ -7,7 +7,7 @@
 // edges, real profiles, ornament (moldings, framed panels, beads), hardware (bolts, hinges, escutcheons) and
 // worn surfaces. So nothing here is a plain box: pieces are built from the soft primitives in ./soft.mts, every
 // piece carries its hardware and moldings, and scripts/kit/wear.mts bakes where it is worn and dirty.
-import { Geo, type V3, addTo, rockGeo, prismGeo } from "../blockout/geo.mts";
+import { Geo, type V3, addTo, rockGeo, prismGeo, facedQuad } from "../blockout/geo.mts";
 import { STAGE, STAGE_H, STAGE_FOOT } from "../../src/engine/stage.ts";
 import { band, boltHead, cap, cord, loft, oriented, plate, placed, rectPath, roundedLoop, softBox, sweep, tubePath, turned as lathe, warped } from "./soft.mts";
 import { importedGeo } from "./imported.mts";
@@ -944,20 +944,22 @@ function queuePosts(): Piece {
 
 // Stainless railings on the stage (src/engine/stage.ts; reference/other photos/cinema-food-stand-*): round posts on
 // screwed flanges, a round handrail on top and four thin rods through the posts, all following the ground: down the
-// steps at the ends of the step run and beside the kiosk's notch (stage_rail), or level (not used
-// now: for an open platform side, if one comes back). Built along local x.
+// steps at the ends of the step run and beside the kiosk's notch (stage_rail), or level along the platform's edge
+// behind the kiosk (stage_rail_back, as in the photo). Built along local x.
 const RAIL = { top: 0.95, rods: [0.2, 0.38, 0.56, 0.74], post: 0.021, hand: 0.024, rod: 0.006 };
 /** The sloped one starts on the concourse 20 cm short of the bottom step and runs up the steps and 55 cm on along the
  *  platform: at the stage's ends that is the shops' wall (plan y 165), beside the kiosk's notch a short return. */
 const RAIL_SLOPED = { from: STAGE_FOOT - 0.2, to: STAGE.edge + 0.55 };
 
-function stageRail(sloped: boolean): Piece {
-  const L = sloped ? RAIL_SLOPED.to - RAIL_SLOPED.from : 2.0;
+/** `length` and `endPosts` are for the level one: the one behind the ticket kiosk spans the notch between the two
+ *  sloped ones and joins their top posts, so it has only its middle post. */
+function stageRail(sloped: boolean, length = 2.0, endPosts = true): Piece {
+  const L = sloped ? RAIL_SLOPED.to - RAIL_SLOPED.from : length;
   const u0 = -L / 2;
   // the ground under the rail at local x (the sloped one: concourse, then a ramp over the steps' noses, then platform)
   const knee = sloped ? u0 + (STAGE.edge + 0.15 - RAIL_SLOPED.from) : u0;
   const ground = (u: number) => (!sloped || u >= knee ? (sloped ? STAGE_H : 0) : u <= u0 ? 0 : (STAGE_H * (u - u0)) / (knee - u0));
-  const posts = sloped ? (L / 2 - knee > 0.8 ? [u0, knee, knee + (L / 2 - knee) / 2, L / 2] : [u0, knee, L / 2]) : [u0, 0, L / 2];
+  const posts = sloped ? (L / 2 - knee > 0.8 ? [u0, knee, knee + (L / 2 - knee) / 2, L / 2] : [u0, knee, L / 2]) : endPosts ? [u0, 0, L / 2] : [0];
   const piece: Piece = { parts: {}, collider: { hx: L / 2, hz: 0.06, h: (sloped ? STAGE_H : 0) + RAIL.top + 0.05 }, radius: 0.5 };
   /** A line `drop` below the handrail, from end post to end post, with a rounded knee. */
   const line = (drop: number, ext = 0): V3[] => {
@@ -1024,8 +1026,10 @@ function ticketKiosk(): Piece {
   const mid: V3 = [fx - slope / 2, (y0 + top) / 2, 0];
   for (const z of [-0.66, -0.22, 0.22, 0.66]) {
     const at: V3 = [mid[0], mid[1], z];
-    part(piece, "tv_plastic", oriented(softBox(-0.185, 0.185, 0, 0.028, -0.15, 0.15, { r: 0.012, e: 0.008, steps: 2, corner: 2 }), n, at));
-    part(piece, "display", oriented(softBox(-0.163, 0.163, 0.026, 0.03, -0.12, 0.12, { r: 0.004, e: 0.0015, steps: 1, corner: 2 }), n, at));
+    // the bezel is sunk 12 mm into the slope (a bezel resting exactly on it fights it for depth: the edges flicker), and
+    // the glass stands 3 mm proud of the bezel, clear of its rounded edge
+    part(piece, "tv_plastic", oriented(softBox(-0.185, 0.185, -0.012, 0.028, -0.15, 0.15, { r: 0.012, e: 0.008, steps: 2, corner: 2 }), n, at));
+    part(piece, "display", oriented(softBox(-0.16, 0.16, 0.02, 0.031, -0.117, 0.117, { r: 0.004, e: 0.0015, steps: 1, corner: 2 }), n, at));
     fine(piece, "led_red", oriented(lathe(0, -0.135, [[0, 0.027], [0.003, 0.027], [0.003, 0.029], [0, 0.0305]], 8), n, at));
     for (const [bx, bz] of [[-0.17, -0.137], [0.17, -0.137], [-0.17, 0.137], [0.17, 0.137]])
       fine(piece, "steel", oriented(boltHead(0.003, false), n, [at[0] + n[0] * 0.028 - n[1] * bz, at[1] + n[1] * 0.028 + n[0] * bz, z - bx])); // slope frame: across is -z, up the slope (-n.y, n.x)
@@ -1050,6 +1054,92 @@ function ticketKiosk(): Piece {
   return piece;
 }
 
+// ---- the cinemas' doors ------------------------------------------------------------------------------------
+
+// The doors to the screen rooms, at the end of the short hallway on each side of the stand (src/engine/stage.ts,
+// STAGE.halls), in the stand's colours: a navy portal filling the hallway's end wall up to the ceiling, a band of the
+// stand's mosaic over the doors, and an orange double door with raised panels beaded in navy, brushed kick plates,
+// chrome pulls and hinges, and the room's number painted big in white on each leaf. They never open (only the
+// secret doors do, CLAUDE.md). Front faces +x, back against the wall; 3 m wide, as the hallway.
+const CD = { hx: 0.12, hz: 1.49, top: 3.75, open: 1.27, doorH: 2.78, face: 0.08, leaf: 0.02 };
+
+/** Strokes of a numeral, in a 1 m tall box centred on 0: x to the viewer's right, y up. */
+const NUMERALS: Record<number, [number, number][][]> = {
+  1: [
+    [[0, -0.5], [0, 0.5]],
+    [[0, 0.5], [-0.2, 0.32]],
+    [[-0.22, -0.5], [0.22, -0.5]],
+  ],
+  2: [
+    [
+      ...Array.from({ length: 20 }, (_, k): [number, number] => {
+        const a = ((155 - k * 10) * Math.PI) / 180;
+        return [0.27 * Math.cos(a), 0.22 + 0.27 * Math.sin(a)];
+      }),
+      [-0.29, -0.5],
+      [0.3, -0.5],
+    ],
+  ],
+};
+
+function cinemaDoors(n: number): Piece {
+  const { hx, hz, top, open, doorH, face, leaf } = CD;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: top }, radius: 0.1, wall: true, refine: 0.5, coarse: {} };
+  // the portal: two jambs and a header, navy, with an orange bead round the opening
+  for (const sz of [-1, 1]) part(piece, "cin_navy", softBox(-hx, face, 0, doorH, sz > 0 ? open : -hz, sz > 0 ? hz : -open, { r: 0.015, e: 0.012, steps: 2, corner: 2 }));
+  part(piece, "cin_navy", softBox(-hx, face, doorH, top, -hz, hz, { r: 0.015, e: 0.012, steps: 2, corner: 2 }));
+  const bead = [[face, 0.01, open + 0.02], [face, doorH + 0.02, open + 0.02], [face, doorH + 0.02, -open - 0.02], [face, 0.01, -open - 0.02]].map(([x, y, z]): V3 => [x, y, z]);
+  part(piece, "cin_orange", tubePath(bead, 0.012, 0.012, 8, 1));
+  // the mosaic band over the doors, between two orange beads
+  const rnd = rng(60 + n);
+  const tiles = ["mos_orange", "mos_orange", "mos_red", "mos_white", "mos_black", "mos_orange", "mos_red"];
+  const [my0, my1, mz] = [3.0, 3.6, 1.2];
+  for (let y = my0; y < my1 - 0.01; y += 0.2)
+    for (let z = -mz; z < mz - 0.01; z += 0.2) {
+      const m = tiles[Math.floor(rnd() * tiles.length)];
+      fine(piece, m, tile(face, 0.008, 0.003, y + 0.003, y + 0.197, z + 0.003, z + 0.197));
+      addTo((piece.coarse![m] ??= new Geo()), tile(face, 0.008, 0, y, y + 0.2, z, z + 0.2));
+    }
+  for (const y of [my0 - 0.03, my1 + 0.03]) part(piece, "cin_orange", softBox(face, face + 0.02, y - 0.015, y + 0.015, -mz - 0.03, mz + 0.03, { r: 0.007, e: 0.006, steps: 2, corner: 2 }));
+  // the leaves
+  for (const sz of [-1, 1]) {
+    const [z0, z1] = sz > 0 ? [0.003, open - 0.005] : [-open + 0.005, -0.003];
+    const zc = (z0 + z1) / 2;
+    part(piece, "cin_orange", softBox(-0.04, leaf, 0.015, doorH - 0.015, z0, z1, { r: 0.01, e: 0.008, steps: 2, corner: 2 }));
+    // a raised panel, beaded in navy
+    fine(piece, "cin_navy", tubePath([...rectPath([leaf, 1.5, zc], [0, 0, 1], [0, 1, 0], (z1 - z0) / 2 - 0.1, 1.1, 0.04, 3), rectPath([leaf, 1.5, zc], [0, 0, 1], [0, 1, 0], (z1 - z0) / 2 - 0.1, 1.1, 0.04, 3)[0]], 0.009, 0.009, 6, 1));
+    // the kick plate and its screws
+    part(piece, "brushed", softBox(leaf, leaf + 0.004, 0.03, 0.3, z0 + 0.03, z1 - 0.03, { r: 0.003, e: 0.002, steps: 1, corner: 2 }));
+    for (const y of [0.05, 0.28]) for (const z of [z0 + 0.06, z1 - 0.06]) fine(piece, "steel", oriented(boltHead(0.004, false), [1, 0, 0], [leaf + 0.004, y, z]));
+    // the pull, by the meeting edge, on two stand-offs
+    const pz = sz * 0.13;
+    part(piece, "chrome", tubePath([[leaf, 0.95, pz], [leaf + 0.055, 0.97, pz], [leaf + 0.06, 1.2, pz], [leaf + 0.055, 1.43, pz], [leaf, 1.45, pz]], 0.014, 0.014, 10, 4));
+    for (const y of [0.95, 1.45]) fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.025, 0], [0.025, 0.004], [0.018, 0.008], [0, 0.008]], 12), [1, 0, 0], [leaf, y, pz]));
+    // three hinges on the outer edge
+    for (const y of [0.3, 1.4, 2.45]) fine(piece, "brushed", lathe(leaf - 0.005, sz * (open - 0.012), [[0, -0.06 + y], [0.012, -0.06 + y], [0.012, 0.06 + y], [0.006, 0.066 + y], [0, 0.066 + y]], 10));
+    // the room's number, painted: flat strokes 3 mm off the leaf, round at the joints (viewer's right is -z)
+    const H = 1.1;
+    const w = 0.14;
+    const px = leaf + 0.003;
+    const at = ([sx, sy]: [number, number]): V3 => [px, 1.55 + sy * H, zc - sx * H];
+    const paint = new Geo();
+    for (const stroke of NUMERALS[n]) {
+      for (let k = 0; k + 1 < stroke.length; k++) {
+        const a = at(stroke[k]);
+        const b = at(stroke[k + 1]);
+        const len = Math.hypot(b[1] - a[1], b[2] - a[2]) || 1;
+        const [oy, oz] = [((b[2] - a[2]) / len) * (w / 2), (-(b[1] - a[1]) / len) * (w / 2)];
+        facedQuad(paint, [px, a[1] + oy, a[2] + oz], [px, b[1] + oy, b[2] + oz], [px, b[1] - oy, b[2] - oz], [px, a[1] - oy, a[2] - oz], [1, 0, 0]);
+      }
+      for (const p of stroke) addTo(paint, oriented(lathe(0, 0, [[0, 0], [w / 2, 0], [w / 2, 0.0003], [0, 0.0003]], 16), [1, 0, 0], [px - 0.0006, at(p)[1], at(p)[2]]));
+    }
+    part(piece, "cin_paint", paint);
+  }
+  // the astragal over the meeting edge
+  part(piece, "cin_navy", softBox(leaf - 0.01, leaf + 0.012, 0.02, doorH - 0.02, -0.022, 0.022, { r: 0.006, e: 0.005, steps: 2, corner: 2 }));
+  return piece;
+}
+
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: elevatorLanding,
   foodcourt_column: () => foodcourtColumn(false),
@@ -1058,6 +1148,9 @@ export const PIECES: Record<string, () => Piece> = {
   cinema_counter_drinks: () => cinemaCounter("drinks"),
   queue_posts: queuePosts,
   stage_rail: () => stageRail(true),
+  stage_rail_back: () => stageRail(false, STAGE.notch[1] - STAGE.notch[0] + 0.24, false), // the sloped ones stand 12 cm outside the notch
+  cinema_doors_1: () => cinemaDoors(1),
+  cinema_doors_2: () => cinemaDoors(2),
   ticket_kiosk: ticketKiosk,
   ceiling_disc_white: () => ceilingDisc("white"),
   ceiling_disc_red: () => ceilingDisc("red"),

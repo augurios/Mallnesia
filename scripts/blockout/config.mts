@@ -13,7 +13,7 @@ export const CEIL_H = 3.5;
 export const FOODCOURT_CEIL_H = 4.2;
 /** Rooms with a ceiling higher than CEIL_H: the food courts, and the cinema concourse, whose food stand stands on a
  *  0.45 m stage (src/engine/stage.ts) and would otherwise reach the ceiling. */
-export const HIGH_CEIL: Record<string, number> = { foodcourt: FOODCOURT_CEIL_H, cinema_lobby: 4.2 };
+export const HIGH_CEIL: Record<string, number> = { foodcourt: FOODCOURT_CEIL_H, cinema_lobby: 4.2, cinema_hall: 4.2 };
 export const ceilFor = (kind: string) => HIGH_CEIL[kind] ?? CEIL_H;
 export const ROOF_Y = 20;
 export const RAIL_H = 1.1;
@@ -24,7 +24,7 @@ export type Box = { id: string; kind: string; x0: number; x1: number; y0: number
 export type Poly = { id: string; kind: string; points: [number, number][] };
 export type Plan = { boxes: Box[]; polygons: Poly[] };
 
-export const WALKABLE = new Set(["hall", "office", "foodcourt", "balcony", "bath", "secret", "garage", "cinema_lobby", "restaurant_open", "bridge"]);
+export const WALKABLE = new Set(["hall", "office", "foodcourt", "balcony", "bath", "secret", "garage", "cinema_lobby", "cinema_hall", "restaurant_open", "bridge"]);
 export const SOLID = new Set([
   "shop", "restaurant", "cinema", "kiosk", "elevator", "escalator", "intermittent", "machines", "stairs",
 ]);

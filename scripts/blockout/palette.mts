@@ -62,6 +62,7 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   // the cinema food stand (reference/other photos/cinema-food-stand-*)
   kiosk_blue: { color: hex("#1d63c9"), rough: 0.3 }, // the ticket kiosk: glossy blue paint
   kiosk_sky: { color: hex("#3b93df"), rough: 0.3 }, // and its sky-blue trim
+  cin_paint: { color: hex("#d9d6cf"), rough: 0.5 }, // the numbers painted on the cinemas' doors
   cin_orange: { color: hex("#c4561c"), rough: 0.35 }, // orange laminate counter, cupboards and mosaic tiles
   cin_navy: { color: hex("#1d2752"), rough: 0.55 }, // navy fascia, the queue belts
   mos_orange: { color: hex("#d0601e"), rough: 0.15 }, // the back wall's glazed mosaic

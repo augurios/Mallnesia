@@ -1,6 +1,6 @@
 // The stage under the floor 3 cinema food stand (reference/other photos/cinema-food-stand-*): the stand and the queue
 // in front of it sit on a platform of polished black granite, three steps above the concourse, with white tiled steps
-// along its front. One definition for everything that has to agree on it: the blockout builds the platform and the
+// along its front, and on into the two short hallways to the cinemas' doors. One definition for everything that has to agree on it: the blockout builds the platform and the
 // steps (scripts/blockout/stage.mts), the props placed on it are lifted onto it (scripts/build-props.mts), and the
 // people who walk there (the guard, the shadow, the girl, the watchers) stand on it instead of sinking into it.
 
@@ -15,6 +15,12 @@ export const STAGE = {
   tread: 0.32,
   /** A gap in the steps in the middle, where the ticket kiosk stands on the concourse against the platform's face. */
   notch: [65, 67] as [number, number],
+  /** The hallways to the cinemas' doors, either side of the stand (the plan's cinema_hall boxes): floored at the
+   *  platform's height, x0, x1, y0, y1. */
+  halls: [
+    [51, 54, 171, 177],
+    [78, 81, 171, 177],
+  ] as [number, number, number, number][],
 };
 
 /** The platform's height above the concourse (0.45 m). */
@@ -29,7 +35,9 @@ export const STAGE_FOOT = STAGE.edge - STAGE.tread * (STAGE.steps - 1);
  */
 export function stageLift(floor: number, x: number, y: number, smooth = false): number {
   const s = STAGE;
-  if (floor !== s.floor || x < s.x0 || x > s.x1 || y > s.back) return 0;
+  if (floor !== s.floor) return 0;
+  if (s.halls.some(([x0, x1, y0, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) return STAGE_H;
+  if (x < s.x0 || x > s.x1 || y > s.back) return 0;
   if (y >= s.edge) return STAGE_H;
   if (x > s.notch[0] && x < s.notch[1]) return 0;
   const foot = STAGE_FOOT - s.tread; // where the bottom riser starts if ramped

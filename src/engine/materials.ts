@@ -49,7 +49,8 @@ const KINDS: Record<string, Kind> = {
   cin_orange: "molded", // the cinema stand's orange laminate
   kiosk_blue: "molded", // the ticket kiosk
   kiosk_sky: "molded",
-  cin_navy: "darkplastic", // painted fascia: the painted kind's chips would read as blotches on navy
+  cin_navy: "darkplastic",
+  cin_paint: "painted", // the doors' numbers: chipped paint // painted fascia: the painted kind's chips would read as blotches on navy
   mos_orange: "glazed",
   mos_red: "glazed",
   mos_white: "glazed",

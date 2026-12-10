@@ -116,8 +116,8 @@ BALCONIES = [
 
 COLORS = {"void": "#cfe3ff", "hall": "#f4f4f4", "elevator": "#ff9a9a", "stairs": "#e0c8a0",
           "escalator": "#ffe680", "shop": "#dcdcdc", "bath": "#9be29b", "garage": "#c9c9d8",
-          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8"}
-WALKABLE = {"office", "cinema_lobby", "void", "hall", "bath", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
+          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8"}
+WALKABLE = {"office", "cinema_lobby", "cinema_hall", "void", "hall", "bath", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
 
 
 def north_floor2(items):
@@ -162,6 +162,9 @@ def north_cinema(items):
     out.append(("cinema_food", "Cinema food stand (middle, wide counter faces the concourse)", ("box", (54, 78, 171, 189)), "kiosk"))
     out.append(("cinema_1", "Cinema 1 (west of the food stand, and behind it)", ("poly", [(42, 171), (54, 171), (54, 189), (66, 189), (66, 201), (42, 201)]), "cinema"))
     out.append(("cinema_2", "Cinema 2 (east of the food stand, and behind it)", ("poly", [(90, 171), (78, 171), (78, 189), (66, 189), (66, 201), (90, 201)]), "cinema"))
+    # short hallways north into each cinema, either side of the stand, ending at the screen room's doors (y 177)
+    out.append(("cinema_hall_1", "Hallway to cinema 1's doors (west of the food stand)", ("box", (51, 54, 171, 177)), "cinema_hall"))
+    out.append(("cinema_hall_2", "Hallway to cinema 2's doors (east of the food stand)", ("box", (78, 81, 171, 177)), "cinema_hall"))
     return out
 
 
@@ -298,7 +301,7 @@ LABELS = {"secret_2_room": "open rest.", "atrium_b": "Atrium B", "atrium_a": "At
           "a_escalators": "escalators", "n_hall_up": "wide hall", "east_stores": "east stores", "ne_end_store": "store",
           "south_hall": "south hall", "south_shop_1": "shop", "south_shop_3": "shop",
           "east_hall": "east hall", "west_hall_inner": "west hall", "west_hall_outer": "west hall",
-          "hall_ew_garage": "garage hall", "cinema_food": "cinema food", "boxoffice": "", "w2n_wood_kiosk": "", "main_entrance_kiosk": "", "bank": "bank", "atrium_b_bridge": "", "boxoffice_floor": "",  "int_elevator_w2n": "i-elev", "int_elevator_w1n": "i-elev", "int_stairs_w1s": "i-stairs", "balcony_south": "balcony", "balcony_side": "balcony", "security_office": "security", "security_office_door": ""}
+          "hall_ew_garage": "garage hall", "cinema_food": "cinema food", "cinema_hall_1": "", "cinema_hall_2": "", "boxoffice": "", "w2n_wood_kiosk": "", "main_entrance_kiosk": "", "bank": "bank", "atrium_b_bridge": "", "boxoffice_floor": "",  "int_elevator_w2n": "i-elev", "int_elevator_w1n": "i-elev", "int_stairs_w1s": "i-stairs", "balcony_south": "balcony", "balcony_side": "balcony", "security_office": "security", "security_office_door": ""}
 VERTICAL = ("parking", "secret_hall", "east_hall", "west_hall_inner", "west_hall_outer", "west_2n", "west_2s")
 
 
@@ -389,7 +392,7 @@ def build(floor):
     items = floor_items(floor)
     doors = DOORS_F1 if floor == 1 else DOORS_UP
     if floor == 3:
-        doors = doors + [("cinema_entrance_%d" % (n + 1), "Cinema %d entrance" % (n + 1), x, 171) for n, x in enumerate((51, 81))]
+        doors = doors + [("cinema_entrance_%d" % (n + 1), "Cinema %d doors, at the end of its hallway" % (n + 1), x, 177) for n, x in enumerate((52.5, 79.5))]
     if floor == 2:
         doors = doors + [("secret_door_restaurant", "Secret hallway opening into the small open restaurant", 45, 2.5)]
     if floor == 2:

@@ -27,6 +27,7 @@ export function buildStage() {
 
   // the platform
   flat(top, s.x0, s.x1, s.edge, s.back, y0 + STAGE_H);
+  for (const [x0, x1, hy0, hy1] of s.halls) flat(top, x0, x1, hy0, hy1, y0 + STAGE_H); // the cinemas' hallways
   // the steps, either side of the kiosk's notch: treads from the bottom nose up, the riser under each nose, the ends stepped
   const [n0, n1] = s.notch;
   for (const [a, b] of [[s.x0, n0], [n1, s.x1]]) {

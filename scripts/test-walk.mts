@@ -115,6 +115,15 @@ for (const s of stairs) {
   check(up && Math.abs(player.y - top) < 0.02, "cinema stage: up the steps", `ended at y ${player.y.toFixed(2)}, wanted ${top.toFixed(2)}`);
   const down = walkTo(61, STAGE_FOOT - 2);
   check(down && Math.abs(player.y - STAGE.floor * FLOOR_HEIGHT) < 0.02, "cinema stage: back down", `ended at y ${player.y.toFixed(2)}`);
+  // into each cinema's hallway: at the stage's height all the way, and its doors stop you
+  for (const [x0, x1, , y1] of STAGE.halls) {
+    const x = (x0 + x1) / 2;
+    place(x, STAGE.edge + 1, top);
+    settle();
+    walkTo(x, y1 + 1, 10);
+    const short = y1 + player.z; // how far short of the end wall (plan y = -z)
+    check(Math.abs(player.y - top) < 0.02 && short > 0.3 && short < 0.8, `cinema hallway at x ${x}: walked in, stopped at the doors`, `y ${player.y.toFixed(2)}, ${short.toFixed(2)} m short of the wall`);
+  }
 }
 
 // Pieces that hang above head height (no collider): nothing to walk into.
