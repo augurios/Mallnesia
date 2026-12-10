@@ -1079,13 +1079,14 @@ function ticketKiosk(): Piece {
 
 // ---- the cinemas' doors ------------------------------------------------------------------------------------
 
-// The doors to the screen rooms, at the end of the short hallway on each side of the stand (src/engine/stage.ts,
-// STAGE.halls), in the stand's colours: a navy portal filling the hallway's end wall up to the ceiling, a band of the
-// stand's mosaic over the doors, and an orange double door with raised panels beaded in navy, brushed kick plates,
-// chrome pulls and hinges, and the room's number painted big in white on each leaf. They never open (only the
-// secret doors do, CLAUDE.md). Front faces +x, back against the wall; the portal is 6 m wide, as the hallway, the
-// doors 2.5 m in its middle.
-const CD = { hx: 0.12, hz: 2.99, top: 3.75, open: 1.27, doorH: 2.78, face: 0.08, leaf: 0.02 };
+// The doors around the cinema concourse, in the stand's colours (theatreDoor): a navy portal up to the ceiling, a
+// band of the stand's mosaic over the doors, an orange door with raised panels beaded in navy, brushed kick plates,
+// chrome pulls and hinges, and a big sign painted in white on each leaf. They never open (only the secret doors do,
+// CLAUDE.md). Front faces +x, back against the wall.
+//   cinema_doors_1, _2: the screen rooms, at the end of the short hallway each side of the stand (STAGE.halls in
+//     src/engine/stage.ts): a 6 m portal filling the hallway's end, a double door, the room's number.
+//   bathroom_door_women, _men: on the concourse's west and east end walls: a 3 m portal, one leaf, the figure.
+const CD = { hx: 0.12, top: 3.75, doorH: 2.78, face: 0.08, leaf: 0.02 };
 
 /** Strokes of a numeral, in a 1 m tall box centred on 0: x to the viewer's right, y up. */
 const NUMERALS: Record<number, [number, number][][]> = {
@@ -1106,8 +1107,51 @@ const NUMERALS: Record<number, [number, number][][]> = {
   ],
 };
 
-function cinemaDoors(n: number): Piece {
-  const { hx, hz, top, open, doorH, face, leaf } = CD;
+/** A flat disc facing +x (a pictogram's head, a stroke's round joint) in the plane x = px: a fan of triangles with
+ *  the face's own normal (a turned disc's rim normals shade it dark). */
+function flatDisc(px: number, y: number, z: number, r: number, n = 24): Geo {
+  const g = new Geo();
+  const c: V3 = [px, y, z];
+  const p = (k: number): V3 => [px, y + r * Math.sin((k / n) * Math.PI * 2), z + r * Math.cos((k / n) * Math.PI * 2)];
+  for (let k = 0; k < n; k++) facedQuad(g, c, p(k), p(k + 1), p(k + 1), [1, 0, 0]);
+  return g;
+}
+
+/**
+ * The toilet sign's figure, 1 tall from its feet (0) to the top of its head, centred on 0 (x to the viewer's right),
+ * painted in the plane x = px, scaled by H, feet at height y0, centred on z = zc: the usual pictograms, a man (torso,
+ * arms apart from it, two legs) or a woman (a flared dress).
+ */
+function figureSign(woman: boolean, px: number, zc: number, y0: number, H: number): Geo {
+  const g = new Geo();
+  const P = ([u, v]: [number, number]): [number, number] => [u * H, v * H];
+  const line = (pts: [number, number][], w: number) => addTo(g, strokes([pts.map(P)], px, zc, y0, w * H));
+  addTo(g, flatDisc(px, y0 + 0.89 * H, zc, 0.1 * H)); // the head
+  if (woman) {
+    // the dress: a flared shape from the shoulders, with rounded shoulders
+    const dress: [number, number][] = [[-0.1, 0.72], [0.1, 0.72], [0.24, 0.3], [-0.24, 0.3]];
+    const at = ([u, v]: [number, number]): V3 => [px, y0 + v * H, zc - u * H];
+    facedQuad(g, at(dress[0]), at(dress[1]), at(dress[2]), at(dress[3]), [1, 0, 0]);
+    line([[-0.06, 0.72], [0.06, 0.72]], 0.08);
+    for (const s of [-1, 1]) {
+      line([[s * 0.14, 0.7], [s * 0.21, 0.46]], 0.07); // the arms
+      line([[s * 0.075, 0.3], [s * 0.075, 0.02]], 0.085); // the legs
+    }
+  } else {
+    line([[0, 0.69], [0, 0.44]], 0.26); // the torso, round-shouldered
+    for (const s of [-1, 1]) {
+      line([[s * 0.19, 0.69], [s * 0.2, 0.4]], 0.075); // the arms, apart from it
+      line([[s * 0.06, 0.4], [s * 0.065, 0.03]], 0.1); // the legs
+    }
+  }
+  return g;
+}
+
+/** A door in the stand's style: `hz` the portal's half width, one or two leaves, `sign` painted on each leaf
+ *  (given the plane, the leaf's centre z and the height of its middle). */
+function theatreDoor(hz: number, leaves: 1 | 2, seed: number, sign: (px: number, zc: number, yc: number) => Geo): Piece {
+  const { hx, top, doorH, face, leaf } = CD;
+  const open = leaves === 2 ? 1.27 : 0.6; // half the opening
   const piece: Piece = { parts: {}, collider: { hx, hz, h: top }, radius: 0.1, wall: true, refine: 0.5, coarse: {} };
   // the portal: two jambs and a header, navy, with an orange bead round the opening
   for (const sz of [-1, 1]) part(piece, "cin_navy", softBox(-hx, face, 0, doorH, sz > 0 ? open : -hz, sz > 0 ? hz : -open, { r: 0.015, e: 0.012, steps: 2, corner: 2 }));
@@ -1115,9 +1159,9 @@ function cinemaDoors(n: number): Piece {
   const bead = [[face, 0.01, open + 0.02], [face, doorH + 0.02, open + 0.02], [face, doorH + 0.02, -open - 0.02], [face, 0.01, -open - 0.02]].map(([x, y, z]): V3 => [x, y, z]);
   part(piece, "cin_orange", tubePath(bead, 0.012, 0.012, 8, 1));
   // the mosaic band over the doors, between two orange beads
-  const rnd = rng(60 + n);
+  const rnd = rng(seed);
   const tiles = ["mos_orange", "mos_orange", "mos_red", "mos_white", "mos_black", "mos_orange", "mos_red"];
-  const [my0, my1, mz] = [3.0, 3.6, 2.6];
+  const [my0, my1, mz] = [3.0, 3.6, Math.floor((hz - 0.3) / 0.2) * 0.2];
   for (let y = my0; y < my1 - 0.01; y += 0.2)
     for (let z = -mz; z < mz - 0.01; z += 0.2) {
       const m = tiles[Math.floor(rnd() * tiles.length)];
@@ -1125,44 +1169,37 @@ function cinemaDoors(n: number): Piece {
       addTo((piece.coarse![m] ??= new Geo()), tile(face, 0.008, 0, y, y + 0.2, z, z + 0.2));
     }
   for (const y of [my0 - 0.03, my1 + 0.03]) part(piece, "cin_orange", softBox(face, face + 0.02, y - 0.015, y + 0.015, -mz - 0.03, mz + 0.03, { r: 0.007, e: 0.006, steps: 2, corner: 2 }));
-  // the leaves
-  for (const sz of [-1, 1]) {
-    const [z0, z1] = sz > 0 ? [0.003, open - 0.005] : [-open + 0.005, -0.003];
+  // the leaves: a double door meets in the middle; a single one hangs on its +z edge and is pulled at its -z edge
+  const sides = leaves === 2 ? [-1, 1] : [0];
+  for (const sz of sides) {
+    const [z0, z1] = sz > 0 ? [0.003, open - 0.005] : sz < 0 ? [-open + 0.005, -0.003] : [-open + 0.005, open - 0.005];
     const zc = (z0 + z1) / 2;
     part(piece, "cin_orange", softBox(-0.04, leaf, 0.015, doorH - 0.015, z0, z1, { r: 0.01, e: 0.008, steps: 2, corner: 2 }));
     // a raised panel, beaded in navy
-    fine(piece, "cin_navy", tubePath([...rectPath([leaf, 1.5, zc], [0, 0, 1], [0, 1, 0], (z1 - z0) / 2 - 0.1, 1.1, 0.04, 3), rectPath([leaf, 1.5, zc], [0, 0, 1], [0, 1, 0], (z1 - z0) / 2 - 0.1, 1.1, 0.04, 3)[0]], 0.009, 0.009, 6, 1));
+    const panel = rectPath([leaf, 1.5, zc], [0, 0, 1], [0, 1, 0], (z1 - z0) / 2 - 0.1, 1.1, 0.04, 3);
+    fine(piece, "cin_navy", tubePath([...panel, panel[0]], 0.009, 0.009, 6, 1));
     // the kick plate and its screws
     part(piece, "brushed", softBox(leaf, leaf + 0.004, 0.03, 0.3, z0 + 0.03, z1 - 0.03, { r: 0.003, e: 0.002, steps: 1, corner: 2 }));
     for (const y of [0.05, 0.28]) for (const z of [z0 + 0.06, z1 - 0.06]) fine(piece, "steel", oriented(boltHead(0.004, false), [1, 0, 0], [leaf + 0.004, y, z]));
-    // the pull, by the meeting edge, on two stand-offs
-    const pz = sz * 0.13;
+    // the pull on two stand-offs, by the edge that opens
+    const pz = sz !== 0 ? sz * 0.13 : z0 + 0.12;
     part(piece, "chrome", tubePath([[leaf, 0.95, pz], [leaf + 0.055, 0.97, pz], [leaf + 0.06, 1.2, pz], [leaf + 0.055, 1.43, pz], [leaf, 1.45, pz]], 0.014, 0.014, 10, 4));
     for (const y of [0.95, 1.45]) fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.025, 0], [0.025, 0.004], [0.018, 0.008], [0, 0.008]], 12), [1, 0, 0], [leaf, y, pz]));
-    // three hinges on the outer edge
-    for (const y of [0.3, 1.4, 2.45]) fine(piece, "brushed", lathe(leaf - 0.005, sz * (open - 0.012), [[0, -0.06 + y], [0.012, -0.06 + y], [0.012, 0.06 + y], [0.006, 0.066 + y], [0, 0.066 + y]], 10));
-    // the room's number, painted: flat strokes 3 mm off the leaf, round at the joints (viewer's right is -z)
-    const H = 1.1;
-    const w = 0.14;
-    const px = leaf + 0.003;
-    const at = ([sx, sy]: [number, number]): V3 => [px, 1.55 + sy * H, zc - sx * H];
-    const paint = new Geo();
-    for (const stroke of NUMERALS[n]) {
-      for (let k = 0; k + 1 < stroke.length; k++) {
-        const a = at(stroke[k]);
-        const b = at(stroke[k + 1]);
-        const len = Math.hypot(b[1] - a[1], b[2] - a[2]) || 1;
-        const [oy, oz] = [((b[2] - a[2]) / len) * (w / 2), (-(b[1] - a[1]) / len) * (w / 2)];
-        facedQuad(paint, [px, a[1] + oy, a[2] + oz], [px, b[1] + oy, b[2] + oz], [px, b[1] - oy, b[2] - oz], [px, a[1] - oy, a[2] - oz], [1, 0, 0]);
-      }
-      for (const p of stroke) addTo(paint, oriented(lathe(0, 0, [[0, 0], [w / 2, 0], [w / 2, 0.0003], [0, 0.0003]], 16), [1, 0, 0], [px - 0.0006, at(p)[1], at(p)[2]]));
-    }
-    part(piece, "cin_paint", paint);
+    // three hinges on the edge it hangs from
+    const hz0 = sz < 0 ? -(open - 0.012) : open - 0.012;
+    for (const y of [0.3, 1.4, 2.45]) fine(piece, "brushed", lathe(leaf - 0.005, hz0, [[0, -0.06 + y], [0.012, -0.06 + y], [0.012, 0.06 + y], [0.006, 0.066 + y], [0, 0.066 + y]], 10));
+    // the sign, painted 3 mm off the leaf
+    part(piece, "cin_paint", sign(leaf + 0.003, zc, 1.55));
   }
-  // the astragal over the meeting edge
-  part(piece, "cin_navy", softBox(leaf - 0.01, leaf + 0.012, 0.02, doorH - 0.02, -0.022, 0.022, { r: 0.006, e: 0.005, steps: 2, corner: 2 }));
+  // the astragal over a double door's meeting edge
+  if (leaves === 2) part(piece, "cin_navy", softBox(leaf - 0.01, leaf + 0.012, 0.02, doorH - 0.02, -0.022, 0.022, { r: 0.006, e: 0.005, steps: 2, corner: 2 }));
   return piece;
 }
+
+/** A screen room's double door, the room's number painted big on each leaf. */
+const cinemaDoors = (n: number) => theatreDoor(2.99, 2, 60 + n, (px, zc, yc) => strokes(NUMERALS[n].map((l) => l.map(([u, v]): [number, number] => [u * 1.1, v * 1.1])), px, zc, yc, 0.14));
+/** A toilet's door, the figure painted big on it (1.3 m tall, standing on the panel's foot). */
+const bathroomDoor = (woman: boolean) => theatreDoor(1.49, 1, woman ? 71 : 73, (px, zc, yc) => figureSign(woman, px, zc, yc - 0.65, 1.3));
 
 // ---- the stage's sticker ----------------------------------------------------------------------------------
 
@@ -1207,7 +1244,7 @@ function strokes(lines: [number, number][][], px: number, zc: number, yc: number
       const [oy, oz] = [((b[2] - a[2]) / len) * (w / 2), (-(b[1] - a[1]) / len) * (w / 2)];
       facedQuad(g, [px, a[1] + oy, a[2] + oz], [px, b[1] + oy, b[2] + oz], [px, b[1] - oy, b[2] - oz], [px, a[1] - oy, a[2] - oz], [1, 0, 0]);
     }
-    for (const p of line) addTo(g, oriented(lathe(0, 0, [[0, 0], [w / 2, 0], [w / 2, 0.0002], [0, 0.0002]], 8), [1, 0, 0], [px - 0.0004, at(p)[1], at(p)[2]]));
+    for (const p of line) addTo(g, flatDisc(px - 0.0002, at(p)[1], at(p)[2], w / 2, 12)); // round joints, a hair behind
   }
   return g;
 }
@@ -1243,7 +1280,7 @@ function stageSticker(): Piece {
   // the logo: a white ring with a dot, at the right end
   const lu = half - 0.05;
   part(piece, "cin_paint", strokes([arcPts(lu, 0, 0.022, 0.022, 0, 360, 20)], 0.0031, 0, (y0 + y1) / 2, 0.005));
-  addTo(piece.parts.cin_paint, oriented(lathe(0, 0, [[0, 0], [0.008, 0], [0.008, 0.0002], [0, 0.0002]], 12), [1, 0, 0], [0.0029, (y0 + y1) / 2, -lu]));
+  addTo(piece.parts.cin_paint, flatDisc(0.0031, (y0 + y1) / 2, -lu, 0.008, 16));
   return piece;
 }
 
@@ -1260,6 +1297,8 @@ export const PIECES: Record<string, () => Piece> = {
   stage_rail_back: () => stageRail(false, STAGE.notch[1] - STAGE.notch[0] + 0.24, false), // the sloped ones stand 12 cm outside the notch
   cinema_doors_1: () => cinemaDoors(1),
   cinema_doors_2: () => cinemaDoors(2),
+  bathroom_door_women: () => bathroomDoor(true),
+  bathroom_door_men: () => bathroomDoor(false),
   ticket_kiosk: ticketKiosk,
   ceiling_disc_white: () => ceilingDisc("white"),
   ceiling_disc_red: () => ceilingDisc("red"),

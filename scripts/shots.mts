@@ -67,6 +67,8 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "cinema_doors_1", floor: 3, x: 51, y: 167, yaw: 0, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
   { name: "cinema_doors_2", floor: 3, x: 81, y: 167, yaw: 0, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
   { name: "cinema_sticker", floor: 3, x: 59.6, y: 162.9, yaw: 8, pitch: -32, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
+  { name: "cinema_bath_women", floor: 3, x: 47, y: 167.5, yaw: 90, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
+  { name: "cinema_bath_men", floor: 3, x: 85, y: 168.5, yaw: 270, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
   { name: "cinema_stand_night", floor: 3, x: 64, y: 165.6, yaw: 345, pitch: 2, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=3" },
   // kit piece LOD: the triangle counter on, near everywhere against the normal switch (?lod=999 vs the preset)
   { name: "lod_foodcourt_near", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4, extra: "&stats=1&lod=999&ambient=8" },
