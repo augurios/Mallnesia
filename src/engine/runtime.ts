@@ -70,6 +70,7 @@ import { createShadowView } from "./shadow-view";
 import { createSky } from "./sky";
 import { es } from "../strings/es-CR";
 import { Walk, FLOOR_HEIGHT, PLAYER_RADIUS } from "./walk";
+import { stageLift } from "./stage";
 import { FrameGovernor, pickInitialQuality } from "./auto-quality";
 import { QUALITY_LEVELS, QUALITY_PRESETS, isQualityLevel, loadAutoQuality, loadQuality, saveAutoQuality, saveQuality, type QualityLevel } from "./quality";
 import { loadView, normalizeView, saveView, type ViewSettings } from "./view";
@@ -293,6 +294,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   let lastStepCycle = 0; // the bob cycle of the last footstep (footsteps land at the bob's low point)
   let flashOn = params.get("flash") === "1"; // the game starts with the flashlight off (debug: ?flash=1 starts with it on, for screenshots)
   let crouch = 0; // 0 standing, 1 fully hidden: lowers the eye
+  let hideEye = EYE_HEIGHT; // the eye height when fully crouched in the current hiding spot
+  let hideLift = 0; // a vault's lift over a counter (meters)
   let bob = 0; // current head bob height, eased toward the target
 
   const sanity = new Sanity();
@@ -683,17 +686,22 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       }
       if (loadedProps) hiding.spots = spotsFromProps(loadedProps.instances, FLOOR_HEIGHT);
       if (loadedProps) watchers.seats = seatsFromProps(loadedProps.instances, FLOOR_HEIGHT); // the chairs and benches they can sit on
-      if (params.get("hide") === "1") {
-        // debug: ?hide=1 starts already hidden in the first spot on the starting floor (for screenshots, where time stands still)
-        const first = hiding.spots.find((s) => s.floor === floor);
+      const hideParam = params.get("hide");
+      if (hideParam) {
+        // debug: ?hide=1 starts already hidden in the first spot on the starting floor, ?hide=<piece> in the first of that
+        // piece (e.g. cinema_counter_popcorn): for screenshots, where time stands still
+        const first = hiding.spots.find((s) => s.floor === floor && (hideParam === "1" || s.id.startsWith(`${hideParam}#`)));
         if (first) {
-          const entry = { spot: first, end: 1 as const };
-          hiding.enter(entry, first.x + first.ax * HIDING.GATE, first.y + first.ay * HIDING.GATE, yaw);
+          const entry = { spot: first, end: first.shape.ends[0], along: 0 };
+          const [gx, gy] = hiding.gate(entry);
+          hiding.enter(entry, gx, gy, yaw);
           const pose = hiding.update(HIDING.ENTER_TIME, yaw);
           if (pose) {
-            player.set(pose.x, floor * FLOOR_HEIGHT, -pose.y);
+            player.set(pose.x, floor * FLOOR_HEIGHT + stageLift(floor, gx, gy), -pose.y);
             yaw = pose.yaw;
             crouch = 1;
+            hideEye = pose.eye;
+            eyeY = NaN; // snap the camera to the new height, as every move by the game does
             flashOn = false;
           }
         }
@@ -1502,9 +1510,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       player.z = -pose.y;
       yaw = pose.yaw;
       velocity.set(0, 0);
-      if (hiding.state !== "leaving") pitch = Math.max(HIDING.LOOK_PITCH_DOWN, Math.min(HIDING.LOOK_PITCH_UP, pitch));
+      const shape = hiding.current?.spot.shape;
+      if (shape && hiding.state !== "leaving") pitch = Math.max(shape.pitchDown, Math.min(shape.pitchUp, pitch));
     }
     crouch = pose ? pose.crouch : 0;
+    hideEye = pose ? pose.eye : EYE_HEIGHT;
+    hideLift = pose ? pose.lift : 0;
     if (hiding.active) flashOn = false;
     // The velocity eases toward what the keys ask for, so starting, stopping and turning a corner never jolt.
     const frozen = fail.locked || (guardScene?.controlLocked ?? false);
@@ -1810,7 +1821,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       yaw += Math.atan2(Math.sin(wantYaw - yaw), Math.cos(wantYaw - yaw)) * turn;
       pitch += (wantPitch - pitch) * turn;
     }
-    camera.position.set(player.x, eyeY + EYE_HEIGHT - crouch * (EYE_HEIGHT - HIDING.HIDDEN_EYE) + Math.sin(walked * BOB_FREQ) * bob, player.z);
+    camera.position.set(player.x, eyeY + EYE_HEIGHT - crouch * (EYE_HEIGHT - hideEye) + hideLift + Math.sin(walked * BOB_FREQ) * bob, player.z);
     camera.rotation.set(pitch, yaw, 0);
     if (monitoring.active) {
       // looking through a CCTV camera: the camera moves to its mount, in night vision (more ambient, no flashlight)

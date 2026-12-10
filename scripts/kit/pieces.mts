@@ -846,6 +846,33 @@ function cinemaCounter(machine: "popcorn" | "drinks"): Piece {
   part(piece, "steel", softBox(front + 0.04, hx - 0.06, 0, 0.1, -ez, ez, { r: 0.006, e: 0.005, steps: 1, corner: 1 }));
   part(piece, "cin_orange", softBox(front, hx - 0.03, 0.1, counterH, -ez, ez, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
   part(piece, "granite", softBox(front - 0.05, hx + 0.02, counterH, counterH + 0.05, -ez, ez, { r: 0.02, e: 0.018, steps: 3, corner: 2 }));
+  // the staff side, seen from the aisle (a hiding spot, src/engine/hiding.ts): a steel shelf under the top on brackets,
+  // with the stand's stock on it: stacks of cups, popcorn boxes and napkin packs, a few out of line
+  const sh = rng(machine === "popcorn" ? 41 : 43);
+  part(piece, "steel", softBox(front - 0.3, front, 0.42, 0.44, -ez + 0.08, ez - 0.08, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+  fine(piece, "steel", run([[front - 0.3, 0.44], [front - 0.302, 0.47], [front - 0.296, 0.47]], -ez + 0.08, ez - 0.08, [front - 0.28, 0.45])); // its lip
+  for (const z of [-ez + 0.3, -1, 1, ez - 0.3]) {
+    fine(piece, "steel", softBox(front - 0.012, front, 0.3, 0.42, z - 0.015, z + 0.015, { r: 0.003, e: 0.002, steps: 1, corner: 1 }));
+    fine(piece, "steel", tubePath([[front - 0.008, 0.31, z], [front - 0.2, 0.415, z]], 0.006, 0.006, 6, 1)); // the strut
+    for (const y of [0.33, 0.39]) fine(piece, "chrome", oriented(boltHead(0.004, false), [-1, 0, 0], [front - 0.012, y, z]));
+  }
+  for (let z = -ez + 0.25; z < ez - 0.2; z += 0.32 + sh() * 0.25) {
+    const kind = sh();
+    const x = front - 0.15 + (sh() - 0.5) * 0.06;
+    if (kind < 0.45) {
+      // a stack of nested cups, slightly leaning
+      const n = 0.25 + sh() * 0.25;
+      part(piece, "sign", warped(lathe(x, z, [[0, 0.44], [0.04, 0.44], [0.05, 0.44 + n], [0.044, 0.44 + n], [0, 0.44 + n - 0.01]], 12), ([px, py, pz]) => [px + (py - 0.44) * 0.03, py, pz]));
+    } else if (kind < 0.8) {
+      // flat-packed popcorn boxes, red, a few high
+      const h = 0.06 + Math.floor(sh() * 3) * 0.04;
+      part(piece, "kick", softBox(x - 0.11, x + 0.11, 0.44, 0.44 + h, z - 0.08, z + 0.08, { r: 0.004, e: 0.003, steps: 1, corner: 1 }));
+      fine(piece, "sign", softBox(x - 0.111, x + 0.111, 0.44 + h - 0.022, 0.44 + h - 0.012, z - 0.081, z + 0.081, { r: 0.001, e: 0.001, steps: 1, corner: 1 })); // the white band printed on them
+    } else {
+      // a pack of napkins in its film
+      part(piece, "sign", softBox(x - 0.09, x + 0.09, 0.44, 0.52, z - 0.07, z + 0.07, { r: 0.012, e: 0.01, steps: 2, corner: 2, crown: 0.01 }));
+    }
+  }
   // two frosted candy cases in the front, in aluminium frames, screwed at the corners
   for (const cz of [-1.45, 1.45]) {
     const [z0, z1] = [cz - 1.05, cz + 1.05];
@@ -1294,10 +1321,13 @@ function stageSticker(): Piece {
 // Framed one-sheets on the concourse's south-facing walls, either side of the screen room halls: three to a wall, in
 // lockable poster cases (a navy moulded frame, a brushed slip inside it, glass, tamper screws and a lock in the bottom
 // rail). The posters are pictures (./posters.mts), drawn on the piece by the `images` parts.
-const PF = { hx: 0.025, pw: 0.82, border: 0.075, cy: 1.6, gap: 1.85 };
+// pw: the poster's width (1.1 m: a one-sheet blown up by a third, as the big lobby cases are); cy: the frames' centre,
+// 2 m up (the stage's floor; the ceiling is 3.75 m above it); f: the moulding's scale over its 7.5 cm drawn size.
+const PF = { hx: 0.03, pw: 1.1, f: 1.2, cy: 2.0, gap: 1.9 };
 
 function posterFrames(names: string[]): Piece {
-  const { hx, pw, border, cy, gap } = PF;
+  const { hx, pw, f, cy, gap } = PF;
+  const border = 0.075 * f;
   const ph = (pw * 1020) / 690; // one-sheet proportions, as the pictures are drawn
   const wall = -hx; // the frames' backs lie on the wall
   const ow = pw / 2 + border - 0.005; // the frame's outer half width (it laps 5 mm over the poster)
@@ -1305,7 +1335,8 @@ function posterFrames(names: string[]): Piece {
   const piece: Piece = { parts: {}, collider: { hx, hz: gap * (names.length - 1) / 2 + ow, h: cy + oh }, radius: 0.1, wall: true, coarse: {} };
   // the moulding, (out, up) across the frame from its inner lip to its outer edge: a rounded crown and a cove to the wall
   const half = border / 2;
-  const mould: [number, number][] = [[-half, 0.012], [-half, 0.026], [-half + 0.005, 0.034], [-half + 0.015, 0.044], [-half + 0.026, 0.047], [-half + 0.036, 0.044], [-half + 0.044, 0.038], [-half + 0.058, 0.036], [-half + 0.068, 0.033], [-half + 0.073, 0.028], [half, 0.02], [half, 0]];
+  const mould = ([[0, 0.012], [0, 0.026], [0.005, 0.034], [0.015, 0.044], [0.026, 0.047], [0.036, 0.044], [0.044, 0.038], [0.058, 0.036], [0.068, 0.033], [0.073, 0.028], [0.075, 0.02], [0.075, 0]] as [number, number][]).map(([o, u]): [number, number] => [o * f - half, u * f]);
+  const crown = 0.042 * f; // the moulding's face where the screws and the lock sit
   names.forEach((name, k) => {
     const zc = (k - (names.length - 1) / 2) * gap;
     const mid = (a: number) => a - half; // the moulding's path runs along the middle of its width
@@ -1324,9 +1355,9 @@ function posterFrames(names: string[]): Piece {
     piece.parts[`poster_${name}`] = g;
     (piece.images ??= {})[`poster_${name}`] = POSTERS[name];
     // tamper screws in the frame's corners, and the case's lock in the middle of the bottom rail
-    for (const sy of [-1, 1]) for (const sz of [-1, 1]) fine(piece, "brushed", oriented(boltHead(0.005, false), n, [wall + 0.042, cy + sy * (oh - half), zc + sz * (ow - half)]));
-    fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.012, 0], [0.012, 0.004], [0.009, 0.008], [0, 0.008]], 14), n, [wall + 0.042, cy - oh + half, zc]));
-    fine(piece, "tv_plastic", oriented(softBox(-0.0012, 0.0012, 0, 0.0015, -0.005, 0.005, { r: 0.0005, e: 0.0004, steps: 1, corner: 1 }), n, [wall + 0.05, cy - oh + half, zc]));
+    for (const sy of [-1, 1]) for (const sz of [-1, 1]) fine(piece, "brushed", oriented(boltHead(0.005, false), n, [wall + crown, cy + sy * (oh - half), zc + sz * (ow - half)]));
+    fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.012, 0], [0.012, 0.004], [0.009, 0.008], [0, 0.008]], 14), n, [wall + crown, cy - oh + half, zc]));
+    fine(piece, "tv_plastic", oriented(softBox(-0.0012, 0.0012, 0, 0.0015, -0.005, 0.005, { r: 0.0005, e: 0.0004, steps: 1, corner: 1 }), n, [wall + crown + 0.008, cy - oh + half, zc]));
   });
   return piece;
 }

@@ -464,7 +464,7 @@
    "piece": "cinema_posters_west",
    "floor": 3,
    "x": 45,
-   "y": 170.975,
+   "y": 170.97,
    "rot": -90,
    "aisle": 0
   },
@@ -472,7 +472,7 @@
    "piece": "cinema_posters_east",
    "floor": 3,
    "x": 87,
-   "y": 170.975,
+   "y": 170.97,
    "rot": -90,
    "aisle": 0
   },

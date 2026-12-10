@@ -1,10 +1,11 @@
 // Hiding spots: the player presses E next to one, crawls in, and while hidden the shadow notices them only from a
 // step away (shadow.ts, `hidden`). No DOM and no Three.js, so scripts/test-hiding.mts runs the exact code the game runs.
 //
-// A spot is a piece the player can get under or behind. The first kind is the food court table: the player crouches
-// under it from either end, looking out along the table. Spots come from the placed props (the same positions the
-// tables are drawn at), so there is no second list to keep in step; `HIDEABLE` says which pieces count and how many.
-// More kinds (abandoned cars, counters) add a rule here and their own entry geometry.
+// A spot is a piece the player can get under or behind. Two kinds so far: the food court table, crouched under from
+// either end, looking out along the table; and the cinema food stand's counter, vaulted over from the concourse
+// anywhere along it, crouched in the staff aisle behind it, facing the counter. Spots come from the placed props (the
+// same positions the pieces are drawn at), so there is no second list to keep in step; `HIDEABLE` says which pieces
+// count, how many, and how each is got into (its `HideShape`). More kinds (abandoned cars) add a rule here.
 //
 // Plan coordinates throughout (meters, x east, y north). Headings are plan angles (atan2(y, x)); the camera's yaw is
 // converted at the edges (see `yawToHeading`).
@@ -16,27 +17,57 @@ export interface HidingSpot {
   /** Centre of the piece. */
   x: number;
   y: number;
-  /** Unit vector along the piece's long axis; the two ends are the two ways in. */
+  /** Unit vector along the piece's local x: the ways in are at its ends (`shape.ends`). */
   ax: number;
   ay: number;
+  shape: HideShape;
+}
+
+/** How a kind of piece is got into, along its local x axis (the spot's `ax`, `ay`). */
+export interface HideShape {
+  /** The ends that are ways in: +1 (local +x) and/or -1. */
+  ends: (1 | -1)[];
+  /** The entry point's distance from the centre along the axis (outside the piece's collider). */
+  gate: number;
+  /** Where the player ends up, from the centre toward the entry end. */
+  inside: number;
+  /** How far either side of the axis (along local z) the player may go in: 0 only on the axis; a counter, anywhere along it. */
+  span: number;
+  /** Eye height (meters above the floor) when fully hidden. */
+  eye: number;
+  /** How far (degrees) the head turns either side of straight out while hidden. */
+  lookYaw: number;
+  /** Pitch limits (radians) while hidden. */
+  pitchUp: number;
+  pitchDown: number;
+  /** Over the piece rather than under it: the player stays upright until past it, with a small lift at the top. */
+  vault?: boolean;
+  /** Hidden facing into the piece (the way they were going: a counter's back wall), not out of the way in. */
+  faceIn?: boolean;
 }
 
 export interface HideRule {
   /** Chance (0 to 1) that a placed piece of this kind is a hiding spot. */
   chance: number;
   seed: number;
+  shape: HideShape;
 }
 
-/** Which kit pieces can be hidden in, and how common it is. A table's long axis is the piece's local x. */
+/** Under a food court table, from either end, looking out along it (its long axis is the piece's local x). */
+export const TABLE: HideShape = { ends: [1, -1], gate: 1.2, inside: 0.28, span: 0, eye: 0.55, lookYaw: 65, pitchUp: 1.0, pitchDown: -0.7 };
+/** Behind the cinema food stand's counter (scripts/kit/pieces.mts, `CS`: a 2.4 m deep bay, its front at local +x, the
+ *  counter from 0.62 to 1.2 and 1.05 tall, the staff aisle behind it): over the counter from the concourse anywhere along
+ *  the bay but its last 40 cm, crouched in the aisle facing the back counter (the way they were going), head free to look along the aisle. */
+export const COUNTER: HideShape = { ends: [1], gate: 1.85, inside: 0.18, span: 2.6, eye: 0.8, lookYaw: 105, pitchUp: 1.1, pitchDown: -0.8, vault: true, faceIn: true };
+
+/** Which kit pieces can be hidden in, how common it is, and how. */
 export const HIDEABLE: Record<string, HideRule> = {
-  table_set: { chance: 0.3, seed: 7 },
+  table_set: { chance: 0.3, seed: 7, shape: TABLE },
+  cinema_counter_popcorn: { chance: 1, seed: 11, shape: COUNTER },
+  cinema_counter_drinks: { chance: 1, seed: 13, shape: COUNTER },
 };
 
 export const HIDING = {
-  /** The entry point is this far from the piece's centre along its axis (outside the table's collider). */
-  GATE: 1.2,
-  /** Where the player ends up, from the centre toward the entry end: under the top, clear of the central post. */
-  INSIDE: 0.28,
   /** The player can start hiding from this close to the entry point... */
   REACH: 1.1,
   /** ...when looking roughly toward the table (half angle, degrees). */
@@ -44,13 +75,8 @@ export const HIDING = {
   /** Seconds to crawl in and out. */
   ENTER_TIME: 0.8,
   LEAVE_TIME: 0.6,
-  /** How far (degrees) the player can turn the head either side of straight out while hidden. */
-  LOOK_YAW: 65,
-  /** Pitch limits (radians) while hidden: the table's underside is just above and behind. */
-  LOOK_PITCH_UP: 1.0,
-  LOOK_PITCH_DOWN: -0.7,
-  /** Eye height (meters) when fully hidden. The standing eye height is the runtime's. */
-  HIDDEN_EYE: 0.55,
+  /** A vault's lift (meters) over the top, at the middle of the move. */
+  VAULT_LIFT: 0.15,
   /** How fast the view turns toward straight out while crawling in (1/s). */
   TURN_RATE: 6,
 };
@@ -84,25 +110,30 @@ export function spotsFromProps(instances: Record<string, number[]>, floorHeight:
       const k = i / 4;
       if (hash(rule.seed, k) >= rule.chance) continue;
       const yaw = flat[i + 3];
-      out.push({ id: `${piece}#${k}`, floor: Math.round(flat[i + 1] / floorHeight), x: flat[i], y: -flat[i + 2], ax: Math.cos(yaw), ay: Math.sin(yaw) });
+      out.push({ id: `${piece}#${k}`, floor: Math.round(flat[i + 1] / floorHeight), x: flat[i], y: -flat[i + 2], ax: Math.cos(yaw), ay: Math.sin(yaw), shape: rule.shape });
     }
   }
   return out;
 }
 
-/** A spot and which end of it the player would use (+1 or -1 along its axis). */
+/** A spot, which end of it the player would use (+1 or -1 along its axis) and where along that end (meters along the
+ *  piece's local z from its axis, within the shape's span). */
 export interface Entry {
   spot: HidingSpot;
   end: 1 | -1;
+  along: number;
 }
 
 export type HidingState = "out" | "entering" | "in" | "leaving";
 
-/** Where the player is while a hide is under way: the position, how crouched (0 standing, 1 hidden) and the view yaw. */
+/** Where the player is while a hide is under way: the position, how crouched (0 standing, 1 hidden), the eye height
+ *  when fully crouched, any lift (a vault over a counter, meters) and the view yaw. */
 export interface HidePose {
   x: number;
   y: number;
   crouch: number;
+  eye: number;
+  lift: number;
   yaw: number;
 }
 
@@ -135,15 +166,22 @@ export class Hiding {
     return this.entry;
   }
 
-  private gate(e: Entry): [number, number] {
-    return [e.spot.x + e.end * e.spot.ax * HIDING.GATE, e.spot.y + e.end * e.spot.ay * HIDING.GATE];
+  /** A point d along the spot's axis toward the entry's end, at the entry's place along the piece. */
+  private at(e: Entry, d: number): [number, number] {
+    const { x, y, ax, ay } = e.spot;
+    return [x + e.end * ax * d - ay * e.along, y + e.end * ay * d + ax * e.along];
+  }
+  /** Where the player stands to go in, and comes out. */
+  gate(e: Entry): [number, number] {
+    return this.at(e, e.spot.shape.gate);
   }
   private inside(e: Entry): [number, number] {
-    return [e.spot.x + e.end * e.spot.ax * HIDING.INSIDE, e.spot.y + e.end * e.spot.ay * HIDING.INSIDE];
+    return this.at(e, e.spot.shape.inside);
   }
-  /** The heading that looks straight out of the spot. */
+  /** The heading the hidden player faces: straight out of the spot, or into it for a `faceIn` shape. */
   private outHeading(e: Entry) {
-    return Math.atan2(e.end * e.spot.ay, e.end * e.spot.ax);
+    const s = e.spot.shape.faceIn ? -e.end : e.end;
+    return Math.atan2(s * e.spot.ay, s * e.spot.ax);
   }
 
   /** The nearest way in the player can use now: close to an entry point, on its floor, looking toward the piece. */
@@ -155,13 +193,16 @@ export class Hiding {
     let bestD = Infinity;
     for (const spot of this.spots) {
       if (spot.floor !== floor) continue;
-      for (const end of [1, -1] as const) {
-        const e: Entry = { spot, end };
+      // across the axis, the player's own place, within the span
+      const along = Math.max(-spot.shape.span, Math.min(spot.shape.span, -(x - spot.x) * spot.ay + (y - spot.y) * spot.ax));
+      for (const end of spot.shape.ends) {
+        const e: Entry = { spot, end, along };
         const [gx, gy] = this.gate(e);
         const d = Math.hypot(gx - x, gy - y);
         if (d > HIDING.REACH || d >= bestD) continue;
-        const tx = spot.x - x;
-        const ty = spot.y - y;
+        const [cx, cy] = this.at(e, 0);
+        const tx = cx - x;
+        const ty = cy - y;
         const tl = Math.hypot(tx, ty);
         if (tl > 1e-6 && (tx * hx + ty * hy) / tl < REACH_COS) continue;
         bestD = d;
@@ -204,30 +245,35 @@ export class Hiding {
   update(dt: number, yaw: number): HidePose | null {
     const e = this.entry;
     if (this.state === "out" || !e) return null;
+    const shape = e.spot.shape;
     const face = headingToYaw(this.outHeading(e));
+    const base = { eye: shape.eye };
     if (this.state === "entering") {
       this.t = Math.min(1, this.t + dt / HIDING.ENTER_TIME);
       const to = this.inside(e);
       const k = smooth(this.t);
+      // a vault stays upright until over the top, then crouches down behind it
+      const c = shape.vault ? smooth(Math.max(0, (this.t - 0.6) / 0.4)) : k;
       // The view turns to look out of the spot as the player crawls in, the shorter way round.
       this.yaw += wrap(face - this.yaw) * (1 - Math.exp(-HIDING.TURN_RATE * dt));
       if (this.t >= 1) {
         this.state = "in";
         this.yaw = face;
       }
-      return { x: this.from[0] + (to[0] - this.from[0]) * k, y: this.from[1] + (to[1] - this.from[1]) * k, crouch: k, yaw: this.yaw };
+      return { ...base, x: this.from[0] + (to[0] - this.from[0]) * k, y: this.from[1] + (to[1] - this.from[1]) * k, crouch: c, lift: shape.vault ? HIDING.VAULT_LIFT * Math.sin(Math.PI * k) : 0, yaw: this.yaw };
     }
     if (this.state === "in") {
-      const lim = (HIDING.LOOK_YAW * Math.PI) / 180;
+      const lim = (shape.lookYaw * Math.PI) / 180;
       const [x, y] = this.inside(e);
       this.yaw = face + Math.max(-lim, Math.min(lim, wrap(yaw - face)));
-      return { x, y, crouch: 1, yaw: this.yaw };
+      return { ...base, x, y, crouch: 1, lift: 0, yaw: this.yaw };
     }
-    // leaving
+    // leaving: a vault stands up first, then goes over
     this.t = Math.min(1, this.t + dt / HIDING.LEAVE_TIME);
     const to = this.gate(e);
-    const k = smooth(this.t);
-    const pose = { x: this.from[0] + (to[0] - this.from[0]) * k, y: this.from[1] + (to[1] - this.from[1]) * k, crouch: 1 - k, yaw };
+    const k = shape.vault ? smooth(Math.max(0, (this.t - 0.3) / 0.7)) : smooth(this.t);
+    const c = shape.vault ? 1 - smooth(Math.min(1, this.t / 0.4)) : 1 - k;
+    const pose = { ...base, x: this.from[0] + (to[0] - this.from[0]) * k, y: this.from[1] + (to[1] - this.from[1]) * k, crouch: c, lift: shape.vault ? HIDING.VAULT_LIFT * Math.sin(Math.PI * k) : 0, yaw };
     if (this.t >= 1) {
       this.state = "out";
       this.entry = null;
