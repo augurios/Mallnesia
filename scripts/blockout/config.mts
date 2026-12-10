@@ -11,7 +11,10 @@ export const CEIL_H = 3.5;
 /** The food courts' ceiling is higher (food court photo): their discs hang from it. Where it meets a lower ceiling
  *  (the balcony, the halls) a soffit steps down. */
 export const FOODCOURT_CEIL_H = 4.2;
-export const ceilFor = (kind: string) => (kind === "foodcourt" ? FOODCOURT_CEIL_H : CEIL_H);
+/** Rooms with a ceiling higher than CEIL_H: the food courts, and the cinema concourse, whose food stand stands on a
+ *  0.45 m stage (src/engine/stage.ts) and would otherwise reach the ceiling. */
+export const HIGH_CEIL: Record<string, number> = { foodcourt: FOODCOURT_CEIL_H, cinema_lobby: 4.2 };
+export const ceilFor = (kind: string) => HIGH_CEIL[kind] ?? CEIL_H;
 export const ROOF_Y = 20;
 export const RAIL_H = 1.1;
 // Meshes the player collides with (walls, glass, rails, stairs and their steel and columns). Keep in sync with src/engine/runtime.ts.

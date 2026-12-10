@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { FLOOR_HEIGHT } from "./walk";
+import { stageLift } from "./stage";
 
 // How the guard looks: an ordinary, stocky mall security worker, after the one in
 // reference/photos/entrance_concourse-near-entrance.jpg (seen from behind): short dark hair, a black knit vest over a light
@@ -167,7 +168,7 @@ export function createGuardView(fetchModel?: (url: string) => Promise<GuardGltf>
       glow.visible = visible;
       light.intensity = visible ? 6 : 0; // never removed: only dimmed to nothing, so the shader count never changes
       if (!visible) return;
-      holder.position.set(x, floor * FLOOR_HEIGHT, -y);
+      holder.position.set(x, floor * FLOOR_HEIGHT + stageLift(floor, x, y, true), -y); // up on the cinema stand's stage there
       holder.rotation.y = facing;
       current.animate(pose, seconds);
       holder.updateMatrixWorld(true);

@@ -14,6 +14,7 @@ import { ALL_EXTENSIONS, EXTMeshoptCompression } from "@gltf-transform/extension
 import { copyToDocument, weld } from "@gltf-transform/functions";
 import { MeshoptEncoder } from "meshoptimizer";
 import { PLANS, CELL, FLOOR_H, WALK, SOLIDC, NX, NY } from "./blockout/config.mts";
+import { stageLift } from "../src/engine/stage.ts";
 import { floors, plans, at, kindAt, inPoly } from "./blockout/grid.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { isZone } from "./blockout/towers.mts";
@@ -31,7 +32,10 @@ const REFINE = 0.3; // longest edge on a kit piece before the wear bake (meters)
 const FAR_ERROR = 0.01;
 
 type Scatter = { piece: string; floors: number[]; area?: string; box?: [number, number, number, number]; spacing: [number, number]; jitter?: number; turn?: number; skip?: number; aisle?: number; seed: number; wall?: boolean; max?: number; kinds?: string[] };
-type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number; beside?: boolean };
+type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number; beside?: boolean; lift?: number };
+/** Where a piece stands, in meters above the ground floor: its floor, plus the cinema stand's stage under it if its
+ *  centre is on the stage (src/engine/stage.ts), unless `lift` says otherwise (a railing that runs down the steps). */
+const standAt = (floor: number, x: number, y: number, lift?: number) => +((floor - 1) * FLOOR_H + (lift ?? stageLift(floor - 1, x, y))).toFixed(3);
 type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[] };
 const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { fronts?: Fronts[]; scatter: Scatter[]; place: Place[] };
 const doors = (JSON.parse(readFileSync(`${PLANS}/secret_doors.json`, "utf8")) as { doors: { floor: number; x: number; y: number }[] }).doors;
@@ -129,7 +133,7 @@ const fronts: { floor: number; x0: number; y0: number; x1: number; y1: number }[
 const coveredEdges = new Set<string>();
 /** `toWall` is the plan direction of the wall behind a wall piece: cells on or past its back plane are not checked. */
 /** `beside`: it stands against a piece already placed (a tray stand against a column), so it may touch it. */
-function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: number, aisle: number, toWall?: [number, number], beside = false): boolean {
+function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: number, aisle: number, toWall?: [number, number], beside = false, lift?: number): boolean {
   const tally = (counts[`${name} floor ${floor}`] ??= { placed: 0, dropped: {} });
   const drop = (why: string) => {
     tally.dropped[why] = (tally.dropped[why] ?? 0) + 1;
@@ -142,7 +146,7 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
     // above head height: only the floor under it has to be open; it may hang over tables and benches
     if (at(f, Math.floor(x / CELL), Math.floor(y / CELL)) !== WALK) return drop("not over open floor");
     if (isZone(kindAt(f, Math.floor(x / CELL), Math.floor(y / CELL)))) return drop("over a stair"); // open to the floor above
-    (instances[name] ??= []).push(+x.toFixed(3), (floor - 1) * FLOOR_H, +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4));
+    (instances[name] ??= []).push(+x.toFixed(3), standAt(floor, x, y, lift), +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4));
     tally.placed++;
     return true;
   }
@@ -161,7 +165,7 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
   const reach = piece.radius + 0.1;
   if (fronts.some((b) => b.floor === floor && x > b.x0 - reach && x < b.x1 + reach && y > b.y0 - reach && y < b.y1 + reach)) return drop("against a shop front");
   placed.push({ floor, x, y, radius: piece.radius });
-  (instances[name] ??= []).push(+x.toFixed(3), (floor - 1) * FLOOR_H, +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4)); // z = -y
+  (instances[name] ??= []).push(+x.toFixed(3), standAt(floor, x, y, lift), +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4)); // z = -y
   tally.placed++;
   return true;
 }
@@ -279,14 +283,14 @@ function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number,
     fronts.push(dx ? { floor, x0: lo, x1: hi, y0: a0, y1: a1 } : { floor, x0: a0, x1: a1, y0: lo, y1: hi });
     for (let c = Math.floor(a0 / CELL); c < Math.ceil(a1 / CELL); c++) coveredEdges.add(dx ? `${floor}:${line}:${c}:${dx}:${dy}` : `${floor}:${c}:${line}:${dx}:${dy}`);
     const rot = (Math.atan2(-dy, -dx) * 180) / Math.PI;
-    (instances[name] ??= []).push(+x.toFixed(3), (floor - 1) * FLOOR_H, +(-y).toFixed(3), +((rot * Math.PI) / 180).toFixed(4));
+    (instances[name] ??= []).push(+x.toFixed(3), standAt(floor, x, y), +(-y).toFixed(3), +((rot * Math.PI) / 180).toFixed(4));
     tally.placed++;
   }
 }
 
 for (const rule of data.fronts ?? []) placeFronts(rule);
 // single pieces next (the food court columns), so the scattered ones keep clear of them
-for (const p of data.place) tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9, undefined, p.beside);
+for (const p of data.place) tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9, undefined, p.beside, p.lift);
 
 for (const rule of data.scatter) {
   const next = rng(rule.seed);

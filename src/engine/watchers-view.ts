@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Watcher, WatcherLook } from "./watchers";
 import { FLOOR_HEIGHT } from "./walk";
+import { stageLift } from "./stage";
 
 // How the watchers look: ordinary people, nothing about them is monstrous. Each is a few primitives (legs, a jacket or
 // shirt, a head, arms hanging), in the kind of clothes anyone in a mall wears; one of the four looks is the dark uniform
@@ -149,7 +150,7 @@ export function createWatchersView(): WatchersView {
         used.add(slot);
         const p = people[slot];
         p.person.visible = true;
-        p.person.position.set(w.x, w.floor * FLOOR_HEIGHT, -w.y);
+        p.person.position.set(w.x, w.floor * FLOOR_HEIGHT + stageLift(w.floor, w.x, w.y, true), -w.y);
         p.person.rotation.y = w.facing;
         const seat = w.seat;
         p.stand.visible = !seat;

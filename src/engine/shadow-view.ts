@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Shadow } from "./shadow";
 import { FLOOR_HEIGHT, type WallHit } from "./walk";
+import { stageLift } from "./stage";
 
 // How the shadow looks: dark fog in the shape of something that was once a man and isn't anymore. Gaunt and too tall
 // (about 2.2 m), with high, bony shoulders and the head hung low and forward between them like a predator's; a V of a
@@ -370,7 +371,7 @@ export function createShadowView(castWall?: CastWall): ShadowView {
       if (!show) return;
       const dt = Math.min(0.1, Math.max(0, seconds - last));
       last = seconds;
-      root.position.set(shadow.x, shadow.floor * FLOOR_HEIGHT, -shadow.y);
+      root.position.set(shadow.x, shadow.floor * FLOOR_HEIGHT + stageLift(shadow.floor, shadow.x, shadow.y, true), -shadow.y); // the cinema stand's stage
       root.rotation.y = shadow.facing; // plan heading: +x local maps to (cos a, 0, -sin a) in the scene
       const hunting = shadow.state === "hunting";
 

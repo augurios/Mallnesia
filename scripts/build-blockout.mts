@@ -11,12 +11,13 @@
 //   geo      geometry accumulator and primitives      towers   stair towers, gardens, elevator piers
 //   walls    edge runs merged into wall quads         doors    the secret-hallway doors
 //   check    spawn check, reachability debug image    write    chunking, meshopt, GLB output
-//   ao       baked ambient occlusion map (ao.png)
+//   ao       baked ambient occlusion map (ao.png)    stage    the cinema food stand's stage
 import { buildShell } from "./blockout/shell.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { buildTowers, buildElevatorPiers } from "./blockout/towers.mts";
 import { checkSpawns, debugReachability } from "./blockout/check.mts";
 import { buildBridge } from "./blockout/bridge.mts";
+import { buildStage } from "./blockout/stage.mts";
 import { buildDoors } from "./blockout/doors.mts";
 import { bakeAO } from "./blockout/ao.mts";
 import { writeGlb } from "./blockout/write.mts";
@@ -27,6 +28,7 @@ buildShell();
 buildTowers();
 buildElevatorPiers();
 buildBridge();
+buildStage();
 checkSpawns();
 debugReachability();
 const doorNodes = buildDoors();

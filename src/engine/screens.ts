@@ -54,8 +54,8 @@ const [TVX, TVY] = tvCentre();
 export const SCREEN_PLACES: Record<string, { x: number; y: number; z: number; tilt: number; width: number; height: number }[]> = {
   foodcourt_column_tv: [{ x: TVX, y: TVY, z: 0, tilt: TV_TILT, width: 1.434, height: 0.806 }],
   // cinemaCounter: the two menu screens in the fascia
-  cinema_counter_popcorn: [-1.5, 1.5].map((z) => ({ x: 1.252, y: 3.06, z, tilt: 0, width: 1.07, height: 0.57 })),
-  cinema_counter_drinks: [-1.5, 1.5].map((z) => ({ x: 1.252, y: 3.06, z, tilt: 0, width: 1.07, height: 0.57 })),
+  cinema_counter_popcorn: [-1.5, 1.5].map((z) => ({ x: 1.252, y: 3.2, z, tilt: 0, width: 1.07, height: 0.57 })),
+  cinema_counter_drinks: [-1.5, 1.5].map((z) => ({ x: 1.252, y: 3.2, z, tilt: 0, width: 1.07, height: 0.57 })),
 };
 
 /** Every screen in the mall, from the placed pieces (flat [x, height, -y, yaw] groups, as in props.json). */
@@ -70,7 +70,9 @@ export function screenSpots(instances: Record<string, number[]>, floorHeight: nu
         // three.js turns (x, z) by yaw: x' = x c + z s, z' = -x s + z c; plan y = -z
         const sx = wx + p.x * c + p.z * s;
         const sz = wz - p.x * s + p.z * c;
-        out.push({ x: sx, y: -sz, z: p.y, floor: Math.round(wy / floorHeight), heading: yaw, tilt: p.tilt, width: p.width, height: p.height });
+        const floor = Math.round(wy / floorHeight);
+        // z is above the floor: the piece may stand higher (the cinema stand, on its stage)
+        out.push({ x: sx, y: -sz, z: p.y + wy - floor * floorHeight, floor, heading: yaw, tilt: p.tilt, width: p.width, height: p.height });
       }
     }
   }

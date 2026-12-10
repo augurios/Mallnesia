@@ -60,6 +60,10 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "screen_frozen", floor: 2, x: 65, y: 11, yaw: 90, pitch: 14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=3&flash=1&screens=show&screenshow=frozen" },
   { name: "screen_cinema", floor: 3, x: 64, y: 163, yaw: 0, pitch: 14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=3&screens=show" },
   { name: "cinema_stand", floor: 3, x: 61, y: 165.4, yaw: 330, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
+  { name: "cinema_stage", floor: 3, x: 50.5, y: 163.2, yaw: 312, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
+  { name: "cinema_stage_front", floor: 3, x: 62, y: 161.5, yaw: 8, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
+  { name: "cinema_kiosk", floor: 3, x: 56.8, y: 164.2, yaw: 30, pitch: -24, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
+  { name: "cinema_stage_top", floor: 3, x: 60.5, y: 167.6, yaw: 200, pitch: -22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
   { name: "cinema_stand_night", floor: 3, x: 64, y: 165.6, yaw: 345, pitch: 2, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=3" },
   // kit piece LOD: the triangle counter on, near everywhere against the normal switch (?lod=999 vs the preset)
   { name: "lod_foodcourt_near", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4, extra: "&stats=1&lod=999&ambient=8" },

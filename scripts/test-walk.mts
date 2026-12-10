@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { Walk, FLOOR_HEIGHT } from "../src/engine/walk.ts";
+import { STAGE, STAGE_H, STAGE_FOOT } from "../src/engine/stage.ts";
 import { buildProps, type PropsManifest } from "../src/engine/props.ts";
 import { CELL, NX, NY, WALK, HOLE, SOLIDC, OUT } from "./blockout/config.mts";
 import { plans, floors, at, kindAt } from "./blockout/grid.mts";
@@ -105,15 +106,28 @@ for (const s of stairs) {
   }
 }
 
+// ---- the cinema stand's stage (src/engine/stage.ts): up its steps between the queue posts, and back down ----
+{
+  const top = STAGE.floor * FLOOR_HEIGHT + STAGE_H;
+  place(66, STAGE_FOOT - 2, STAGE.floor * FLOOR_HEIGHT);
+  settle();
+  const up = walkTo(66, STAGE.edge + 1.2);
+  check(up && Math.abs(player.y - top) < 0.02, "cinema stage: up the steps", `ended at y ${player.y.toFixed(2)}, wanted ${top.toFixed(2)}`);
+  const down = walkTo(66, STAGE_FOOT - 2);
+  check(down && Math.abs(player.y - STAGE.floor * FLOOR_HEIGHT) < 0.02, "cinema stage: back down", `ended at y ${player.y.toFixed(2)}`);
+}
+
 // Pieces that hang above head height (no collider): nothing to walk into.
 const OVERHEAD = new Set(Object.entries(PIECES).filter(([, make]) => make().overhead).map(([n]) => n));
+// Each piece's collider, built once (making a piece builds all its geometry: far too slow to do per start cell).
+const COLLIDERS = Object.fromEntries(Object.entries(PIECES).map(([n, make]) => [n, make().collider]));
 // A start inside a prop's collider is not a place a player can be: the push-out can go the wrong way, into the wall behind it.
 const insideProp = (x: number, y: number, floorY: number) =>
   Object.entries(manifest.instances).some(([name, flat]) => {
     if (OVERHEAD.has(name)) return false; // hangs above head height, no collider
-    const { hx, hz } = PIECES[name]().collider;
+    const { hx, hz } = COLLIDERS[name];
     for (let n = 0; n < flat.length; n += 4) {
-      if (flat[n + 1] !== floorY) continue;
+      if (Math.round(flat[n + 1] / FLOOR_HEIGHT) !== Math.round(floorY / FLOOR_HEIGHT)) continue; // same floor (a piece on the cinema stage stands higher)
       const dx = x - flat[n];
       const dz = -y - flat[n + 2];
       const c = Math.cos(flat[n + 3]);
@@ -173,7 +187,7 @@ for (const [what, list] of Object.entries(offending)) {
 }
 
 // ---- 3. props --------------------------------------------------------------------------------------
-const colliders = Object.fromEntries(Object.entries(PIECES).map(([n, make]) => [n, make().collider]));
+const colliders = COLLIDERS;
 let blocked = 0;
 let propTries = 0;
 const loose: string[] = [];

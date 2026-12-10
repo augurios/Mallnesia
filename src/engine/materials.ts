@@ -6,7 +6,7 @@ import * as THREE from "three";
 // plaster grain, skirting and corner darkening on the walls, panel joints on the ceilings, stains on the
 // concrete. Roughness varies with the pattern so the flashlight picks out grout, inserts and polish.
 
-type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed";
+type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile";
 
 const KINDS: Record<string, Kind> = {
   floors: "porcelain",
@@ -14,6 +14,11 @@ const KINDS: Record<string, Kind> = {
   floor_bath: "tile",
   floor_garage: "concrete",
   ceilings: "panels",
+  // the cinema food stand's stage: granite platform, white porcelain steps, black anti-slip strips
+  floor_granite: "granite",
+  floor_step: "steptile",
+  stage_riser: "risertile",
+  stage_strip: "darkplastic",
   ceiling_smooth: "smoothceil", // the food courts: painted, no tile grid (food court photo)
   walls: "plaster",
   slab: "plaster",
@@ -42,6 +47,8 @@ const KINDS: Record<string, Kind> = {
   tv_plastic: "darkplastic", // TV housings
   mount: "darkplastic", // the TV mounts' black powder coat
   cin_orange: "molded", // the cinema stand's orange laminate
+  kiosk_blue: "molded", // the ticket kiosk
+  kiosk_sky: "molded",
   cin_navy: "darkplastic", // painted fascia: the painted kind's chips would read as blotches on navy
   mos_orange: "glazed",
   mos_red: "glazed",
@@ -59,7 +66,7 @@ const KINDS: Record<string, Kind> = {
 // the map has loaded it is one white pixel, so nothing changes.
 const AO_CELL = 0.5;
 const AO_SIZE = { x: 300, y: 420, floors: 3 }; // keep in sync with scripts/blockout/config.mts
-const AO_STRENGTH: Partial<Record<Kind, number>> = { porcelain: 1, porcelain45: 1, tile: 1, concrete: 1, panels: 0.6, smoothceil: 0.6 };
+const AO_STRENGTH: Partial<Record<Kind, number>> = { porcelain: 1, porcelain45: 1, tile: 1, concrete: 1, panels: 0.6, smoothceil: 0.6, steptile: 0.6 };
 // Stair treads sample the same map, by material name (the columns share their look but must not be darkened by the cell they stand in).
 const AO_BY_MATERIAL: Record<string, number> = { stairs: 0.85 };
 const white = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
@@ -227,6 +234,26 @@ const COLOR: Record<Kind, string> = {
   rock: /* glsl */ `
   {
     diffuseColor.rgb *= (0.65 + 0.7 * fbm(vWPos * 7.0)) * mix(0.7, 1.0, vnoise(vWPos * 30.0));
+  }`,
+  // the stage's white porcelain treads: 60 cm tiles across the tread (one tile deep), a pale grey cloud, and the
+  // greyed, scuffed middle that shoes have worn into them
+  steptile: /* glsl */ `
+  {
+    float fx = fract(vWPos.x / 0.6);
+    gGrout = 1.0 - smoothstep(0.002, 0.005, min(fx, 1.0 - fx) * 0.6);
+    float worn = smoothstep(0.55, 0.85, fbm(vec3(vWPos.x * 1.5, 0.0, vWPos.z * 6.0)));
+    diffuseColor.rgb *= (0.93 + 0.1 * h12(floor(vWPos.xz / vec2(0.6, 0.32)))) * (0.95 + 0.08 * fbm(vWPos * 3.0)) * (1.0 - 0.16 * worn) * (1.0 - 0.5 * gGrout);
+  }`,
+  // the risers and the stage's sides: the same tiles stood on edge, 15 cm courses, dirtier low down (kicked)
+  risertile: /* glsl */ `
+  {
+    float u = vWPos.x + vWPos.z; // along the face, whichever way an axis-aligned face runs
+    float h = mod(vWPos.y + 0.001, 5.0);
+    float fu = fract(u / 0.6);
+    float fh = fract(h / 0.15);
+    gGrout = 1.0 - smoothstep(0.002, 0.005, min(min(fu, 1.0 - fu) * 0.6, min(fh, 1.0 - fh) * 0.15));
+    float kick = smoothstep(0.6, 0.9, fbm(vec3(u * 4.0, h * 9.0, 0.0))) * (1.0 - smoothstep(0.0, 0.12, fract(h / 0.15) * 0.15));
+    diffuseColor.rgb *= (0.93 + 0.1 * h12(vec2(floor(u / 0.6), floor(h / 0.15)))) * (1.0 - 0.3 * kick) * (1.0 - 0.5 * gGrout);
   }`,
   stair: /* glsl */ `
   {
@@ -441,6 +468,8 @@ const ROUGHNESS: Partial<Record<Kind, string>> = {
   granite: "roughnessFactor = mix(0.1, 0.4, gGrout);",
   brushed: "roughnessFactor = mix(0.3, 0.55, gGrout);",
   darkplastic: "roughnessFactor = mix(0.4, 0.75, gGrout);",
+  steptile: "roughnessFactor = mix(0.22, 0.85, gGrout);",
+  risertile: "roughnessFactor = mix(0.28, 0.85, gGrout);",
   glazed: "roughnessFactor = mix(roughnessFactor, 0.8, gGrime * 0.7);",
 };
 

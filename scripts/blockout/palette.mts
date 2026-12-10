@@ -15,6 +15,11 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   floor_atrium: { color: hex("#aaa79e"), rough: 0.3, double: true },
   floor_bath: { color: hex("#7f8a88"), rough: 0.35, double: true },
   floor_garage: { color: hex("#817c77"), rough: 0.95, double: true }, // patched concrete
+  // the cinema food stand's stage (scripts/blockout/stage.mts): black granite platform, white porcelain steps
+  floor_granite: { color: hex("#1f2023"), rough: 0.12 },
+  floor_step: { color: hex("#c3c1ba"), rough: 0.25 },
+  stage_riser: { color: hex("#c3c1ba"), rough: 0.3 },
+  stage_strip: { color: hex("#151516"), rough: 0.85 }, // the black anti-slip strips
   ceilings: { color: hex("#9a9890"), rough: 0.9, double: true },
   ceiling_smooth: { color: hex("#a8a397"), rough: 0.9, double: true }, // the food courts: smooth painted ceiling
   slab: { color: hex("#a8a59c"), rough: 0.92 }, // the edge band of a floor structure, plaster like the walls
@@ -55,6 +60,8 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   tv_plastic: { color: hex("#151517"), rough: 0.45 }, // black molded TV housing
   mount: { color: hex("#1a1a1d"), rough: 0.5 }, // black powder-coated TV mount (thin parts: the painted chips would cover them)
   // the cinema food stand (reference/other photos/cinema-food-stand-*)
+  kiosk_blue: { color: hex("#1d63c9"), rough: 0.3 }, // the ticket kiosk: glossy blue paint
+  kiosk_sky: { color: hex("#3b93df"), rough: 0.3 }, // and its sky-blue trim
   cin_orange: { color: hex("#c4561c"), rough: 0.35 }, // orange laminate counter, cupboards and mosaic tiles
   cin_navy: { color: hex("#1d2752"), rough: 0.55 }, // navy fascia, the queue belts
   mos_orange: { color: hex("#d0601e"), rough: 0.15 }, // the back wall's glazed mosaic

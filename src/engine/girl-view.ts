@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { FLOOR_HEIGHT } from "./walk";
+import { stageLift } from "./stage";
 
 // How the girl in white looks. The real model (public/models/girl.glb, built by scripts/girl/build.sh: an MPFB child,
 // CC0, in a ragged, dirty first communion dress, veil and wreath modeled by script, loose messy hair grown over her in
@@ -123,12 +124,13 @@ export function createGirlView(fetchModel?: (url: string) => Promise<GirlGltf>):
       }
       const glow = girlGlowPulse(seconds);
       const shimmer = 1 + 0.035 * Math.sin(seconds * 2.1) + 0.025 * Math.sin(seconds * 5.3 + 0.7); // never quite steady
-      root.position.set(x, floor * FLOOR_HEIGHT, -y);
+      const ground = floor * FLOOR_HEIGHT + stageLift(floor, x, y, true); // the cinema stand's stage
+      root.position.set(x, ground, -y);
       root.rotation.y = facing;
       current.setLook(Math.min(1, opacity * SPECTRAL * shimmer), glow);
       current.animate(seconds);
       aura.set(opacity * glow);
-      light.position.set(x, floor * FLOOR_HEIGHT + LIGHT.height, -y);
+      light.position.set(x, ground + LIGHT.height, -y);
       light.intensity = LIGHT.intensity * opacity * glow;
     },
     dispose() {

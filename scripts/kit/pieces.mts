@@ -7,7 +7,8 @@
 // edges, real profiles, ornament (moldings, framed panels, beads), hardware (bolts, hinges, escutcheons) and
 // worn surfaces. So nothing here is a plain box: pieces are built from the soft primitives in ./soft.mts, every
 // piece carries its hardware and moldings, and scripts/kit/wear.mts bakes where it is worn and dirty.
-import { Geo, type V3, addTo, rockGeo } from "../blockout/geo.mts";
+import { Geo, type V3, addTo, rockGeo, prismGeo } from "../blockout/geo.mts";
+import { STAGE, STAGE_H, STAGE_FOOT } from "../../src/engine/stage.ts";
 import { band, boltHead, cap, cord, loft, oriented, plate, placed, rectPath, roundedLoop, softBox, sweep, tubePath, turned as lathe, warped } from "./soft.mts";
 import { importedGeo } from "./imported.mts";
 
@@ -803,7 +804,9 @@ function ceilingDownlight(): Piece {
 // and frosted candy cases in its front, the staff aisle behind it, a back counter with a machine on it, the
 // orange, red, white and black mosaic on the back wall, and a navy fascia over the front with two menu screens
 // (off for the night) and a vent grille. Four bays side by side make the 24 m stand.
-const CS = { hx: 1.2, hz: 3, top: 3.47, front: 0.62, counterH: 1.0 };
+// top: the concourse ceiling (4.2 m, scripts/blockout/config.mts) less the stage the stand stands on (0.45 m, src/engine/stage.ts)
+const CS = { hx: 1.2, hz: 3, top: 3.75, front: 0.62, counterH: 1.0 };
+const SCR = 3.2; // the menu screens' centre, in the middle of the fascia (SCREEN_PLACES in src/engine/screens.ts)
 
 /** A wall tile facing +x: its face at x + d, chamfered by c down to its outline (y0..y1, z0..z1) at x. Five quads:
  *  small mosaic tiles in their hundreds cannot afford a rounded box each. */
@@ -901,12 +904,12 @@ function cinemaCounter(machine: "popcorn" | "drinks"): Piece {
   part(piece, "cin_navy", softBox(0.25, hx, 2.62, top, -hz, hz, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
   fine(piece, "cin_navy", run(cord(hx, 2.65, 0.012), -hz, hz, [hx - 0.02, 2.65]));
   for (const z of [-1.5, 1.5]) {
-    part(piece, "tv_plastic", softBox(hx, hx + 0.05, 2.76, 3.36, z - 0.55, z + 0.55, { r: 0.008, e: 0.006, steps: 2, corner: 2 }));
-    part(piece, "display", softBox(hx + 0.046, hx + 0.052, 2.775, 3.345, z - 0.535, z + 0.535, { r: 0.003, e: 0.0015, steps: 1, corner: 2 }));
-    fine(piece, "led_red", oriented(lathe(0, 0, [[0, 0], [0.0025, 0], [0.0025, 0.0015], [0, 0.0022]], 8), [1, 0, 0], [hx + 0.05, 2.768, z + 0.48]));
+    part(piece, "tv_plastic", softBox(hx, hx + 0.05, SCR - 0.3, SCR + 0.3, z - 0.55, z + 0.55, { r: 0.008, e: 0.006, steps: 2, corner: 2 }));
+    part(piece, "display", softBox(hx + 0.046, hx + 0.052, SCR - 0.285, SCR + 0.285, z - 0.535, z + 0.535, { r: 0.003, e: 0.0015, steps: 1, corner: 2 }));
+    fine(piece, "led_red", oriented(lathe(0, 0, [[0, 0], [0.0025, 0], [0.0025, 0.0015], [0, 0.0022]], 8), [1, 0, 0], [hx + 0.05, SCR - 0.292, z + 0.48]));
   }
-  part(piece, "alu", softBox(hx, hx + 0.015, 2.86, 3.26, -0.4, 0.4, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
-  for (let y = 2.9; y < 3.24; y += 0.04) fine(piece, "mount", softBox(hx + 0.012, hx + 0.017, y, y + 0.018, -0.36, 0.36, { r: 0.002, e: 0.001, steps: 1, corner: 1 })); // the grille's louvres
+  part(piece, "alu", softBox(hx, hx + 0.015, SCR - 0.2, SCR + 0.2, -0.4, 0.4, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+  for (let y = SCR - 0.16; y < SCR + 0.18; y += 0.04) fine(piece, "mount", softBox(hx + 0.012, hx + 0.017, y, y + 0.018, -0.36, 0.36, { r: 0.002, e: 0.001, steps: 1, corner: 1 })); // the grille's louvres
   // the soffit's downlights (off), over the counter
   for (const z of [-2.2, -0.75, 0.75, 2.2]) {
     fine(piece, "alu", oriented(lathe(0, 0, [[0, 0], [0.06, 0], [0.063, 0.004], [0.055, 0.007], [0, 0.002]], 16), [0, -1, 0], [0.75, 2.62, z]));
@@ -937,6 +940,115 @@ function queuePosts(): Piece {
   return piece;
 }
 
+// ---- the cinema stand's stage: railings and the ticket kiosk ----------------------------------------------
+
+// Stainless railings on the stage (src/engine/stage.ts; reference/other photos/cinema-food-stand-*): round posts on
+// screwed flanges, a round handrail on top and four thin rods through the posts, all following the ground: down the
+// steps at the ends of the step run, level along the platform's open side. Built along local x.
+const RAIL = { top: 0.95, rods: [0.2, 0.38, 0.56, 0.74], post: 0.021, hand: 0.024, rod: 0.006 };
+/** The sloped one starts on the concourse 20 cm short of the bottom step and runs up the steps and on along the
+ *  platform to the counter's front (the stand's bays are 2.4 m deep). */
+const RAIL_SLOPED = { from: STAGE_FOOT - 0.2, to: STAGE.back - 2.45 };
+
+function stageRail(sloped: boolean): Piece {
+  const L = sloped ? RAIL_SLOPED.to - RAIL_SLOPED.from : 2.0;
+  const u0 = -L / 2;
+  // the ground under the rail at local x (the sloped one: concourse, then a ramp over the steps' noses, then platform)
+  const knee = sloped ? u0 + (STAGE.edge + 0.15 - RAIL_SLOPED.from) : u0;
+  const ground = (u: number) => (!sloped || u >= knee ? (sloped ? STAGE_H : 0) : u <= u0 ? 0 : (STAGE_H * (u - u0)) / (knee - u0));
+  const posts = sloped ? [u0, knee, knee + (L / 2 - knee) / 2, L / 2] : [u0, 0, L / 2];
+  const piece: Piece = { parts: {}, collider: { hx: L / 2, hz: 0.06, h: (sloped ? STAGE_H : 0) + RAIL.top + 0.05 }, radius: 0.5 };
+  /** A line `drop` below the handrail, from end post to end post, with a rounded knee. */
+  const line = (drop: number, ext = 0): V3[] => {
+    const y = (u: number) => (sloped && u < knee ? (STAGE_H * (u - u0)) / (knee - u0) : sloped ? STAGE_H : 0) + RAIL.top - drop;
+    if (!sloped) return [[u0 - ext, y(u0), 0], [L / 2 + ext, y(L / 2), 0]];
+    const d = 0.08;
+    const back = (u: number): V3 => [u, y(u), 0];
+    return [[u0 - ext, y(u0) - (ext * STAGE_H) / (knee - u0), 0], back(u0 + 0.3), back(knee - d), [knee, y(knee) - 0.012, 0], back(knee + d), back(L / 2 - 0.3), [L / 2 + ext, y(L / 2), 0]];
+  };
+  // the handrail, a little past the end posts, with domed end caps
+  const hand = line(0, 0.04);
+  part(piece, "chrome", tubePath(hand, RAIL.hand, RAIL.hand, 12, 5));
+  for (const [end, dir] of [[hand[0], -1], [hand[hand.length - 1], 1]] as [V3, number][])
+    fine(piece, "chrome", oriented(lathe(0, 0, [[RAIL.hand, -0.004], [RAIL.hand, 0], [RAIL.hand * 0.8, 0.012], [RAIL.hand * 0.4, 0.019], [0, 0.021]], 12), [dir, 0, 0], end));
+  // the rods, end post to end post
+  for (const drop of RAIL.rods) part(piece, "chrome", tubePath(line(drop), RAIL.rod, RAIL.rod, 6, 4));
+  for (const u of posts) {
+    const g = ground(u);
+    const t = (sloped && u < knee ? (STAGE_H * (u - u0)) / (knee - u0) : sloped ? STAGE_H : 0) + RAIL.top;
+    part(piece, "chrome", lathe(u, 0, [[RAIL.post, g + 0.01], [RAIL.post, t - 0.005], [0, t - 0.005]], 12));
+    // the flange and its three screws, and the collars where the rods pass through
+    part(piece, "chrome", lathe(u, 0, [[0, g], [0.05, g], [0.05, g + 0.004], [0.044, g + 0.008], [RAIL.post + 0.006, g + 0.012], [RAIL.post + 0.004, g + 0.03], [0, g + 0.03]], 16));
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + 0.4;
+      fine(piece, "steel", oriented(boltHead(0.004, false), [0, 1, 0], [u + Math.cos(a) * 0.036, g + 0.006, Math.sin(a) * 0.036]));
+    }
+    for (const drop of RAIL.rods) {
+      const y = t - drop;
+      if (y < g + 0.08) continue;
+      fine(piece, "chrome", lathe(u, 0, [[0, y - 0.012], [RAIL.post + 0.004, y - 0.012], [RAIL.post + 0.005, y - 0.006], [RAIL.post + 0.005, y + 0.006], [RAIL.post + 0.004, y + 0.012], [0, y + 0.012]], 12));
+    }
+    // the saddle under the handrail
+    fine(piece, "chrome", lathe(u, 0, [[0, t - 0.03], [RAIL.post + 0.003, t - 0.03], [RAIL.post + 0.003, t - 0.008], [0, t - 0.008]], 12));
+  }
+  return piece;
+}
+
+// The self-service ticket kiosk (cinema-food-stand-from-southwest-to-northeast): a glossy blue cabinet against the
+// stage's face, a raised back with four touch screens on its sloped front (off for the night), a card reader in
+// front of each on the shelf, a receipt slot below, sky-blue trim. Front faces +x.
+const TK = { hx: 0.43, hz: 0.95, shelf: 0.92, top: 1.32, slope: 0.28 };
+
+function ticketKiosk(): Piece {
+  const { hx, hz, shelf, top, slope } = TK;
+  const piece: Piece = { parts: {}, collider: { hx, hz: hz + 0.02, h: top }, radius: 1.0 };
+  // the plinth, recessed, then the body
+  part(piece, "tv_plastic", softBox(-hx + 0.02, hx - 0.05, 0, 0.08, -hz + 0.03, hz - 0.03, { r: 0.008, e: 0.006, steps: 1, corner: 2 }));
+  part(piece, "kiosk_blue", softBox(-hx, hx, 0.08, shelf, -hz, hz, { r: 0.035, e: 0.025, steps: 3, corner: 3 }));
+  // the shelf: a sky-blue top, overhanging, with a rolled front edge
+  part(piece, "kiosk_sky", softBox(-hx + 0.01, hx + 0.02, shelf, shelf + 0.03, -hz - 0.01, hz + 0.01, { r: 0.015, e: 0.014, steps: 3, corner: 3 }));
+  // the raised back: its front slopes back (the screens lie on it)
+  const y0 = shelf + 0.03;
+  const fx = -0.02; // the slope's foot
+  const prof: [number, number][] = [[fx, y0], [-hx + 0.01, y0], [-hx + 0.01, top], [fx - slope, top]];
+  const zz = hz - 0.01;
+  part(piece, "kiosk_blue", prismGeo([...prof.map(([x, y]): V3 => [x, y, -zz]), ...prof.map(([x, y]): V3 => [x, y, zz])]));
+  // sky-blue beads along its edges, so no arris is sharp
+  for (const [a, b] of [[prof[0], prof[3]], [prof[3], prof[2]]])
+    for (const z of [-zz, zz]) part(piece, "kiosk_sky", tubePath([[a[0], a[1], z], [b[0], b[1], z]], 0.012, 0.012, 8, 1));
+  for (const p of [prof[0], prof[3], prof[2]]) part(piece, "kiosk_sky", tubePath([[p[0], p[1], -zz], [p[0], p[1], zz]], 0.012, 0.012, 8, 1));
+  // the four screens on the slope: bezel, glass, a standby LED (off), the bolts of the bezel
+  const len = Math.hypot(slope, top - y0);
+  const n: V3 = [(top - y0) / len, slope / len, 0];
+  const mid: V3 = [fx - slope / 2, (y0 + top) / 2, 0];
+  for (const z of [-0.66, -0.22, 0.22, 0.66]) {
+    const at: V3 = [mid[0], mid[1], z];
+    part(piece, "tv_plastic", oriented(softBox(-0.185, 0.185, 0, 0.028, -0.15, 0.15, { r: 0.012, e: 0.008, steps: 2, corner: 2 }), n, at));
+    part(piece, "display", oriented(softBox(-0.163, 0.163, 0.026, 0.03, -0.12, 0.12, { r: 0.004, e: 0.0015, steps: 1, corner: 2 }), n, at));
+    fine(piece, "led_red", oriented(lathe(0, -0.135, [[0, 0.027], [0.003, 0.027], [0.003, 0.029], [0, 0.0305]], 8), n, at));
+    for (const [bx, bz] of [[-0.17, -0.137], [0.17, -0.137], [-0.17, 0.137], [0.17, 0.137]])
+      fine(piece, "steel", oriented(boltHead(0.003, false), n, [at[0] + n[0] * 0.028 - n[1] * bz, at[1] + n[1] * 0.028 + n[0] * bz, z - bx])); // slope frame: across is -z, up the slope (-n.y, n.x)
+    // the card reader on the shelf, in front of the screen: a steel ring, the dark slot inside
+    const cx = 0.22;
+    part(piece, "brushed", lathe(cx, z, [[0, shelf + 0.03], [0.04, shelf + 0.03], [0.042, shelf + 0.036], [0.034, shelf + 0.04], [0.026, shelf + 0.04], [0, shelf + 0.034]], 16));
+    fine(piece, "display", lathe(cx, z, [[0, shelf + 0.035], [0.024, shelf + 0.035], [0.024, shelf + 0.0365], [0, shelf + 0.0365]], 16));
+    // the receipt slot in the front, under the shelf, with a chrome lip
+    fine(piece, "tv_plastic", softBox(hx - 0.004, hx + 0.006, 0.8, 0.83, z - 0.07, z + 0.07, { r: 0.004, e: 0.003, steps: 1, corner: 2 }));
+    fine(piece, "chrome", softBox(hx + 0.004, hx + 0.01, 0.796, 0.802, z - 0.075, z + 0.075, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  }
+  // the front: two service doors (their joints, hinges hidden, a key lock each) and a sky-blue kick band
+  for (const z of [-0.8, 0, 0.8]) fine(piece, "tv_plastic", softBox(hx - 0.002, hx + 0.002, 0.14, 0.74, z - 0.002, z + 0.002, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  for (const [y, z0, z1] of [[0.14, -0.8, 0.8], [0.74, -0.8, 0.8]]) fine(piece, "tv_plastic", softBox(hx - 0.002, hx + 0.002, y - 0.002, y + 0.002, z0, z1, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  for (const z of [-0.07, 0.07]) {
+    fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.013, 0], [0.013, 0.004], [0.01, 0.007], [0, 0.007]], 12), [1, 0, 0], [hx, 0.62, z]));
+    fine(piece, "display", oriented(softBox(-0.0015, 0.0015, 0.006, 0.008, -0.005, 0.005, { r: 0.0005, e: 0.0005, steps: 1, corner: 1 }), [1, 0, 0], [hx, 0.62, z]));
+  }
+  part(piece, "kiosk_sky", softBox(-hx + 0.015, hx + 0.008, 0.08, 0.13, -hz - 0.005, hz + 0.005, { r: 0.012, e: 0.01, steps: 2, corner: 3 }));
+  // a white decal plate on the front of the raised back's side (the cinema's ticket sign, printed: no text here)
+  for (const z of [-hz - 0.002, hz + 0.002]) fine(piece, "sign", softBox(-hx + 0.08, -0.06, shelf + 0.08, shelf + 0.22, z - 0.002, z + 0.002, { r: 0.008, e: 0.001, steps: 1, corner: 2 }));
+  return piece;
+}
+
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: elevatorLanding,
   foodcourt_column: () => foodcourtColumn(false),
@@ -944,6 +1056,9 @@ export const PIECES: Record<string, () => Piece> = {
   cinema_counter_popcorn: () => cinemaCounter("popcorn"),
   cinema_counter_drinks: () => cinemaCounter("drinks"),
   queue_posts: queuePosts,
+  stage_rail: () => stageRail(true),
+  stage_rail_level: () => stageRail(false),
+  ticket_kiosk: ticketKiosk,
   ceiling_disc_white: () => ceilingDisc("white"),
   ceiling_disc_red: () => ceilingDisc("red"),
   ceiling_disc_dark: () => ceilingDisc("dark"),

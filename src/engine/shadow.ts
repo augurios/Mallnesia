@@ -10,6 +10,9 @@
 //   - sight: a clear line, inside its view, within SIGHT_DARK meters, or SIGHT_LIGHT with the flashlight on;
 //   - noise: heard through walls within NOISE_WALK / NOISE_RUN meters, by how fast the player moves;
 //   - hidden players are seen and heard only from a step away (`HIDDEN_RANGE`): the hiding spots card sets `hidden`.
+//     That makes it suspicious (it sniffs around the spot) but never starts or keeps a hunt going, since a hidden
+//     player cannot be caught: otherwise it would stand by the spot forever and the player could never come out.
+// Outside a hunt it has only so long left (`linger`) before the mall takes it back, however often it turns to look.
 // Noticing builds `awareness` (0 to 1) rather than flipping at once, so there is a moment to react.
 // Every number below is a first guess to tune by playing.
 
@@ -31,6 +34,7 @@ export const SHADOW = {
   RUN_SPEED_ABOVE: 5, // the player counts as running above this speed
   WALK_SPEED_ABOVE: 0.5, // and as standing still below this one
   HIDDEN_RANGE: 1.5,
+  HIDDEN_AWARE_MAX: 0.9, // a hidden player can make it suspicious, never sure
   NOTICE_CLOSE: 2.5, // seen this close it knows at once
   AWARE_DECAY: 0.2, // per second with nothing to notice
   SUSPICIOUS_AT: 0.35, // awareness that turns a wander into going to look
@@ -47,7 +51,8 @@ export const SHADOW = {
   AFTER_FLOOR_CHANGE_GAP: [20, 35] as [number, number],
   SPAWN_DISTANCE: [22, 40] as [number, number],
   FORCED_SPAWN_DISTANCE: [12, 18] as [number, number],
-  STALK_LIFETIME: 50, // seconds it wanders before the mall takes it back
+  STALK_LIFETIME: 50, // seconds it wanders (outside a hunt) before the mall takes it back
+  LINGER_ON_STIMULUS: 8, // a fresh sign of a player in the open gives it at least this long to go and look
   FADE_TIME: 1.6, // seconds to appear or to dissolve
 } as const;
 
@@ -91,6 +96,8 @@ export class Shadow {
   private pause = 0;
   private leaving = false;
   private noPath = 0;
+  /** Seconds left outside a hunt before it leaves; frozen while it hunts. */
+  private linger: number = SHADOW.STALK_LIFETIME;
 
   constructor(nav: NavGrid, rand: () => number = Math.random) {
     this.nav = nav;
@@ -136,6 +143,7 @@ export class Shadow {
     this.awareness = 0;
     this.fade = instant ? 1 : 0;
     this.leaving = false;
+    this.linger = SHADOW.STALK_LIFETIME;
     this.enter("stalking");
   }
 
@@ -224,16 +232,30 @@ export class Shadow {
       let gain = 0;
       if (seen) gain += 0.6 + 1.8 * (1 - d / sightRange);
       if (heard) gain += 0.5 + 1.0 * (1 - d / noiseRange);
-      this.awareness = Math.min(1, this.awareness + gain * dt);
-      if (seen && d < SHADOW.NOTICE_CLOSE && !p.hidden) this.awareness = 1;
       this.lastKnown = [p.x, p.y];
-      this.sinceStimulus = 0;
+      if (p.hidden) {
+        // Sensed in a hiding spot: suspicious, never sure, and it does not keep a hunt alive.
+        this.awareness = Math.min(SHADOW.HIDDEN_AWARE_MAX, this.awareness + gain * dt);
+        this.sinceStimulus += dt;
+      } else {
+        this.awareness = Math.min(1, this.awareness + gain * dt);
+        if (seen && d < SHADOW.NOTICE_CLOSE) this.awareness = 1;
+        this.sinceStimulus = 0;
+        if (!hunting) this.linger = Math.max(this.linger, SHADOW.LINGER_ON_STIMULUS);
+      }
     } else {
       this.awareness = Math.max(0, this.awareness - SHADOW.AWARE_DECAY * dt);
       this.sinceStimulus += dt;
     }
 
     // --- what it does about it ---
+    if (!hunting) {
+      this.linger -= dt;
+      if (this.linger <= 0) {
+        this.vanish(this.between(SHADOW.AFTER_LOST_GAP));
+        return events;
+      }
+    }
     if (this.awareness >= 1 && !hunting) {
       this.enter("hunting");
       this.awareness = 1;
@@ -244,10 +266,6 @@ export class Shadow {
 
     switch (this.state) {
       case "stalking": {
-        if (this.stateTime > SHADOW.STALK_LIFETIME) {
-          this.vanish(this.between(SHADOW.AFTER_LOST_GAP));
-          break;
-        }
         if (!this.path.length) this.wanderNear(p, 12, 32, dt);
         this.follow(dt, SHADOW.STALK_SPEED);
         break;
@@ -282,15 +300,12 @@ export class Shadow {
         } else if (this.sinceStimulus > SHADOW.LOSE_AFTER) {
           events.push("lost");
           this.awareness = SHADOW.SUSPICIOUS_AT;
+          this.linger = SHADOW.SEARCH_TIME;
           this.enter("searching");
         }
         break;
       }
       case "searching": {
-        if (this.stateTime > SHADOW.SEARCH_TIME) {
-          this.vanish(this.between(SHADOW.AFTER_LOST_GAP));
-          break;
-        }
         if (!this.path.length) {
           // Check where the player was last, then poke around within a few meters of it.
           this.pause += dt;

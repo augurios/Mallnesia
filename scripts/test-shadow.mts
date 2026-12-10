@@ -179,6 +179,27 @@ const big = arena(60, 30);
   check("while wandering it never leaves walkable ground", bad === 0, `${bad} frames off`);
 }
 
+{
+  // The bug Augusto found: hunted, the player hides; the shadow walks up to the spot and must not stand there forever.
+  // A hidden player is never caught, so a hunt that a hidden player keeps alive is a trap with no way out.
+  const p = player(10.5, 15.5);
+  const s = new Shadow(big, seeded(11));
+  s.director = false;
+  place(s, p, 12.5, 15.5);
+  s.update(1 / 30, p); // seen from 2 m: it knows at once
+  check("hunted before hiding", s.state === "hunting", s.state);
+  const hidden = player(10.5, 15.5, { hidden: true });
+  let closest = Infinity;
+  const r = run(s, (t) => {
+    closest = Math.min(closest, s.distanceTo(hidden));
+    return hidden;
+  }, 90, (ev) => ev.includes("vanished"));
+  check("it comes to the hiding spot", closest < SHADOW.HIDDEN_RANGE, `${closest.toFixed(2)} m`);
+  check("but cannot keep the hunt going on a hidden player: it loses them", r.events.includes("lost"));
+  check("and goes away in the end, so the player can come out", r.events.includes("vanished"), `state ${s.state} after ${r.time.toFixed(0)} s`);
+  check("it never catches a hidden player", !r.events.includes("caught"));
+}
+
 // ---- the real mall ---------------------------------------------------------------------------------
 {
   const data = JSON.parse(readFileSync("public/models/nav.json", "utf8")) as NavData;

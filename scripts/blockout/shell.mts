@@ -1,4 +1,4 @@
-import { CELL, NX, NY, FLOOR_H, CEIL_H, FOODCOURT_CEIL_H, ceilFor, ROOF_Y, RAIL_H, EMPTY, WALK, HOLE } from "./config.mts";
+import { CELL, NX, NY, FLOOR_H, CEIL_H, ceilFor, ROOF_Y, RAIL_H, EMPTY, WALK, HOLE } from "./config.mts";
 import { type Floor, floors, at, kindAt, outsideMask } from "./grid.mts";
 import { flatRun } from "./geo.mts";
 import { type Dir, type Edge, wallRuns } from "./walls.mts";
@@ -39,10 +39,11 @@ floors.forEach((f, fi) => {
     let runMat = "";
     let runOpen = false;
     let runCeil = "ceilings";
+    let runCeilH = CEIL_H;
     const flush = (end: number) => {
       if (runStart >= 0) {
         flatRun(runMat, runStart, end, j, y0, true);
-        if (runMat !== "floor_atrium" && !runOpen) flatRun(runCeil, runStart, end, j, y0 + (runCeil === "ceiling_smooth" ? FOODCOURT_CEIL_H : CEIL_H), false);
+        if (runMat !== "floor_atrium" && !runOpen) flatRun(runCeil, runStart, end, j, y0 + runCeilH, false);
       }
       runStart = -1;
     };
@@ -58,12 +59,14 @@ floors.forEach((f, fi) => {
       const kk = i < NX ? f.kind[j * NX + i] : "";
       const open = mat !== "" && (isOpenCeiling(f, fi, i, j) || kk === "stairzone" || kk === "stairzone_o" || kk === "bridge" || (kk === "stair_landing_o" && fi === 2));
       const ceil = kk === "foodcourt" ? "ceiling_smooth" : "ceilings"; // the food courts' ceiling is smooth (food court photo)
-      if (mat !== runMat || open !== runOpen || ceil !== runCeil || mat === "") {
+      const ceilH = ceilFor(kk);
+      if (mat !== runMat || open !== runOpen || ceil !== runCeil || ceilH !== runCeilH || mat === "") {
         flush(i);
         if (mat) runStart = i;
         runMat = mat;
         runOpen = open;
         runCeil = ceil;
+        runCeilH = ceilH;
       }
     }
 
@@ -95,9 +98,9 @@ floors.forEach((f, fi) => {
               edges.push({ dir: d, i, j, mat: "walls", y0: y0 + CEIL_H, h: ROOF_Y - y0 - CEIL_H });
           };
           if (nc === WALK) {
-            // the food court's higher ceiling steps down to its neighbours' (the balcony, the halls) in a soffit
-            if (k === "foodcourt" && nk !== "foodcourt" && !isZone(nk) && nk !== "void" && nk !== "bridge" && !isOpenCeiling(f, fi, i + di, j + dj))
-              edges.push({ dir: d, i, j, mat: "walls", y0: y0 + ceilFor(nk), h: FOODCOURT_CEIL_H - ceilFor(nk) });
+            // a higher ceiling (the food courts, the cinema concourse) steps down to its neighbours' (the balcony, the halls) in a soffit
+            if (ceilFor(k) > ceilFor(nk) && !isZone(nk) && nk !== "void" && nk !== "bridge" && !isOpenCeiling(f, fi, i + di, j + dj))
+              edges.push({ dir: d, i, j, mat: "walls", y0: y0 + ceilFor(nk), h: ceilFor(k) - ceilFor(nk) });
             if (!zone && isZone(nk)) {
               // A hall (or the atrium floor) beside a stair tower. The hall-end landing is a doorway on
               // every floor; along the flights it is glass rail (the base is open, see the garden).

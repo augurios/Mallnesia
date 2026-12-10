@@ -99,7 +99,11 @@ if (existsSync("public/models/nav.json") && existsSync("public/models/props.json
   const spots = screenSpots(instances, FLOOR_H);
   const per = (f: number) => spots.filter((s) => s.floor === f).length;
   check("the food courts' TVs and the cinema's menu screens are all there", per(1) >= 4 && per(2) >= 12, `floor 2: ${per(1)}, floor 3: ${per(2)}`);
-  check("every screen faces open floor (3 m in front: the cinema's are over its counter)", spots.every((s) => nav.walkable(s.floor, s.x + Math.cos(s.heading) * 3, s.y + Math.sin(s.heading) * 3)));
+  // 3 m in front (the cinema's are over its counter), or 4 m (one looks over the ticket kiosk by the stage)
+  const faces = (s: ScreenSpot) => [3, 4].some((d) => nav.walkable(s.floor, s.x + Math.cos(s.heading) * d, s.y + Math.sin(s.heading) * d));
+  const blind = spots.filter((s) => !faces(s));
+  check("every screen faces open floor", blind.length === 0, blind.map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`).join(" "));
+  check("the cinema's screens are on the stage, at the stand's fascia", spots.filter((s) => s.floor === 2 && s.y > 160).every((s) => Math.abs(s.z - 3.65) < 1e-6));
   // From the middle of the floor 2 food court, looking nowhere (every screen unseen): one in range, in front, comes on.
   const rand = seeded(11);
   const picks = new Set<number>();
