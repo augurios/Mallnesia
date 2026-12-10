@@ -1,5 +1,5 @@
 {
- "note": "Where the kit pieces (scripts/kit/pieces.mts) stand in the mall. Read by scripts/build-props.mts, which checks every instance against the floor grid and writes public/models/props.json for the game. Meters, x east, y north, floors 1 to 3. 'scatter' fills an area with a piece on a grid: 'area' is a polygon id in the floor plans (or 'box': [x0, y0, x1, y1]); 'spacing' is the grid step [x, y]; 'jitter' moves each one up to that many meters; 'turn' turns each up to that many degrees either way; 'skip' is the chance (0 to 1) of leaving a spot empty; 'aisle' is the clear walkable margin (m) required around a piece; 'seed' makes it repeat exactly. 'place' is one piece at a place: x, y, and 'rot' in degrees. Pieces that would stand on or too close to anything but open floor, or within 3 m of a secret door, are dropped and counted in the build output. A scatter rule with \"wall\": true puts wall pieces (bench, bin, planter, tray stand: back to the wall, front facing out) along the walls of the open floor: 'spacing' [d, d] is the least distance between two of them, 'max' how many per floor, 'kinds' which floor kinds count (default hall and foodcourt), 'box' or 'area' where to look. Candidates are picked in a seeded random order. 'fronts' rules come first: every straight run of shop wall ('shops': the solid kinds, default shop) facing open floor ('kinds', default hall and foodcourt) is lined with shop front bays side by side, centred on the run; each bay is one of 'pieces', picked by 'weights' with the 'seed'. Bays over a secret door are left out, and no other piece may stand in a shop front or against the wall behind one. 'place' entries are placed before the scatter rules, so the tables keep clear of them. They put the food courts' round columns on a 10 m grid between the table spots (the same on floors 2 and 3, one above the other); foodcourt_column_tv carries a TV, which faces 'rot' (0 east, 90 north). Tray stands with 'beside': true lean against a column (under its tray sign) and may touch it. The ceiling discs (ceiling_disc_*) hang from the food courts' raised ceiling all over them, up to the balcony line, clear of the columns, the TVs and the stair block, overlapping only where their heights differ (laid out by a one-off script, the same on both floors), and a scatter rule dots the ceiling with small downlights: pieces marked overhead (above head height) only need open floor under them, not a stair. The second fronts rule lines the towers' elevator walls ('shops': elevator) with elevator landings: a bay is half the 13.5 m wall, so each shaft gets one door, and the shorter 6 m ends get none. The third lines the cinema food stand (floor 3, 'shops': kiosk facing 'kinds': cinema_lobby, the only kiosk on the cinema concourse) with counter bays; 'place' adds queue posts in front of it, the ticket kiosk against the stage's face west of its steps and the stainless railings (stage_rail down each end of the steps, stage_rail_level along the stage's open west side). The stand stands on a stage three steps up (src/engine/stage.ts, built into the blockout): a piece whose centre is on it is lifted onto it, unless its entry gives 'lift' (meters above the floor; the railings that run down the steps start on the concourse).",
+ "note": "Where the kit pieces (scripts/kit/pieces.mts) stand in the mall. Read by scripts/build-props.mts, which checks every instance against the floor grid and writes public/models/props.json for the game. Meters, x east, y north, floors 1 to 3. 'scatter' fills an area with a piece on a grid: 'area' is a polygon id in the floor plans (or 'box': [x0, y0, x1, y1]); 'spacing' is the grid step [x, y]; 'jitter' moves each one up to that many meters; 'turn' turns each up to that many degrees either way; 'skip' is the chance (0 to 1) of leaving a spot empty; 'aisle' is the clear walkable margin (m) required around a piece; 'seed' makes it repeat exactly. 'place' is one piece at a place: x, y, and 'rot' in degrees. Pieces that would stand on or too close to anything but open floor, or within 3 m of a secret door, are dropped and counted in the build output. A scatter rule with \"wall\": true puts wall pieces (bench, bin, planter, tray stand: back to the wall, front facing out) along the walls of the open floor: 'spacing' [d, d] is the least distance between two of them, 'max' how many per floor, 'kinds' which floor kinds count (default hall and foodcourt), 'box' or 'area' where to look. Candidates are picked in a seeded random order. 'fronts' rules come first: every straight run of shop wall ('shops': the solid kinds, default shop) facing open floor ('kinds', default hall and foodcourt) is lined with shop front bays side by side, centred on the run; each bay is one of 'pieces', picked by 'weights' with the 'seed'. Bays over a secret door are left out, and no other piece may stand in a shop front or against the wall behind one. 'place' entries are placed before the scatter rules, so the tables keep clear of them. They put the food courts' round columns on a 10 m grid between the table spots (the same on floors 2 and 3, one above the other); foodcourt_column_tv carries a TV, which faces 'rot' (0 east, 90 north). Tray stands with 'beside': true lean against a column (under its tray sign) and may touch it. The ceiling discs (ceiling_disc_*) hang from the food courts' raised ceiling all over them, up to the balcony line, clear of the columns, the TVs and the stair block, overlapping only where their heights differ (laid out by a one-off script, the same on both floors), and a scatter rule dots the ceiling with small downlights: pieces marked overhead (above head height) only need open floor under them, not a stair. The second fronts rule lines the towers' elevator walls ('shops': elevator) with elevator landings: a bay is half the 13.5 m wall, so each shaft gets one door, and the shorter 6 m ends get none. The third lines the cinema food stand (floor 3, 'shops': kiosk facing 'kinds': cinema_lobby, the only kiosk on the cinema concourse) with counter bays; 'place' adds queue posts in front of it, the ticket kiosk in the notch in the middle of the stage's steps and the stainless railings (stage_rail, down each end of the steps and either side of the notch). The stand stands on a stage three steps up (src/engine/stage.ts, built into the blockout): a piece whose centre is on it is lifted onto it, unless its entry gives 'lift' (meters above the floor; the railings that run down the steps start on the concourse).",
  "fronts": [
   {
    "pieces": [
@@ -344,16 +344,16 @@
   {
    "piece": "ticket_kiosk",
    "floor": 3,
-   "x": 55.2,
-   "y": 165.96,
+   "x": 66,
+   "y": 163.96,
    "rot": -90,
    "aisle": 0
   },
   {
    "piece": "stage_rail",
    "floor": 3,
-   "x": 56.62,
-   "y": 167.055,
+   "x": 42.12,
+   "y": 164.255,
    "rot": 90,
    "aisle": 0,
    "lift": 0
@@ -361,19 +361,31 @@
   {
    "piece": "stage_rail",
    "floor": 3,
-   "x": 77.9,
-   "y": 167.055,
+   "x": 64.88,
+   "y": 164.255,
+   "rot": 90,
+   "aisle": 0,
+   "lift": 0,
+   "beside": true
+  },
+  {
+   "piece": "stage_rail",
+   "floor": 3,
+   "x": 67.12,
+   "y": 164.255,
+   "rot": 90,
+   "aisle": 0,
+   "lift": 0,
+   "beside": true
+  },
+  {
+   "piece": "stage_rail",
+   "floor": 3,
+   "x": 89.88,
+   "y": 164.255,
    "rot": 90,
    "aisle": 0,
    "lift": 0
-  },
-  {
-   "piece": "stage_rail_level",
-   "floor": 3,
-   "x": 54.08,
-   "y": 167.5,
-   "rot": 90,
-   "aisle": 0
   },
   {
    "piece": "ceiling_disc_cove",

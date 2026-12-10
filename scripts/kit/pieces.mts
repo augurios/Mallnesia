@@ -944,11 +944,12 @@ function queuePosts(): Piece {
 
 // Stainless railings on the stage (src/engine/stage.ts; reference/other photos/cinema-food-stand-*): round posts on
 // screwed flanges, a round handrail on top and four thin rods through the posts, all following the ground: down the
-// steps at the ends of the step run, level along the platform's open side. Built along local x.
+// steps at the ends of the step run and beside the kiosk's notch (stage_rail), or level (not used
+// now: for an open platform side, if one comes back). Built along local x.
 const RAIL = { top: 0.95, rods: [0.2, 0.38, 0.56, 0.74], post: 0.021, hand: 0.024, rod: 0.006 };
-/** The sloped one starts on the concourse 20 cm short of the bottom step and runs up the steps and on along the
- *  platform to the counter's front (the stand's bays are 2.4 m deep). */
-const RAIL_SLOPED = { from: STAGE_FOOT - 0.2, to: STAGE.back - 2.45 };
+/** The sloped one starts on the concourse 20 cm short of the bottom step and runs up the steps and 55 cm on along the
+ *  platform: at the stage's ends that is the shops' wall (plan y 165), beside the kiosk's notch a short return. */
+const RAIL_SLOPED = { from: STAGE_FOOT - 0.2, to: STAGE.edge + 0.55 };
 
 function stageRail(sloped: boolean): Piece {
   const L = sloped ? RAIL_SLOPED.to - RAIL_SLOPED.from : 2.0;
@@ -956,7 +957,7 @@ function stageRail(sloped: boolean): Piece {
   // the ground under the rail at local x (the sloped one: concourse, then a ramp over the steps' noses, then platform)
   const knee = sloped ? u0 + (STAGE.edge + 0.15 - RAIL_SLOPED.from) : u0;
   const ground = (u: number) => (!sloped || u >= knee ? (sloped ? STAGE_H : 0) : u <= u0 ? 0 : (STAGE_H * (u - u0)) / (knee - u0));
-  const posts = sloped ? [u0, knee, knee + (L / 2 - knee) / 2, L / 2] : [u0, 0, L / 2];
+  const posts = sloped ? (L / 2 - knee > 0.8 ? [u0, knee, knee + (L / 2 - knee) / 2, L / 2] : [u0, knee, L / 2]) : [u0, 0, L / 2];
   const piece: Piece = { parts: {}, collider: { hx: L / 2, hz: 0.06, h: (sloped ? STAGE_H : 0) + RAIL.top + 0.05 }, radius: 0.5 };
   /** A line `drop` below the handrail, from end post to end post, with a rounded knee. */
   const line = (drop: number, ext = 0): V3[] => {
@@ -994,8 +995,8 @@ function stageRail(sloped: boolean): Piece {
   return piece;
 }
 
-// The self-service ticket kiosk (cinema-food-stand-from-southwest-to-northeast): a glossy blue cabinet against the
-// stage's face, a raised back with four touch screens on its sloped front (off for the night), a card reader in
+// The self-service ticket kiosk (cinema-food-stand-from-southwest-to-northeast): a glossy blue cabinet in the notch in
+// the stage's steps, against its face, a raised back with four touch screens on its sloped front (off for the night), a card reader in
 // front of each on the shelf, a receipt slot below, sky-blue trim. Front faces +x.
 const TK = { hx: 0.43, hz: 0.95, shelf: 0.92, top: 1.32, slope: 0.28 };
 
@@ -1057,7 +1058,6 @@ export const PIECES: Record<string, () => Piece> = {
   cinema_counter_drinks: () => cinemaCounter("drinks"),
   queue_posts: queuePosts,
   stage_rail: () => stageRail(true),
-  stage_rail_level: () => stageRail(false),
   ticket_kiosk: ticketKiosk,
   ceiling_disc_white: () => ceilingDisc("white"),
   ceiling_disc_red: () => ceilingDisc("red"),

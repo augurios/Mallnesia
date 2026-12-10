@@ -6,15 +6,15 @@
 
 export const STAGE = {
   floor: 2, // 0-based: plan floor 3
-  x0: 54, // the stand's width (the plan's cinema_food block)
-  x1: 78,
-  edge: 166.4, // plan y of the platform's front edge (the top step's nose)
-  back: 171, // and of its back, the stand's block
+  x0: 42, // the whole cinema front (the plan's cinema_lobby), wall to wall
+  x1: 90,
+  edge: 164.4, // plan y of the platform's front edge (the top step's nose): 2 m into the north hall's side of the concourse
+  back: 171, // and of its back, the stand's block and the cinemas
   rise: 0.15, // per step
   steps: 3, // risers from the concourse up to the platform
   tread: 0.32,
-  /** The steps run from here to x1. West of it the platform's face goes straight down: the ticket kiosk stands there. */
-  stepsX0: 56.5,
+  /** A gap in the steps in the middle, where the ticket kiosk stands on the concourse against the platform's face. */
+  notch: [65, 67] as [number, number],
 };
 
 /** The platform's height above the concourse (0.45 m). */
@@ -31,7 +31,7 @@ export function stageLift(floor: number, x: number, y: number, smooth = false): 
   const s = STAGE;
   if (floor !== s.floor || x < s.x0 || x > s.x1 || y > s.back) return 0;
   if (y >= s.edge) return STAGE_H;
-  if (x < s.stepsX0) return 0;
+  if (x > s.notch[0] && x < s.notch[1]) return 0;
   const foot = STAGE_FOOT - s.tread; // where the bottom riser starts if ramped
   if (y < (smooth ? foot : STAGE_FOOT)) return 0;
   if (smooth) return (STAGE_H * (y - foot)) / (s.edge - foot);

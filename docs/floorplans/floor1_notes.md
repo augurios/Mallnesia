@@ -169,7 +169,7 @@ Left to right (x), behind a 6 m concourse:
 
 From the photos (for the blockout, not in the plan): the stand is a long counter facing the concourse, with a back wall of menu screens, orange and blue finishes, queue posts in front, a ticket-kiosk station beside it, and a few steps up from the concourse floor. The stand is 24 m wide (Augusto: the real one is wider).
 
-- **Stage** (from the photos): the stand and its queue are on a black granite platform three steps (0.45 m) up from the concourse, its white tiled steps along the front (plan y 165.76 to 166.4, x 56.5 to 78), the ticket kiosk against its face west of the steps, stainless railings down the steps' ends. The concourse ceiling is 4.2 m. Defined in `src/engine/stage.ts`.
+- **Stage** (from the photos, extended by Augusto): the whole cinema front, x 42 to 90, from the cinemas and the stand back to plan y 164.4, is a black granite platform three steps (0.45 m) up from the concourse. Its white tiled steps run along the front (down to y 163.76, in the north hall), with a notch in the middle (x 65 to 67) where the ticket kiosk stands; stainless railings down the steps' ends and either side of the notch. The concourse ceiling is 4.2 m. Defined in `src/engine/stage.ts`.
 
 My choices: the 24 m stand width, the 18 m depth, the door positions, the split between cinemas at x 72, and cinemas that are not connected to each other. Cinema interiors are not modeled.
 

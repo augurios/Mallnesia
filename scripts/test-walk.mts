@@ -109,11 +109,11 @@ for (const s of stairs) {
 // ---- the cinema stand's stage (src/engine/stage.ts): up its steps between the queue posts, and back down ----
 {
   const top = STAGE.floor * FLOOR_HEIGHT + STAGE_H;
-  place(66, STAGE_FOOT - 2, STAGE.floor * FLOOR_HEIGHT);
+  place(61, STAGE_FOOT - 2, STAGE.floor * FLOOR_HEIGHT);
   settle();
-  const up = walkTo(66, STAGE.edge + 1.2);
+  const up = walkTo(61, STAGE.edge + 1.2);
   check(up && Math.abs(player.y - top) < 0.02, "cinema stage: up the steps", `ended at y ${player.y.toFixed(2)}, wanted ${top.toFixed(2)}`);
-  const down = walkTo(66, STAGE_FOOT - 2);
+  const down = walkTo(61, STAGE_FOOT - 2);
   check(down && Math.abs(player.y - STAGE.floor * FLOOR_HEIGHT) < 0.02, "cinema stage: back down", `ended at y ${player.y.toFixed(2)}`);
 }
 
