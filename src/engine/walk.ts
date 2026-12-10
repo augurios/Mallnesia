@@ -13,9 +13,9 @@ const STEP_UP = 0.5; // the player climbs ledges up to this high (stair risers a
 const SNAP_DOWN = 0.4; // and follows the ground down this far without falling
 const GRAVITY = 18;
 // Meshes of the blockout the player collides with. Keep in sync with COLLIDERS in scripts/blockout/config.ts.
-export const COLLIDERS = ["walls", "glass", "rails", "stairs", "elev", "column", "steel", "planter", "barrier"];
+export const COLLIDERS = ["walls", "wall_orange", "glass", "rails", "stairs", "elev", "column", "steel", "planter", "barrier"];
 /** The full-height ones among them, which things drawn near a wall (the shadow's fog) must not show through. */
-const FULL_WALLS = ["walls", "glass", "elev"];
+const FULL_WALLS = ["walls", "wall_orange", "glass", "elev"];
 
 export interface WallHit {
   point: THREE.Vector3;

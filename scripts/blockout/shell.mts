@@ -130,7 +130,8 @@ floors.forEach((f, fi) => {
           else if (k === "garage" && nc === EMPTY) edges.push({ dir: d, i, j, mat: "rails", y0, h: RAIL_H });
           else if (nc === EMPTY && isOutside(i + di, j + dj)) edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });
           else if (nk === "restaurant") edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });
-          else edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : "walls", y0, h: wallH });
+          // the cinema's concourse and hallways: walls painted the stand's orange (cinema-food-stand photos)
+          else edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : "walls", y0, h: wallH });
         } else {
           // HOLE cell: walls face into the atrium from solid or outside neighbours, full floor height
           // (the top floor continues up to the truss roof).

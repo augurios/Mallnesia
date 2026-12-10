@@ -36,6 +36,8 @@ export interface Piece {
   /** Hangs above head height (a TV from the ceiling): it has no collider, blocks no floor or nav cells, and may hang
    *  over other pieces. Placed by "place" entries only. */
   overhead?: boolean;
+  /** Lies flat on a surface (a sticker): like `overhead`, it has no collider and blocks no floor or nav cells. */
+  decal?: boolean;
 }
 
 const part = (piece: Piece, material: string, g: Geo) => {
@@ -918,6 +920,27 @@ function cinemaCounter(machine: "popcorn" | "drinks"): Piece {
   return piece;
 }
 
+/** The panel that closes an open end of the stand (its two outer bays), so the staff aisle behind the counter is not
+ *  seen from the cinemas' hallways: orange laminate up to the fascia, navy above it like the fascia, a steel plinth,
+ *  a navy bead at the counter's height, a brushed corner guard on its front edge and the seams between laminate
+ *  sheets. As deep as a bay (local x, front +x), 3 cm thick (local z). */
+function cinemaCounterEnd(): Piece {
+  const { hx, top } = CS;
+  const t = 0.015;
+  const piece: Piece = { parts: {}, collider: { hx, hz: 0.02, h: top }, radius: 0.1, refine: 0.5, coarse: {} };
+  part(piece, "steel", softBox(-hx, hx - 0.03, 0, 0.1, -t + 0.004, t - 0.004, { r: 0.003, e: 0.003, steps: 1, corner: 1 }));
+  part(piece, "cin_orange", softBox(-hx, hx, 0.1, 2.62, -t, t, { r: 0.006, e: 0.005, steps: 2, corner: 2 }));
+  part(piece, "cin_navy", softBox(-hx, hx, 2.62, top, -t, t, { r: 0.006, e: 0.005, steps: 2, corner: 2 }));
+  part(piece, "cin_navy", softBox(-hx + 0.01, hx - 0.01, 1.0, 1.05, -t - 0.007, t + 0.007, { r: 0.008, e: 0.007, steps: 2, corner: 2 })); // the bead at counter height
+  fine(piece, "cin_navy", softBox(-hx + 0.01, hx - 0.01, 2.6, 2.64, -t - 0.005, t + 0.005, { r: 0.006, e: 0.005, steps: 2, corner: 2 })); // and at the fascia's foot
+  // the laminate's sheet seams
+  for (const x of [-0.4, 0.4]) fine(piece, "tv_plastic", softBox(x - 0.002, x + 0.002, 0.12, 2.6, -t - 0.0008, t + 0.0008, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  // the corner guard on the front edge, screwed through both faces
+  part(piece, "brushed", softBox(hx - 0.025, hx + 0.012, 0.1, 2.0, -t - 0.006, t + 0.006, { r: 0.006, e: 0.004, steps: 2, corner: 2 }));
+  for (let y = 0.2; y < 2.0; y += 0.35) for (const sz of [-1, 1]) fine(piece, "steel", oriented(boltHead(0.004, false), [0, 0, sz], [hx - 0.01, y, sz * (t + 0.006)]));
+  return piece;
+}
+
 /** Two black queue posts with the belt drawn between them (the stand's queue lanes). Posts along local z. */
 function queuePosts(): Piece {
   const piece: Piece = { parts: {}, collider: { hx: 0.06, hz: 0.82, h: 1.0 }, radius: 0.85 };
@@ -1060,8 +1083,9 @@ function ticketKiosk(): Piece {
 // STAGE.halls), in the stand's colours: a navy portal filling the hallway's end wall up to the ceiling, a band of the
 // stand's mosaic over the doors, and an orange double door with raised panels beaded in navy, brushed kick plates,
 // chrome pulls and hinges, and the room's number painted big in white on each leaf. They never open (only the
-// secret doors do, CLAUDE.md). Front faces +x, back against the wall; 3 m wide, as the hallway.
-const CD = { hx: 0.12, hz: 1.49, top: 3.75, open: 1.27, doorH: 2.78, face: 0.08, leaf: 0.02 };
+// secret doors do, CLAUDE.md). Front faces +x, back against the wall; the portal is 6 m wide, as the hallway, the
+// doors 2.5 m in its middle.
+const CD = { hx: 0.12, hz: 2.99, top: 3.75, open: 1.27, doorH: 2.78, face: 0.08, leaf: 0.02 };
 
 /** Strokes of a numeral, in a 1 m tall box centred on 0: x to the viewer's right, y up. */
 const NUMERALS: Record<number, [number, number][][]> = {
@@ -1093,7 +1117,7 @@ function cinemaDoors(n: number): Piece {
   // the mosaic band over the doors, between two orange beads
   const rnd = rng(60 + n);
   const tiles = ["mos_orange", "mos_orange", "mos_red", "mos_white", "mos_black", "mos_orange", "mos_red"];
-  const [my0, my1, mz] = [3.0, 3.6, 1.2];
+  const [my0, my1, mz] = [3.0, 3.6, 2.6];
   for (let y = my0; y < my1 - 0.01; y += 0.2)
     for (let z = -mz; z < mz - 0.01; z += 0.2) {
       const m = tiles[Math.floor(rnd() * tiles.length)];
@@ -1140,14 +1164,99 @@ function cinemaDoors(n: number): Piece {
   return piece;
 }
 
+// ---- the stage's sticker ----------------------------------------------------------------------------------
+
+// "PROHIBIDO SENTARSE EN LAS GRADAS" on the stage's top riser (cinema-food-stand-from-southwest-to-northeast): a blue
+// vinyl strip with the words in bold white italic and a small round logo at its end. Pieces carry no text textures,
+// so the letters are strokes, like the doors' numbers: a small stroke font, only the letters the sticker needs.
+
+/** Points on an ellipse arc (degrees, counter-clockwise from +x), for the font's curves. */
+const arcPts = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, n = 10): [number, number][] =>
+  Array.from({ length: n + 1 }, (_, k) => {
+    const a = ((a0 + ((a1 - a0) * k) / n) * Math.PI) / 180;
+    return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)] as [number, number];
+  });
+/** Letters as strokes in a box 1 tall, x from 0 to the letter's width. */
+const FONT: Record<string, { w: number; s: [number, number][][] }> = {
+  A: { w: 0.62, s: [[[0, 0], [0.31, 1], [0.62, 0]], [[0.12, 0.38], [0.5, 0.38]]] },
+  B: { w: 0.6, s: [[[0, 0], [0, 1], [0.3, 1], ...arcPts(0.3, 0.76, 0.26, 0.24, 90, -90, 8), [0, 0.52]], [[0, 0.52], [0.34, 0.52], ...arcPts(0.34, 0.26, 0.26, 0.26, 90, -90, 8), [0, 0]]] },
+  D: { w: 0.6, s: [[[0, 0], [0, 1], [0.25, 1], ...arcPts(0.25, 0.5, 0.35, 0.5, 90, -90, 12), [0, 0]]] },
+  E: { w: 0.55, s: [[[0.55, 1], [0, 1], [0, 0], [0.55, 0]], [[0, 0.5], [0.44, 0.5]]] },
+  G: { w: 0.64, s: [[...arcPts(0.32, 0.5, 0.32, 0.5, 40, 360, 16), [0.36, 0.5]]] },
+  H: { w: 0.6, s: [[[0, 0], [0, 1]], [[0.6, 0], [0.6, 1]], [[0, 0.5], [0.6, 0.5]]] },
+  I: { w: 0.05, s: [[[0.025, 0], [0.025, 1]]] },
+  L: { w: 0.52, s: [[[0, 1], [0, 0], [0.52, 0]]] },
+  N: { w: 0.6, s: [[[0, 0], [0, 1], [0.6, 0], [0.6, 1]]] },
+  O: { w: 0.64, s: [arcPts(0.32, 0.5, 0.32, 0.5, 0, 360, 20)] },
+  P: { w: 0.58, s: [[[0, 0], [0, 1], [0.32, 1], ...arcPts(0.32, 0.75, 0.26, 0.25, 90, -90, 8), [0, 0.5]]] },
+  R: { w: 0.6, s: [[[0, 0], [0, 1], [0.32, 1], ...arcPts(0.32, 0.75, 0.26, 0.25, 90, -90, 8), [0, 0.5]], [[0.3, 0.5], [0.6, 0]]] },
+  S: { w: 0.58, s: [[...arcPts(0.29, 0.75, 0.27, 0.25, 30, 270, 10), ...arcPts(0.29, 0.25, 0.29, 0.25, 90, -150, 10)]] },
+  T: { w: 0.6, s: [[[0, 1], [0.6, 1]], [[0.3, 1], [0.3, 0]]] },
+};
+
+/** Flat strokes in the plane x = px, facing +x: `pts` in (right, up) meters around (zc, yc) (the viewer's right is -z). */
+function strokes(lines: [number, number][][], px: number, zc: number, yc: number, w: number): Geo {
+  const g = new Geo();
+  const at = ([u, v]: [number, number]): V3 => [px, yc + v, zc - u];
+  for (const line of lines) {
+    for (let k = 0; k + 1 < line.length; k++) {
+      const a = at(line[k]);
+      const b = at(line[k + 1]);
+      const len = Math.hypot(b[1] - a[1], b[2] - a[2]);
+      if (len < 1e-6) continue;
+      const [oy, oz] = [((b[2] - a[2]) / len) * (w / 2), (-(b[1] - a[1]) / len) * (w / 2)];
+      facedQuad(g, [px, a[1] + oy, a[2] + oz], [px, b[1] + oy, b[2] + oz], [px, b[1] - oy, b[2] - oz], [px, a[1] - oy, a[2] - oz], [1, 0, 0]);
+    }
+    for (const p of line) addTo(g, oriented(lathe(0, 0, [[0, 0], [w / 2, 0], [w / 2, 0.0002], [0, 0.0002]], 8), [1, 0, 0], [px - 0.0004, at(p)[1], at(p)[2]]));
+  }
+  return g;
+}
+
+function stageSticker(): Piece {
+  const text = "PROHIBIDO SENTARSE EN LAS GRADAS";
+  const H = 0.04; // cap height
+  const slant = 0.18; // italic
+  const gap = 0.2; // between letters, in cap heights
+  const lines: [number, number][][] = [];
+  let x = 0;
+  for (const ch of text) {
+    if (ch === " ") {
+      x += 0.42;
+      continue;
+    }
+    const f = FONT[ch];
+    for (const line of f.s) lines.push(line.map(([u, v]): [number, number] => [x + u + slant * v, v]));
+    x += f.w + gap;
+  }
+  const width = (x - gap) * H;
+  const [y0, y1] = [0.33, 0.42]; // on the top riser (0.30 to 0.45 above the concourse)
+  const half = width / 2 + 0.1; // room for the logo at the right end
+  const piece: Piece = { parts: {}, collider: { hx: 0.01, hz: half, h: y1 }, radius: 0.1, decal: true };
+  // the vinyl: a 2 mm thick strip held off the riser by half a millimetre, a paler band along its top (its gradient)
+  part(piece, "sticker_blue", softBox(0.0005, 0.0025, y0, y1, -half, half, { r: 0.004, e: 0.0008, steps: 1, corner: 2 }));
+  part(piece, "sticker_sky", softBox(0.0024, 0.0028, y1 - 0.018, y1 - 0.004, -half + 0.004, half - 0.004, { r: 0.002, e: 0.0003, steps: 1, corner: 1 }));
+  // the words, centred a little left to leave the logo its end, scaled to H; and a thin white rule under them
+  const left = -width / 2 - 0.05;
+  const scaled = lines.map((l) => l.map(([u, v]): [number, number] => [left + u * H, (v - 0.5) * H]));
+  part(piece, "cin_paint", strokes(scaled, 0.0031, 0, (y0 + y1) / 2 - 0.004, H * 0.16));
+  part(piece, "cin_paint", strokes([[[left, -0.032], [left + width, -0.032]]], 0.0031, 0, (y0 + y1) / 2, 0.0025));
+  // the logo: a white ring with a dot, at the right end
+  const lu = half - 0.05;
+  part(piece, "cin_paint", strokes([arcPts(lu, 0, 0.022, 0.022, 0, 360, 20)], 0.0031, 0, (y0 + y1) / 2, 0.005));
+  addTo(piece.parts.cin_paint, oriented(lathe(0, 0, [[0, 0], [0.008, 0], [0.008, 0.0002], [0, 0.0002]], 12), [1, 0, 0], [0.0029, (y0 + y1) / 2, -lu]));
+  return piece;
+}
+
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: elevatorLanding,
   foodcourt_column: () => foodcourtColumn(false),
   foodcourt_column_tv: () => foodcourtColumn(true),
   cinema_counter_popcorn: () => cinemaCounter("popcorn"),
   cinema_counter_drinks: () => cinemaCounter("drinks"),
+  cinema_counter_end: cinemaCounterEnd,
   queue_posts: queuePosts,
   stage_rail: () => stageRail(true),
+  stage_sticker: stageSticker,
   stage_rail_back: () => stageRail(false, STAGE.notch[1] - STAGE.notch[0] + 0.24, false), // the sloped ones stand 12 cm outside the notch
   cinema_doors_1: () => cinemaDoors(1),
   cinema_doors_2: () => cinemaDoors(2),

@@ -18,7 +18,7 @@ export const ceilFor = (kind: string) => HIGH_CEIL[kind] ?? CEIL_H;
 export const ROOF_Y = 20;
 export const RAIL_H = 1.1;
 // Meshes the player collides with (walls, glass, rails, stairs and their steel and columns). Keep in sync with src/engine/runtime.ts.
-export const COLLIDERS = ["walls", "glass", "rails", "stairs", "elev", "column", "steel", "planter", "barrier"];
+export const COLLIDERS = ["walls", "wall_orange", "glass", "rails", "stairs", "elev", "column", "steel", "planter", "barrier"];
 
 export type Box = { id: string; kind: string; x0: number; x1: number; y0: number; y1: number };
 export type Poly = { id: string; kind: string; points: [number, number][] };

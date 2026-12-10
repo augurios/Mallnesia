@@ -6,7 +6,7 @@ export interface Edge {
   dir: Dir; // side of the cell the wall sits on; the wall faces into the cell
   i: number;
   j: number;
-  mat: "walls" | "glass" | "rails" | "elev" | "barrier" | "slab"; // barrier: collision only, not drawn; slab: the edge of a floor structure
+  mat: "walls" | "wall_orange" | "glass" | "rails" | "elev" | "barrier" | "slab"; // wall_orange: the cinema's orange walls; barrier: collision only, not drawn; slab: the edge of a floor structure
   y0: number;
   h: number;
 }

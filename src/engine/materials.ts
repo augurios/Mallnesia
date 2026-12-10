@@ -21,6 +21,7 @@ const KINDS: Record<string, Kind> = {
   stage_strip: "darkplastic",
   ceiling_smooth: "smoothceil", // the food courts: painted, no tile grid (food court photo)
   walls: "plaster",
+  wall_orange: "plaster", // the cinema's walls, painted orange
   slab: "plaster",
   doors: "plaster", // the same pattern as the walls: a closed secret door has to vanish into them
   stairs: "stair",
@@ -50,7 +51,9 @@ const KINDS: Record<string, Kind> = {
   kiosk_blue: "molded", // the ticket kiosk
   kiosk_sky: "molded",
   cin_navy: "darkplastic",
-  cin_paint: "painted", // the doors' numbers: chipped paint // painted fascia: the painted kind's chips would read as blotches on navy
+  cin_paint: "painted",
+  sticker_blue: "molded", // the stage's sticker: vinyl, scuffed by shoes
+  sticker_sky: "molded", // the doors' numbers: chipped paint // painted fascia: the painted kind's chips would read as blotches on navy
   mos_orange: "glazed",
   mos_red: "glazed",
   mos_white: "glazed",

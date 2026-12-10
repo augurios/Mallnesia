@@ -18,8 +18,8 @@ export const STAGE = {
   /** The hallways to the cinemas' doors, either side of the stand (the plan's cinema_hall boxes): floored at the
    *  platform's height, x0, x1, y0, y1. */
   halls: [
-    [51, 54, 171, 177],
-    [78, 81, 171, 177],
+    [48, 54, 171, 177],
+    [78, 84, 171, 177],
   ] as [number, number, number, number][],
 };
 

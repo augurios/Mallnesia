@@ -127,7 +127,7 @@ for (const s of stairs) {
 }
 
 // Pieces that hang above head height (no collider): nothing to walk into.
-const OVERHEAD = new Set(Object.entries(PIECES).filter(([, make]) => make().overhead).map(([n]) => n));
+const OVERHEAD = new Set(Object.entries(PIECES).filter(([, make]) => { const p = make(); return p.overhead || p.decal; }).map(([n]) => n)); // and decals
 // Each piece's collider, built once (making a piece builds all its geometry: far too slow to do per start cell).
 const COLLIDERS = Object.fromEntries(Object.entries(PIECES).map(([n, make]) => [n, make().collider]));
 // A start inside a prop's collider is not a place a player can be: the push-out can go the wrong way, into the wall behind it.

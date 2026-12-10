@@ -105,7 +105,7 @@ for (const [name, piece] of Object.entries(pieces)) {
     farTris += far.g.idx.length / 3;
   }
   const { hx, hz, h } = piece.collider;
-  if (!piece.overhead) add("collider", "barrier", boxGeo(-hx, hx, 0, h, -hz, hz)); // the runtime keeps it for collision and never draws it
+  if (!piece.overhead && !piece.decal) add("collider", "barrier", boxGeo(-hx, hx, 0, h, -hz, hz)); // the runtime keeps it for collision and never draws it
   // Vertices are shared between neighbouring quads (the generators emit four per quad), then meshopt-compressed
   // like the mall: the runtime reads the positions back as plain floats for the colliders.
   await doc.transform(weld());
@@ -132,7 +132,8 @@ const fronts: { floor: number; x0: number; y0: number; x1: number; y1: number }[
 /** The wall edges the shop fronts cover ("floor:i:j:dx:dy", from the hall cell), so no wall piece is set against one. */
 const coveredEdges = new Set<string>();
 /** `toWall` is the plan direction of the wall behind a wall piece: cells on or past its back plane are not checked. */
-/** `beside`: it stands against a piece already placed (a tray stand against a column), so it may touch it. */
+/** `beside`: it stands against a piece already placed (a tray stand against a column, an end panel against a shop
+ *  front bay), so it may touch it. */
 function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: number, aisle: number, toWall?: [number, number], beside = false, lift?: number): boolean {
   const tally = (counts[`${name} floor ${floor}`] ??= { placed: 0, dropped: {} });
   const drop = (why: string) => {
@@ -142,7 +143,7 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
   const piece = pieces[name];
   if (!piece) throw new Error(`props.json: unknown piece "${name}" (known: ${Object.keys(pieces).join(", ")})`);
   const f = floors[floor - 1];
-  if (piece.overhead) {
+  if (piece.overhead || piece.decal) {
     // above head height: only the floor under it has to be open; it may hang over tables and benches
     if (at(f, Math.floor(x / CELL), Math.floor(y / CELL)) !== WALK) return drop("not over open floor");
     if (isZone(kindAt(f, Math.floor(x / CELL), Math.floor(y / CELL)))) return drop("over a stair"); // open to the floor above
@@ -163,7 +164,7 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
   if (doors.some((d) => d.floor === floor && Math.hypot(d.x - x, d.y - y) < 3)) return drop("near a secret door");
   if (!beside && placed.some((o) => o.floor === floor && Math.hypot(o.x - x, o.y - y) < o.radius + piece.radius)) return drop("on another piece");
   const reach = piece.radius + 0.1;
-  if (fronts.some((b) => b.floor === floor && x > b.x0 - reach && x < b.x1 + reach && y > b.y0 - reach && y < b.y1 + reach)) return drop("against a shop front");
+  if (!beside && fronts.some((b) => b.floor === floor && x > b.x0 - reach && x < b.x1 + reach && y > b.y0 - reach && y < b.y1 + reach)) return drop("against a shop front");
   placed.push({ floor, x, y, radius: piece.radius });
   (instances[name] ??= []).push(+x.toFixed(3), standAt(floor, x, y, lift), +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4)); // z = -y
   tally.placed++;

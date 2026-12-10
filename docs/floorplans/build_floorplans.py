@@ -163,8 +163,8 @@ def north_cinema(items):
     out.append(("cinema_1", "Cinema 1 (west of the food stand, and behind it)", ("poly", [(42, 171), (54, 171), (54, 189), (66, 189), (66, 201), (42, 201)]), "cinema"))
     out.append(("cinema_2", "Cinema 2 (east of the food stand, and behind it)", ("poly", [(90, 171), (78, 171), (78, 189), (66, 189), (66, 201), (90, 201)]), "cinema"))
     # short hallways north into each cinema, either side of the stand, ending at the screen room's doors (y 177)
-    out.append(("cinema_hall_1", "Hallway to cinema 1's doors (west of the food stand)", ("box", (51, 54, 171, 177)), "cinema_hall"))
-    out.append(("cinema_hall_2", "Hallway to cinema 2's doors (east of the food stand)", ("box", (78, 81, 171, 177)), "cinema_hall"))
+    out.append(("cinema_hall_1", "Hallway to cinema 1's doors (west of the food stand)", ("box", (48, 54, 171, 177)), "cinema_hall"))
+    out.append(("cinema_hall_2", "Hallway to cinema 2's doors (east of the food stand)", ("box", (78, 84, 171, 177)), "cinema_hall"))
     return out
 
 
@@ -392,7 +392,7 @@ def build(floor):
     items = floor_items(floor)
     doors = DOORS_F1 if floor == 1 else DOORS_UP
     if floor == 3:
-        doors = doors + [("cinema_entrance_%d" % (n + 1), "Cinema %d doors, at the end of its hallway" % (n + 1), x, 177) for n, x in enumerate((52.5, 79.5))]
+        doors = doors + [("cinema_entrance_%d" % (n + 1), "Cinema %d doors, at the end of its hallway" % (n + 1), x, 177) for n, x in enumerate((51, 81))]
     if floor == 2:
         doors = doors + [("secret_door_restaurant", "Secret hallway opening into the small open restaurant", 45, 2.5)]
     if floor == 2:

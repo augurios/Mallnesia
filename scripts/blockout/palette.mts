@@ -24,7 +24,8 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   ceiling_smooth: { color: hex("#a8a397"), rough: 0.9, double: true }, // the food courts: smooth painted ceiling
   slab: { color: hex("#a8a59c"), rough: 0.92 }, // the edge band of a floor structure, plaster like the walls
   roof: { color: hex("#797872"), rough: 0.8 }, // painted steel truss
-  walls: { color: hex("#a8a59c"), rough: 0.92 }, // near-white plaster, slightly warm
+  walls: { color: hex("#a8a59c"), rough: 0.92 },
+  wall_orange: { color: hex("#c4561c"), rough: 0.85 }, // the cinema's concourse and hallways: painted the stand's orange (cin_orange) // near-white plaster, slightly warm
   glass: { color: [0.5, 0.65, 0.8, 0.22], rough: 0.05, blend: true },
   rails: { color: [0.5, 0.65, 0.8, 0.28], rough: 0.05, blend: true },
   stairs: { color: hex("#aca8a3"), rough: 0.7 },
@@ -63,6 +64,8 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   kiosk_blue: { color: hex("#1d63c9"), rough: 0.3 }, // the ticket kiosk: glossy blue paint
   kiosk_sky: { color: hex("#3b93df"), rough: 0.3 }, // and its sky-blue trim
   cin_paint: { color: hex("#d9d6cf"), rough: 0.5 }, // the numbers painted on the cinemas' doors
+  sticker_blue: { color: hex("#1d4ea8"), rough: 0.35 }, // the stage's "prohibido sentarse" sticker: blue vinyl
+  sticker_sky: { color: hex("#3c86d8"), rough: 0.35 }, // and the paler band along its top
   cin_orange: { color: hex("#c4561c"), rough: 0.35 }, // orange laminate counter, cupboards and mosaic tiles
   cin_navy: { color: hex("#1d2752"), rough: 0.55 }, // navy fascia, the queue belts
   mos_orange: { color: hex("#d0601e"), rough: 0.15 }, // the back wall's glazed mosaic

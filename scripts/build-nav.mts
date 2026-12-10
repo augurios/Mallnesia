@@ -27,7 +27,7 @@ const props = JSON.parse(readFileSync("public/models/props.json", "utf8")) as { 
 const made = Object.entries(PIECES).map(([name, make]) => [name, make()] as const);
 const colliders = Object.fromEntries(made.map(([name, p]) => [name, p.collider]));
 const fronts = new Set(made.filter(([, p]) => p.front).map(([name]) => name));
-const overhead = new Set(made.filter(([, p]) => p.overhead).map(([name]) => name)); // hang above head height: block nothing
+const overhead = new Set(made.filter(([, p]) => p.overhead || p.decal).map(([name]) => name)); // hang above head height, or stuck flat on something: block nothing
 
 const walk = floors.map(() => new Uint8Array(NNX * NNY));
 const opaque = floors.map(() => new Uint8Array(NNX * NNY));
