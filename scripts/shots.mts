@@ -69,6 +69,9 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "cinema_sticker", floor: 3, x: 59.6, y: 162.9, yaw: 8, pitch: -32, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
   { name: "cinema_bath_women", floor: 3, x: 47, y: 167.5, yaw: 90, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
   { name: "cinema_bath_men", floor: 3, x: 85, y: 168.5, yaw: 270, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
+  { name: "cinema_posters_west", floor: 3, x: 45, y: 166.2, yaw: 0, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
+  { name: "cinema_posters_east", floor: 3, x: 87, y: 166.2, yaw: 0, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12" },
+  { name: "cinema_posters_night", floor: 3, x: 46.5, y: 168.6, yaw: 20, pitch: 2, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=3" },
   { name: "cinema_stand_night", floor: 3, x: 64, y: 165.6, yaw: 345, pitch: 2, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=3" },
   // kit piece LOD: the triangle counter on, near everywhere against the normal switch (?lod=999 vs the preset)
   { name: "lod_foodcourt_near", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4, extra: "&stats=1&lod=999&ambient=8" },
@@ -227,6 +230,10 @@ for (const v of VIEWS) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = (await send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
   await send("Page.enable", {}, sessionId);
+  // No createImageBitmap: under virtual time its decode never finishes once no file is downloading (it is not a fetch,
+  // so time races past it), and a kit piece with a picture (the cinema posters) would hold the loading screen forever.
+  // Without it GLTFLoader reads textures through <img> elements, whose loads virtual time waits for. Real browsers are fine.
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(window, 'createImageBitmap', { value: undefined, configurable: true });" }, sessionId);
   if (process.env.LOGS) await send("Runtime.enable", {}, sessionId);
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false }, sessionId);
   const navigating = send("Page.navigate", { url }, sessionId);

@@ -8,6 +8,7 @@
 // docs/floorplans/props.json says where pieces go; this checks each instance against the floor grid (it must
 // stand on open floor with the aisle the rule asks for, away from secret doors) and bakes the survivors into
 // public/models/props.json as flat arrays of [x, y, z, yaw] per piece, with y = the floor's height.
+import sharp from "sharp";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from "@gltf-transform/extensions";
@@ -62,6 +63,12 @@ for (const [name, piece] of Object.entries(pieces)) {
     // and a little darker: the clean galvanised texture is near white, and blows out in the flashlight
     materials.set(partName, copy.setMetallicFactor(0).setBaseColorFactor([0.62, 0.62, 0.62, 1]));
   }
+  // a picture part: its SVG rendered to a JPEG, carried in the file as the part's own texture (a printed paper: matt)
+  for (const [partName, svg] of Object.entries(piece.images ?? {})) {
+    const jpg = await sharp(Buffer.from(svg)).flatten({ background: "#ffffff" }).jpeg({ quality: 85, mozjpeg: true }).toBuffer();
+    const tex = doc.createTexture(partName).setImage(new Uint8Array(jpg)).setMimeType("image/jpeg");
+    materials.set(partName, doc.createMaterial(partName).setBaseColorTexture(tex).setMetallicFactor(0).setRoughnessFactor(0.55));
+  }
   const add = (nodeName: string, material: string, g: Geo, wear?: number[]) => {
     if (!materials.has(material)) materials.set(material, makeMaterial(doc, material));
     const prim = doc
@@ -81,7 +88,7 @@ for (const [name, piece] of Object.entries(pieces)) {
   // Long edges split so the baked wear (scripts/kit/wear.mts) has points to sit on, then the wear itself.
   // Textured parts are not split and carry no wear (their textures have it), but they still shade the others.
   const names = Object.keys(piece.parts);
-  const textured = (m: string) => !!piece.textured?.[m];
+  const textured = (m: string) => !!piece.textured?.[m] || !!piece.images?.[m];
   // a piece with its own refine length (the large ones) is cut into even grids, so the wear on its long faces does not streak
   const split = (g: Geo) => (piece.refine ? refineQuads(g, piece.refine) : refine(g, REFINE));
   const parts = names.map((m) => (textured(m) ? piece.parts[m] : split(piece.parts[m])));

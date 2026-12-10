@@ -11,6 +11,7 @@ import { Geo, type V3, addTo, rockGeo, prismGeo, facedQuad } from "../blockout/g
 import { STAGE, STAGE_H, STAGE_FOOT } from "../../src/engine/stage.ts";
 import { band, boltHead, cap, cord, loft, oriented, plate, placed, rectPath, roundedLoop, softBox, sweep, tubePath, turned as lathe, warped } from "./soft.mts";
 import { importedGeo } from "./imported.mts";
+import { POSTERS } from "./posters.mts";
 
 export interface Piece {
   /** Geometry by material name (see scripts/blockout/palette.mts), or by part name for a `textured` part. */
@@ -25,6 +26,10 @@ export interface Piece {
   front?: boolean;
   /** Parts drawn with an imported model's own textured material: part name -> the file it came from (scripts/kit/imported.mts). */
   textured?: Record<string, string>;
+  /** Parts drawn with a picture: part name -> an SVG document, rendered to a JPEG at build time (scripts/build-props.mts) and
+   *  carried in the piece file as the part's own texture, mapped by the part's uv (0,0 the picture's top left). Like
+   *  `textured` parts they are left out of the wear bake and need no far version. For printed things (posters). */
+  images?: Record<string, string>;
   /** Largest quad before the wear bake, meters: the piece is cut into even grids (refineQuads), not split at
    *  midpoints (refine, 0.3 m), which streaks the wear on long flat faces. For large pieces. */
   refine?: number;
@@ -1284,6 +1289,48 @@ function stageSticker(): Piece {
   return piece;
 }
 
+// ---- the cinema's movie posters ---------------------------------------------------------------------------------
+
+// Framed one-sheets on the concourse's south-facing walls, either side of the screen room halls: three to a wall, in
+// lockable poster cases (a navy moulded frame, a brushed slip inside it, glass, tamper screws and a lock in the bottom
+// rail). The posters are pictures (./posters.mts), drawn on the piece by the `images` parts.
+const PF = { hx: 0.025, pw: 0.82, border: 0.075, cy: 1.6, gap: 1.85 };
+
+function posterFrames(names: string[]): Piece {
+  const { hx, pw, border, cy, gap } = PF;
+  const ph = (pw * 1020) / 690; // one-sheet proportions, as the pictures are drawn
+  const wall = -hx; // the frames' backs lie on the wall
+  const ow = pw / 2 + border - 0.005; // the frame's outer half width (it laps 5 mm over the poster)
+  const oh = ph / 2 + border - 0.005;
+  const piece: Piece = { parts: {}, collider: { hx, hz: gap * (names.length - 1) / 2 + ow, h: cy + oh }, radius: 0.1, wall: true, coarse: {} };
+  // the moulding, (out, up) across the frame from its inner lip to its outer edge: a rounded crown and a cove to the wall
+  const half = border / 2;
+  const mould: [number, number][] = [[-half, 0.012], [-half, 0.026], [-half + 0.005, 0.034], [-half + 0.015, 0.044], [-half + 0.026, 0.047], [-half + 0.036, 0.044], [-half + 0.044, 0.038], [-half + 0.058, 0.036], [-half + 0.068, 0.033], [-half + 0.073, 0.028], [half, 0.02], [half, 0]];
+  names.forEach((name, k) => {
+    const zc = (k - (names.length - 1) / 2) * gap;
+    const mid = (a: number) => a - half; // the moulding's path runs along the middle of its width
+    part(piece, "cin_navy", sweep(rectPath([wall, cy, zc], [0, 1, 0], [0, 0, 1], mid(oh), mid(ow), 0.004, 1), [1, 0, 0], mould));
+    // the brushed slip round the opening, and the glass in front of the poster
+    const iw = ow - border; // the opening
+    const ih = oh - border;
+    fine(piece, "brushed", tubePath([...rectPath([wall + 0.014, cy, zc], [0, 1, 0], [0, 0, 1], ih - 0.002, iw - 0.002, 0.003, 1), ...rectPath([wall + 0.014, cy, zc], [0, 1, 0], [0, 0, 1], ih - 0.002, iw - 0.002, 0.003, 1).slice(0, 1)], 0.0035, 0.0035, 6, 1));
+    part(piece, "shop_glass", softBox(wall + 0.0105, wall + 0.0125, cy - ih - 0.004, cy + ih + 0.004, zc - iw - 0.004, zc + iw + 0.004, { r: 0.001, e: 0.0008, steps: 1, corner: 1 }));
+    // the poster, its picture's top left at the viewer's top left (the viewer faces -x, so their right is -z)
+    const g = new Geo();
+    const x = wall + 0.009;
+    const [y0, y1, zl, zr] = [cy - ph / 2, cy + ph / 2, zc + pw / 2, zc - pw / 2];
+    const n: V3 = [1, 0, 0];
+    g.quadN([x, y1, zl], [x, y1, zr], [x, y0, zr], [x, y0, zl], n, n, n, n, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    piece.parts[`poster_${name}`] = g;
+    (piece.images ??= {})[`poster_${name}`] = POSTERS[name];
+    // tamper screws in the frame's corners, and the case's lock in the middle of the bottom rail
+    for (const sy of [-1, 1]) for (const sz of [-1, 1]) fine(piece, "brushed", oriented(boltHead(0.005, false), n, [wall + 0.042, cy + sy * (oh - half), zc + sz * (ow - half)]));
+    fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.012, 0], [0.012, 0.004], [0.009, 0.008], [0, 0.008]], 14), n, [wall + 0.042, cy - oh + half, zc]));
+    fine(piece, "tv_plastic", oriented(softBox(-0.0012, 0.0012, 0, 0.0015, -0.005, 0.005, { r: 0.0005, e: 0.0004, steps: 1, corner: 1 }), n, [wall + 0.05, cy - oh + half, zc]));
+  });
+  return piece;
+}
+
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: elevatorLanding,
   foodcourt_column: () => foodcourtColumn(false),
@@ -1300,6 +1347,8 @@ export const PIECES: Record<string, () => Piece> = {
   bathroom_door_women: () => bathroomDoor(true),
   bathroom_door_men: () => bathroomDoor(false),
   ticket_kiosk: ticketKiosk,
+  cinema_posters_west: () => posterFrames(["la_ultima_funcion", "perezoso", "no_mires_atras"]),
+  cinema_posters_east: () => posterFrames(["codigo_cero", "marea_alta", "volcan"]),
   ceiling_disc_white: () => ceilingDisc("white"),
   ceiling_disc_red: () => ceilingDisc("red"),
   ceiling_disc_dark: () => ceilingDisc("dark"),
