@@ -639,11 +639,11 @@ function tvSet(piece: Piece, T: (g: Geo) => Geo, cy: number) {
 
 // ---- food court column ------------------------------------------------------------------------------------
 
-// The food court's round structural columns, as in reference/photos/foodcourt_second-floor.jpg: a 1 m column
+// The food court's round structural columns, as in reference/photos/foodcourt_second-floor.jpg: a 1.16 m column
 // clad in grey painted panels (their joints show as thin cover beads) from a brushed steel kick band up into a
 // cove at the 3.5 m ceiling, with the stuck-on signs of a food court (the red tray sign, a paper no-smoking notice)
 // and, on some, a TV on a tilt bracket at the top, facing +x. The origin is the column's centre on the floor.
-const FC = { r: 0.5, ceil: 3.5, cy: 2.95, tilt: -0.1 };
+const FC = { r: 0.58, ceil: 4.2, cy: 3.3, tilt: -0.1 }; // ceil: FOODCOURT_CEIL_H in scripts/blockout/config.mts
 
 /** A grid on the column's surface, `out` beyond it: angles a0..a1 (from +x towards +z), heights y0..y1. */
 function onColumn(out: number, a0: number, a1: number, y0: number, y1: number, cols = 8): V3[][] {
@@ -661,7 +661,7 @@ function wrappedPlate(a: number, w: number, y0: number, y1: number, out: number,
 
 function foodcourtColumn(tv: boolean): Piece {
   const { r: R, ceil, cy, tilt } = FC;
-  const piece: Piece = { parts: {}, collider: { hx: 0.45, hz: 0.45, h: ceil }, radius: 0.75, refine: 0.5, farError: 0.02, coarse: {} };
+  const piece: Piece = { parts: {}, collider: { hx: 0.53, hz: 0.53, h: ceil }, radius: 0.85, refine: 0.5, farError: 0.02, coarse: {} };
   // the brushed steel kick band, its rolled top edge and its screws
   part(piece, "brushed", lathe(0, 0, [[R - 0.01, 0], [R + 0.012, 0], [R + 0.014, 0.004], [R + 0.014, 0.142], [R + 0.011, 0.148], [R - 0.01, 0.15]], 48));
   for (let k = 0; k < 8; k++) {
@@ -670,12 +670,12 @@ function foodcourtColumn(tv: boolean): Piece {
   }
   // the shaft, and the plaster cove flaring into the ceiling
   // (two lathes: one surface's facing is decided at its middle ring, and the cove's underside would flip the shaft)
-  part(piece, "shop_paint", lathe(0, 0, [[R, 0.148], [R, 1.2], [R, 2.3], [R, 3.38]], 48));
-  part(piece, "shop_paint", lathe(0, 0, [[R, 3.38], [R + 0.006, 3.41], [R + 0.02, 3.45], [R + 0.045, 3.485], [R + 0.07, ceil + 0.02]], 48));
+  part(piece, "shop_paint", lathe(0, 0, [[R, 0.148], [R, 1.4], [R, 2.7], [R, ceil - 0.12]], 48));
+  part(piece, "shop_paint", lathe(0, 0, [[R, ceil - 0.12], [R + 0.006, ceil - 0.09], [R + 0.02, ceil - 0.05], [R + 0.045, ceil - 0.015], [R + 0.07, ceil + 0.02]], 48));
   // the cladding's four joints, thin cover beads from the band to the cove
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-    fine(piece, "shop_paint", placed(softBox(R - 0.004, R + 0.0035, 0.15, 3.39, -0.011, 0.011, { r: 0.003, e: 0.002, steps: 1, corner: 1 }), -a, 0, 0, 0));
+    fine(piece, "shop_paint", placed(softBox(R - 0.004, R + 0.0035, 0.15, ceil - 0.11, -0.011, 0.011, { r: 0.003, e: 0.002, steps: 1, corner: 1 }), -a, 0, 0, 0));
   }
   // the red "Por favor, recogé tu bandeja" sign (its lettering suggested by white strips and three chevrons) and,
   // under it, a paper no-smoking notice taped on, both on the side away from the TV
@@ -699,17 +699,100 @@ function foodcourtColumn(tv: boolean): Piece {
     for (const s of [-1, 1]) {
       part(piece, "mount", softBox(R - 0.014, R + 0.012, cy - 0.32, cy + 0.32, s * 0.1 - 0.025, s * 0.1 + 0.025, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
       for (const y of [cy - 0.27, cy + 0.27]) fine(piece, "chrome", oriented(boltHead(0.008), [1, 0, 0], [R + 0.012, y, s * 0.1]));
-      for (const y of [cy - 0.12, cy + 0.12]) part(piece, "mount", softBox(R + 0.01, 0.585, y - 0.02, y + 0.02, s * 0.1 - 0.012, s * 0.1 + 0.012, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
-      fine(piece, "chrome", oriented(boltHead(0.008), [0, 0, s], [0.575, cy, s * 0.112]));
+      for (const y of [cy - 0.12, cy + 0.12]) part(piece, "mount", softBox(R + 0.01, R + 0.085, y - 0.02, y + 0.02, s * 0.1 - 0.012, s * 0.1 + 0.012, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+      fine(piece, "chrome", oriented(boltHead(0.008), [0, 0, s], [R + 0.075, cy, s * 0.112]));
     }
-    part(piece, "mount", softBox(0.56, 0.59, cy - 0.15, cy + 0.15, -0.112, 0.112, { r: 0.008, e: 0.005, steps: 1, corner: 2 })); // the tilt head
-    tvSet(piece, (g) => tiltedZ(placed(g, 0, 0.678, 0, 0), tilt, 0.575, cy), cy);
+    part(piece, "mount", softBox(R + 0.06, R + 0.09, cy - 0.15, cy + 0.15, -0.112, 0.112, { r: 0.008, e: 0.005, steps: 1, corner: 2 })); // the tilt head
+    tvSet(piece, (g) => tiltedZ(placed(g, 0, R + 0.178, 0, 0), tilt, R + 0.075, cy), cy);
     // the cable: out of the set's back, down to a raceway that runs up the column into the ceiling
     const ra = 0.62;
     const [rx, rz] = [Math.cos(ra) * R, Math.sin(ra) * R];
-    part(piece, "shop_paint", placed(softBox(R - 0.005, R + 0.016, cy - 0.35, 3.39, -0.018, 0.018, { r: 0.005, e: 0.004, steps: 1, corner: 2 }), -ra, 0, 0, 0));
-    part(piece, "mount", tubePath([[0.6, cy - 0.05, 0.3], [0.58, cy - 0.3, 0.3], [rx + 0.04, cy - 0.42, rz + 0.02], [rx + 0.012, cy - 0.35, rz + 0.008]], 0.005, 0.005, 6, 10));
+    part(piece, "shop_paint", placed(softBox(R - 0.005, R + 0.016, cy - 0.35, ceil - 0.11, -0.018, 0.018, { r: 0.005, e: 0.004, steps: 1, corner: 2 }), -ra, 0, 0, 0));
+    part(piece, "mount", tubePath([[R + 0.1, cy - 0.05, 0.3], [R + 0.08, cy - 0.3, 0.3], [rx + 0.04, cy - 0.42, rz + 0.02], [rx + 0.012, cy - 0.35, rz + 0.008]], 0.005, 0.005, 6, 10));
   }
+  return piece;
+}
+
+// ---- food court ceiling ---------------------------------------------------------------------------------
+
+// The food court's ceiling, as in reference/photos/foodcourt_second-floor.jpg: round suspended discs at different
+// heights, some overlapping, each with a ring of downlights in its underside: plain light ones, red ones, dark brown
+// ones, and a big ring whose middle rises into a cove (lit in the day; off for the night). Between them the smooth
+// ceiling is dotted with small downlights (ceiling_downlight). They hang from the food courts' 4.2 m ceiling: overhead pieces.
+const CEIL = 4.2; // FOODCOURT_CEIL_H in scripts/blockout/config.mts
+
+/** A flat ring (an annulus, or a disc when rIn is 0) at height y, facing down or up. */
+function flatRing(rIn: number, rOut: number, y: number, down: boolean, sides = 64): Geo {
+  const ring = (r: number) => Array.from({ length: sides }, (_, k): V3 => [Math.cos((k / sides) * Math.PI * 2) * r, y, Math.sin((k / sides) * Math.PI * 2) * r]);
+  return loft([ring(rIn), ring((rIn + rOut) / 2), ring(rOut)], true, [0, y + (down ? 1 : -1), 0]); // it faces away from that point
+}
+/** g with its faces turned the other way (an inside surface from a lathe, which faces out). */
+function flipped(g: Geo): Geo {
+  const out = new Geo();
+  out.pos.push(...g.pos);
+  for (const n of g.nrm) out.nrm.push(-n);
+  for (let i = 0; i < g.idx.length; i += 3) out.idx.push(g.idx[i], g.idx[i + 2], g.idx[i + 1]);
+  return out;
+}
+/** A recessed downlight, its face at height y (facing down), centred at (x, z): a trim ring round a dark lens. */
+function downlight(piece: Piece, x: number, y: number, z: number, near = true) {
+  const add = near ? fine : part;
+  add(piece, "lamp", placed(flatRing(0.047, 0.078, y, true, 20), 0, x, 0, z));
+  add(piece, "lamp", placed(lathe(0, 0, [[0.078, y], [0.078, y + 0.005]], 20), 0, x, 0, z));
+  add(piece, "display", placed(flatRing(0, 0.047, y + 0.001, true, 16), 0, x, 0, z));
+}
+
+type DiscStyle = "white" | "red" | "dark" | "cove";
+const DISCS: Record<DiscStyle, { r: number; drop: number; t: number; face: string; under: string; inner?: number }> = {
+  white: { r: 1.6, drop: 0.45, t: 0.18, face: "disc_white", under: "disc_white" },
+  red: { r: 1.25, drop: 0.3, t: 0.14, face: "disc_red", under: "disc_red" },
+  dark: { r: 1.45, drop: 0.7, t: 0.16, face: "disc_dark", under: "disc_dark" },
+  cove: { r: 2.1, drop: 0.15, t: 0.2, face: "disc_white", under: "disc_white", inner: 1.3 },
+};
+
+function ceilingDisc(style: DiscStyle): Piece {
+  const { r: R, drop, t, face, under, inner } = DISCS[style];
+  const top = CEIL - drop;
+  const bottom = top - t;
+  const piece: Piece = { parts: {}, collider: { hx: R, hz: R, h: CEIL }, radius: R, overhead: true, refine: 0.6, farError: 0.03, coarse: {} };
+  part(piece, face, lathe(0, 0, [[R, bottom], [R, top]], 96)); // the fascia
+  part(piece, under, flatRing(inner ?? 0, R, bottom, true, 96)); // the underside
+  // a thin aluminium trim round its top edge, and a shadow line round the foot of the fascia
+  fine(piece, "alu", lathe(0, 0, [[R + 0.004, top - 0.018], [R + 0.004, top]], 96));
+  fine(piece, "alu", flatRing(R, R + 0.004, top - 0.018, true, 96));
+  fine(piece, face, lathe(0, 0, [[R - 0.006, bottom + 0.012], [R - 0.006, bottom + 0.022]], 96));
+  fine(piece, face, flatRing(R - 0.006, R, bottom + 0.022, true, 96));
+  fine(piece, face, flatRing(R - 0.006, R, bottom + 0.012, false, 96));
+  if (inner) {
+    // the cove: the middle rises to the ceiling; a lip inside the rim hides the light strip, and the recess is lighter
+    part(piece, face, flipped(lathe(0, 0, [[inner, bottom], [inner, CEIL - 0.004]], 96)));
+    part(piece, "disc_cove", flatRing(0, inner, CEIL - 0.004, true, 96));
+    fine(piece, face, flatRing(inner - 0.1, inner, top - 0.02, true, 96));
+    fine(piece, face, flipped(lathe(0, 0, [[inner - 0.1, top - 0.06], [inner - 0.1, top - 0.02]], 96)));
+    fine(piece, "lamp", flatRing(inner - 0.09, inner - 0.02, top - 0.06, false, 96)); // the light strip, on the lip
+  } else {
+    // the hangers: three rods from its top up to the ceiling
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + 0.4;
+      fine(piece, "steel", tubePath([[Math.cos(a) * R * 0.6, top, Math.sin(a) * R * 0.6], [Math.cos(a) * R * 0.6, CEIL, Math.sin(a) * R * 0.6]], 0.006, 0.006, 6, 1));
+    }
+  }
+  // the downlights: a ring of them, and an inner ring on the larger discs (the cove's sit on its ring)
+  const rings = inner ? [(inner + R) / 2] : [R * 0.62];
+  for (const rr of rings) {
+    const n = Math.max(4, Math.round((Math.PI * 2 * rr) / 1.0));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + rr;
+      downlight(piece, Math.cos(a) * rr, bottom - 0.004, Math.sin(a) * rr);
+    }
+  }
+  return piece;
+}
+
+/** One of the small downlights dotted over the ceiling between the discs. */
+function ceilingDownlight(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.08, hz: 0.08, h: CEIL }, radius: 0.1, overhead: true };
+  downlight(piece, 0, CEIL - 0.006, 0, false);
   return piece;
 }
 
@@ -861,6 +944,11 @@ export const PIECES: Record<string, () => Piece> = {
   cinema_counter_popcorn: () => cinemaCounter("popcorn"),
   cinema_counter_drinks: () => cinemaCounter("drinks"),
   queue_posts: queuePosts,
+  ceiling_disc_white: () => ceilingDisc("white"),
+  ceiling_disc_red: () => ceilingDisc("red"),
+  ceiling_disc_dark: () => ceilingDisc("dark"),
+  ceiling_disc_cove: () => ceilingDisc("cove"),
+  ceiling_downlight: ceilingDownlight,
   chair_loose: chairLoose,
   table_set: tableSet,
   bench_red: bench,

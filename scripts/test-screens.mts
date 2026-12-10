@@ -43,7 +43,7 @@ for (const [name, places] of Object.entries(SCREEN_PLACES)) {
   // placing: a column TV turned to face north has its screen north of the column, facing north
   const spots = screenSpots({ foodcourt_column_tv: [10, FLOOR_H, -20, Math.PI / 2] }, FLOOR_H);
   const s = spots[0];
-  check("a placed screen is in front of its piece, facing the piece's way", spots.length === 1 && Math.abs(s.x - 10) < 1e-6 && s.y > 20.6 && s.y < 20.75 && s.floor === 1 && Math.abs(s.heading - Math.PI / 2) < 1e-9, `${s.x.toFixed(2)}, ${s.y.toFixed(2)}`);
+  check("a placed screen is in front of its piece, facing the piece's way", spots.length === 1 && Math.abs(s.x - 10) < 1e-6 && Math.abs(s.y - 20 - SCREEN_PLACES.foodcourt_column_tv[0].x) < 1e-6 && s.floor === 1 && Math.abs(s.heading - Math.PI / 2) < 1e-9, `${s.x.toFixed(2)}, ${s.y.toFixed(2)}`);
   check("in front of it counts, behind it does not", inFront(s, 10, 25) && !inFront(s, 10, 15));
 }
 

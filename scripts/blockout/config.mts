@@ -8,6 +8,10 @@ export const NX = 300; // 150 m
 export const NY = 420; // 210 m
 export const FLOOR_H = 5;
 export const CEIL_H = 3.5;
+/** The food courts' ceiling is higher (food court photo): their discs hang from it. Where it meets a lower ceiling
+ *  (the balcony, the halls) a soffit steps down. */
+export const FOODCOURT_CEIL_H = 4.2;
+export const ceilFor = (kind: string) => (kind === "foodcourt" ? FOODCOURT_CEIL_H : CEIL_H);
 export const ROOF_Y = 20;
 export const RAIL_H = 1.1;
 // Meshes the player collides with (walls, glass, rails, stairs and their steel and columns). Keep in sync with src/engine/runtime.ts.

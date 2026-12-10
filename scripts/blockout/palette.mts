@@ -16,6 +16,7 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   floor_bath: { color: hex("#7f8a88"), rough: 0.35, double: true },
   floor_garage: { color: hex("#817c77"), rough: 0.95, double: true }, // patched concrete
   ceilings: { color: hex("#9a9890"), rough: 0.9, double: true },
+  ceiling_smooth: { color: hex("#a8a397"), rough: 0.9, double: true }, // the food courts: smooth painted ceiling
   slab: { color: hex("#a8a59c"), rough: 0.92 }, // the edge band of a floor structure, plaster like the walls
   roof: { color: hex("#797872"), rough: 0.8 }, // painted steel truss
   walls: { color: hex("#a8a59c"), rough: 0.92 }, // near-white plaster, slightly warm
@@ -60,5 +61,9 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   mos_red: { color: hex("#a3231a"), rough: 0.15 },
   mos_white: { color: hex("#d8d4ca"), rough: 0.15 },
   mos_black: { color: hex("#18181a"), rough: 0.15 },
+  disc_white: { color: hex("#b4afa4"), rough: 0.8 }, // the food court's suspended ceiling discs: painted gypsum
+  disc_red: { color: hex("#a5281d"), rough: 0.6 },
+  disc_dark: { color: hex("#3d3532"), rough: 0.7 },
+  disc_cove: { color: hex("#c2bba9"), rough: 0.9 }, // the recess in the middle of a cove ring, lit in the day
   led_red: { color: hex("#5a0a06"), rough: 0.3, glow: [1, 0.04, 0.02] }, // a standby light, on all night
 };

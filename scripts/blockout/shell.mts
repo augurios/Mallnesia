@@ -1,4 +1,4 @@
-import { CELL, NX, NY, FLOOR_H, CEIL_H, ROOF_Y, RAIL_H, EMPTY, WALK, HOLE } from "./config.mts";
+import { CELL, NX, NY, FLOOR_H, CEIL_H, FOODCOURT_CEIL_H, ceilFor, ROOF_Y, RAIL_H, EMPTY, WALK, HOLE } from "./config.mts";
 import { type Floor, floors, at, kindAt, outsideMask } from "./grid.mts";
 import { flatRun } from "./geo.mts";
 import { type Dir, type Edge, wallRuns } from "./walls.mts";
@@ -38,10 +38,11 @@ floors.forEach((f, fi) => {
     let runStart = -1;
     let runMat = "";
     let runOpen = false;
+    let runCeil = "ceilings";
     const flush = (end: number) => {
       if (runStart >= 0) {
         flatRun(runMat, runStart, end, j, y0, true);
-        if (runMat !== "floor_atrium" && !runOpen) flatRun("ceilings", runStart, end, j, y0 + CEIL_H, false);
+        if (runMat !== "floor_atrium" && !runOpen) flatRun(runCeil, runStart, end, j, y0 + (runCeil === "ceiling_smooth" ? FOODCOURT_CEIL_H : CEIL_H), false);
       }
       runStart = -1;
     };
@@ -56,11 +57,13 @@ floors.forEach((f, fi) => {
       }
       const kk = i < NX ? f.kind[j * NX + i] : "";
       const open = mat !== "" && (isOpenCeiling(f, fi, i, j) || kk === "stairzone" || kk === "stairzone_o" || kk === "bridge" || (kk === "stair_landing_o" && fi === 2));
-      if (mat !== runMat || open !== runOpen || mat === "") {
+      const ceil = kk === "foodcourt" ? "ceiling_smooth" : "ceilings"; // the food courts' ceiling is smooth (food court photo)
+      if (mat !== runMat || open !== runOpen || ceil !== runCeil || mat === "") {
         flush(i);
         if (mat) runStart = i;
         runMat = mat;
         runOpen = open;
+        runCeil = ceil;
       }
     }
 
@@ -84,7 +87,7 @@ floors.forEach((f, fi) => {
             const above = floors[fi + 1];
             const ak = kindAt(above, i, j);
             if (at(above, i, j) === WALK && ak !== "stairzone" && ak !== "stairzone_o")
-              edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "slab", y0: y0 + CEIL_H, h: FLOOR_H - CEIL_H });
+              edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "slab", y0: y0 + ceilFor(k), h: FLOOR_H - ceilFor(k) });
           }
           const lintel = () => {
             // lintel where an open-ceiling hall meets a room that keeps its dropped ceiling
@@ -92,6 +95,9 @@ floors.forEach((f, fi) => {
               edges.push({ dir: d, i, j, mat: "walls", y0: y0 + CEIL_H, h: ROOF_Y - y0 - CEIL_H });
           };
           if (nc === WALK) {
+            // the food court's higher ceiling steps down to its neighbours' (the balcony, the halls) in a soffit
+            if (k === "foodcourt" && nk !== "foodcourt" && !isZone(nk) && nk !== "void" && nk !== "bridge" && !isOpenCeiling(f, fi, i + di, j + dj))
+              edges.push({ dir: d, i, j, mat: "walls", y0: y0 + ceilFor(nk), h: FOODCOURT_CEIL_H - ceilFor(nk) });
             if (!zone && isZone(nk)) {
               // A hall (or the atrium floor) beside a stair tower. The hall-end landing is a doorway on
               // every floor; along the flights it is glass rail (the base is open, see the garden).
@@ -109,7 +115,7 @@ floors.forEach((f, fi) => {
           }
           // A tower is one tall room, no slab between floors; on floor 3 it goes on up to the sealed floor 4 (y 15 to 18.5).
           const towerH = floorNo === 3 ? FLOOR_H + CEIL_H : FLOOR_H;
-          const wallH = k === "stairzone_o" && floorNo === 3 ? ROOF_Y - y0 : k === "stairzone" || (k === "stair_landing" && floorNo === 3) ? towerH : nearVoid ? FLOOR_H : open ? ROOF_Y - y0 : CEIL_H;
+          const wallH = k === "stairzone_o" && floorNo === 3 ? ROOF_Y - y0 : k === "stairzone" || (k === "stair_landing" && floorNo === 3) ? towerH : nearVoid ? FLOOR_H : open ? ROOF_Y - y0 : ceilFor(k);
           // Along a stair's open sides there is no floating pane of glass at floor level (it would hang in the
           // middle of the flights): the stair has its own balustrades, and an invisible barrier keeps people out.
           // The bridge: a deep white beam under the deck edge. Along its curved edge the beam and the glass are

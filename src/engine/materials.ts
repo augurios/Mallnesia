@@ -6,7 +6,7 @@ import * as THREE from "three";
 // plaster grain, skirting and corner darkening on the walls, panel joints on the ceilings, stains on the
 // concrete. Roughness varies with the pattern so the flashlight picks out grout, inserts and polish.
 
-type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed";
+type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed";
 
 const KINDS: Record<string, Kind> = {
   floors: "porcelain",
@@ -14,6 +14,7 @@ const KINDS: Record<string, Kind> = {
   floor_bath: "tile",
   floor_garage: "concrete",
   ceilings: "panels",
+  ceiling_smooth: "smoothceil", // the food courts: painted, no tile grid (food court photo)
   walls: "plaster",
   slab: "plaster",
   doors: "plaster", // the same pattern as the walls: a closed secret door has to vanish into them
@@ -46,6 +47,11 @@ const KINDS: Record<string, Kind> = {
   mos_red: "glazed",
   mos_white: "glazed",
   mos_black: "glazed",
+  // the food court ceiling discs: painted gypsum
+  disc_white: "plaster",
+  disc_red: "plaster",
+  disc_dark: "plaster",
+  disc_cove: "plaster",
 };
 
 // Baked ambient occlusion (scripts/blockout/ao.mts): one pixel per 0.5 m plan cell, the floors stacked, 255 = open.
@@ -53,7 +59,7 @@ const KINDS: Record<string, Kind> = {
 // the map has loaded it is one white pixel, so nothing changes.
 const AO_CELL = 0.5;
 const AO_SIZE = { x: 300, y: 420, floors: 3 }; // keep in sync with scripts/blockout/config.mts
-const AO_STRENGTH: Partial<Record<Kind, number>> = { porcelain: 1, porcelain45: 1, tile: 1, concrete: 1, panels: 0.6 };
+const AO_STRENGTH: Partial<Record<Kind, number>> = { porcelain: 1, porcelain45: 1, tile: 1, concrete: 1, panels: 0.6, smoothceil: 0.6 };
 // Stair treads sample the same map, by material name (the columns share their look but must not be darkened by the cell they stand in).
 const AO_BY_MATERIAL: Record<string, number> = { stairs: 0.85 };
 const white = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
@@ -159,6 +165,16 @@ const COLOR: Record<Kind, string> = {
     float seam = 1.0 - smoothstep(0.01, 0.03, min(abs(fract(vWPos.x / 4.0 - 0.5) - 0.5), abs(fract(vWPos.z / 4.0 - 0.5) - 0.5)) * 4.0);
     diffuseColor.rgb *= 1.0 - 0.4 * seam;
     gGrout = stain * 0.3;
+  }`,
+  smoothceil: /* glsl */ `
+  {
+    // smooth painted board: barely-there mottling, the odd faint joint between boards (1.2 x 2.4 m), a few old stains
+    diffuseColor.rgb *= 0.94 + 0.08 * fbm(vWPos * 1.3);
+    vec2 g = vec2(vWPos.x / 1.2, vWPos.z / 2.4); vec2 f = fract(g);
+    float joint = 1.0 - smoothstep(0.0, 0.006, min(min(f.x, 1.0 - f.x) * 1.2, min(f.y, 1.0 - f.y) * 2.4));
+    diffuseColor.rgb *= 1.0 - 0.08 * joint;
+    float stain = smoothstep(0.66, 0.84, fbm(vWPos * 0.4 + 7.3));
+    diffuseColor.rgb *= 1.0 - 0.25 * stain;
   }`,
   panels: /* glsl */ `
   {
@@ -409,6 +425,7 @@ const BACK: Partial<Record<Kind, string>> = {
   tile: SLAB,
   concrete: SLAB,
   panels: "vec3(0.12, 0.12, 0.13)", // the top of a ceiling, seen from the floor above
+  smoothceil: "vec3(0.12, 0.12, 0.13)",
 };
 
 const ROUGHNESS: Partial<Record<Kind, string>> = {

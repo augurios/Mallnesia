@@ -43,7 +43,7 @@ export interface ScreenSpot {
  * Where the screens are on each kit piece (scripts/kit/pieces.mts), in the piece's own frame (x forward, y up, z to
  * the side; the face looks along +x, tilted down by `tilt`). Keep in step with the pieces.
  */
-const TV_PIVOT = [0.575, 2.95]; // foodcourtColumn: the tilt head (x, y); the set's screen centre before the tilt is 0.1046 m in front, 4 mm up
+const TV_PIVOT = [0.655, 3.3]; // foodcourtColumn: the tilt head (x, y); the set's screen centre before the tilt is 0.1046 m in front, 4 mm up
 const TV_TILT = 0.1;
 const tvCentre = (): [number, number] => {
   const [dx, dy] = [0.1046, 0.004];

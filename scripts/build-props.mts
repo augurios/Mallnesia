@@ -31,7 +31,7 @@ const REFINE = 0.3; // longest edge on a kit piece before the wear bake (meters)
 const FAR_ERROR = 0.01;
 
 type Scatter = { piece: string; floors: number[]; area?: string; box?: [number, number, number, number]; spacing: [number, number]; jitter?: number; turn?: number; skip?: number; aisle?: number; seed: number; wall?: boolean; max?: number; kinds?: string[] };
-type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number };
+type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number; beside?: boolean };
 type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[] };
 const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { fronts?: Fronts[]; scatter: Scatter[]; place: Place[] };
 const doors = (JSON.parse(readFileSync(`${PLANS}/secret_doors.json`, "utf8")) as { doors: { floor: number; x: number; y: number }[] }).doors;
@@ -128,7 +128,8 @@ const fronts: { floor: number; x0: number; y0: number; x1: number; y1: number }[
 /** The wall edges the shop fronts cover ("floor:i:j:dx:dy", from the hall cell), so no wall piece is set against one. */
 const coveredEdges = new Set<string>();
 /** `toWall` is the plan direction of the wall behind a wall piece: cells on or past its back plane are not checked. */
-function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: number, aisle: number, toWall?: [number, number]): boolean {
+/** `beside`: it stands against a piece already placed (a tray stand against a column), so it may touch it. */
+function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: number, aisle: number, toWall?: [number, number], beside = false): boolean {
   const tally = (counts[`${name} floor ${floor}`] ??= { placed: 0, dropped: {} });
   const drop = (why: string) => {
     tally.dropped[why] = (tally.dropped[why] ?? 0) + 1;
@@ -140,6 +141,7 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
   if (piece.overhead) {
     // above head height: only the floor under it has to be open; it may hang over tables and benches
     if (at(f, Math.floor(x / CELL), Math.floor(y / CELL)) !== WALK) return drop("not over open floor");
+    if (isZone(kindAt(f, Math.floor(x / CELL), Math.floor(y / CELL)))) return drop("over a stair"); // open to the floor above
     (instances[name] ??= []).push(+x.toFixed(3), (floor - 1) * FLOOR_H, +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4));
     tally.placed++;
     return true;
@@ -155,7 +157,7 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
       if (isZone(kindAt(f, i, j))) return drop("near a stair");
     }
   if (doors.some((d) => d.floor === floor && Math.hypot(d.x - x, d.y - y) < 3)) return drop("near a secret door");
-  if (placed.some((o) => o.floor === floor && Math.hypot(o.x - x, o.y - y) < o.radius + piece.radius)) return drop("on another piece");
+  if (!beside && placed.some((o) => o.floor === floor && Math.hypot(o.x - x, o.y - y) < o.radius + piece.radius)) return drop("on another piece");
   const reach = piece.radius + 0.1;
   if (fronts.some((b) => b.floor === floor && x > b.x0 - reach && x < b.x1 + reach && y > b.y0 - reach && y < b.y1 + reach)) return drop("against a shop front");
   placed.push({ floor, x, y, radius: piece.radius });
@@ -284,7 +286,7 @@ function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number,
 
 for (const rule of data.fronts ?? []) placeFronts(rule);
 // single pieces next (the food court columns), so the scattered ones keep clear of them
-for (const p of data.place) tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9);
+for (const p of data.place) tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9, undefined, p.beside);
 
 for (const rule of data.scatter) {
   const next = rng(rule.seed);
