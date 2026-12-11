@@ -12,6 +12,7 @@ import { STAGE, STAGE_H, STAGE_FOOT } from "../../src/engine/stage.ts";
 import { band, boltHead, cap, cord, loft, oriented, plate, placed, rectPath, roundedLoop, softBox, sweep, tubePath, turned as lathe, warped } from "./soft.mts";
 import { importedGeo } from "./imported.mts";
 import { POSTERS } from "./posters.mts";
+import { MEMO, MEMO_SIZE } from "./memo.mts";
 
 export interface Piece {
   /** Geometry by material name (see scripts/blockout/palette.mts), or by part name for a `textured` part. */
@@ -896,6 +897,19 @@ function cinemaCounter(machine: "popcorn" | "drinks"): Piece {
   part(piece, "brushed", softBox(-hx, -hx + 0.66, 0.9, 0.94, -ez, ez, { r: 0.008, e: 0.006, steps: 2, corner: 2 }));
   for (let z = -ez + 0.5; z < ez; z += 0.5) fine(piece, "steel", softBox(-hx + 0.62, -hx + 0.625, 0.14, 0.86, z - 0.002, z + 0.002, { r: 0.001, e: 0.001, steps: 1, corner: 1 })); // door joints
   for (let z = -ez + 0.25; z < ez; z += 0.5) fine(piece, "brushed", tubePath([[-hx + 0.62, 0.78, z - 0.06], [-hx + 0.65, 0.78, z - 0.06], [-hx + 0.65, 0.78, z + 0.06], [-hx + 0.62, 0.78, z + 0.06]], 0.005, 0.005, 6, 3));
+  // the staff's memo, taped to a cupboard door under its pull, a little crooked, where someone crouching behind the
+  // counter has it in front of them (./memo.mts; the note that opens the first time the player hides here). Its
+  // picture's top left at the viewer's top left: the viewer faces -x, so their right is -z.
+  {
+    const [mw, mh] = MEMO_SIZE;
+    const [cy, cz, tilt] = [0.53, 0.26, (machine === "popcorn" ? -3 : 4) * (Math.PI / 180)];
+    const corner = (u: number, v: number): V3 => [-hx + 0.623, cy + v * Math.cos(tilt) + u * Math.sin(tilt), cz - u * Math.cos(tilt) + v * Math.sin(tilt)];
+    const g = new Geo();
+    const n: V3 = [1, 0, 0];
+    g.quadN(corner(-mw / 2, mh / 2), corner(mw / 2, mh / 2), corner(mw / 2, -mh / 2), corner(-mw / 2, -mh / 2), n, n, n, n, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    piece.parts.memo = g;
+    (piece.images ??= {}).memo = MEMO;
+  }
   // the mosaic on the back wall, 20 cm tiles from the back counter up to the soffit, in the stand's colours
   const rnd = rng(machine === "popcorn" ? 53 : 59);
   const tiles = ["mos_orange", "mos_orange", "mos_red", "mos_white", "mos_black", "mos_orange", "mos_red"];

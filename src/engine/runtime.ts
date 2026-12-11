@@ -40,7 +40,7 @@ import {
 import { createGarageView, type GarageView } from "./garage-view";
 import { CAMERAS, Monitoring, SECURITY, consoleInReach } from "./security";
 import { createSecurityView } from "./security-view";
-import { NOTES, noteInReach, type Note } from "./notes";
+import { NOTES, hideNote, noteInReach, type Note } from "./notes";
 import { createNotesView } from "./notes-view";
 import { FeedWatchers, Watchers, seatsFromProps } from "./watchers";
 import { createWatchersView } from "./watchers-view";
@@ -74,6 +74,7 @@ import { stageLift } from "./stage";
 import { FrameGovernor, pickInitialQuality } from "./auto-quality";
 import { QUALITY_LEVELS, QUALITY_PRESETS, isQualityLevel, loadAutoQuality, loadQuality, saveAutoQuality, saveQuality, type QualityLevel } from "./quality";
 import { loadView, normalizeView, saveView, type ViewSettings } from "./view";
+import { softenSpotFalloff } from "./spot-falloff";
 
 export interface PlayerStatus {
   floor: number;
@@ -151,6 +152,7 @@ const BOB_EASE = 8; // the bob fades in and out instead of snapping when the pla
 const MAX_DT = 0.05; // a long frame moves the player at most this much time, so a hitch never teleports the view
 const MOUSE_SPIKE = 400; // counts in one event: more is the browser glitching (seen in Chrome), not a hand
 const FLASH_INTENSITY = 60;
+const FLASH_NEAR = 4.5; // meters: the beam's falloff levels off closer than about this, so a wall up close never washes out (spot-falloff.ts)
 const FLASH_DRAIN = 1 / 120; // charge per second while on: 2 minutes of light
 const FLASH_RECHARGE = 1 / 90; // charge per second while off: 90 seconds to refill
 const FLASH_MIN_ON = 0.1; // can't switch on below this
@@ -210,6 +212,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   let view = loadView();
 
   renderer.toneMappingExposure = parseFloat(params.get("exposure") ?? "") || 1.6; // debug: ?exposure=<number>
+  const flashNear = parseFloat(params.get("flashnear") ?? "");
+  softenSpotFalloff(Number.isFinite(flashNear) ? flashNear : FLASH_NEAR); // debug: ?flashnear=<meters> (0: three's plain 1/d², the old look)
   const ambientLevel = parseFloat(params.get("ambient") ?? "");
   const isTouch = params.get("touch") === "1" || isTouchDevice({ coarsePointer: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, maxTouchPoints: navigator.maxTouchPoints, mobileUA: /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) }); // debug: ?touch=1 forces touch mode
   const touchMove = { forward: 0, strafe: 0, run: false };
@@ -409,10 +413,21 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const notesView = createNotesView(NOTES);
   scene.add(notesView.object);
   let reading: Note | null = null;
+  let wasHidden = false; // to open a hiding spot's note (HIDE_NOTES) the moment the player is in
   const closeNote = () => {
     if (!reading) return;
     reading = null;
     options.onNote?.(null);
+  };
+  /** Shows a note and marks it read. */
+  const openNote = (note: Note) => {
+    reading = note;
+    if (!progress.notesRead.includes(note.id)) {
+      progress.notesRead.push(note.id);
+      scouting.noteRead();
+      notesView.setRead(progress.notesRead);
+    }
+    options.onNote?.(es.notes[note.id] ?? { title: note.id, body: [] });
   };
   const girlMode = params.get("girl");
   const girlDirector = new GirlDirector();
@@ -675,15 +690,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       mallRoot.add(noiseWorld.object);
       clipMall(noiseWorld.object);
       styleBlockout(noiseWorld.object, QUALITY_PRESETS[quality].detail);
-      if (params.get("noiserest") === "1") {
-        // debug (screenshots, where time stands still): a chair tipped back, a bin on its side and a slid chair, already at rest 2 to 4 m ahead
-        const ahead = (d: number, side: number) => ({ x: player.x + -Math.sin(yaw) * d + Math.cos(yaw) * side, y: -player.z + Math.cos(yaw) * d + Math.sin(yaw) * side });
-        const mute = { onImpact: () => {}, onScrape: () => {}, walkable: () => true };
-        noiseWorld.spawn("chair_tip", { ...ahead(2.5, -0.8), heading: yawToHeading(yaw) + 0.5 }, floor, mute, () => true);
-        noiseWorld.spawn("bin_tip", { ...ahead(3.5, 0.9), heading: yawToHeading(yaw) - 0.8 }, floor, mute, () => true);
-        noiseWorld.spawn("chair_slide", { ...ahead(4.2, -0.2), heading: yawToHeading(yaw) + 2.4 }, floor, mute, () => true);
-        for (let i = 0; i < 300; i++) noiseWorld.update(1 / 60, mute);
-      }
       if (loadedProps) hiding.spots = spotsFromProps(loadedProps.instances, FLOOR_HEIGHT);
       if (loadedProps) watchers.seats = seatsFromProps(loadedProps.instances, FLOOR_HEIGHT); // the chairs and benches they can sit on
       const hideParam = params.get("hide");
@@ -734,6 +740,16 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       await girlIn;
       await warmUp();
       load.finish("warm");
+      if (params.get("noiserest") === "1" && noiseWorld) {
+        // debug (screenshots, where time stands still): a chair tipped back, a bin on its side and a slid chair, already
+        // at rest 2 to 4 m ahead. After the warm-up, which clears the loose objects it makes.
+        const ahead = (d: number, side: number) => ({ x: player.x + -Math.sin(yaw) * d + Math.cos(yaw) * side, y: -player.z + Math.cos(yaw) * d + Math.sin(yaw) * side });
+        const mute = { onImpact: () => {}, onScrape: () => {}, walkable: () => true };
+        noiseWorld.spawn("chair_tip", { ...ahead(2.5, -0.8), heading: yawToHeading(yaw) + 0.5 }, floor, mute, () => true);
+        noiseWorld.spawn("bin_tip", { ...ahead(3.5, 0.9), heading: yawToHeading(yaw) - 0.8 }, floor, mute, () => true);
+        noiseWorld.spawn("chair_slide", { ...ahead(4.2, -0.2), heading: yawToHeading(yaw) + 2.4 }, floor, mute, () => true);
+        for (let i = 0; i < 300; i++) noiseWorld.update(1 / 60, mute);
+      }
       announce();
       // the girl, now that the game is ready (only if she can appear: ?girl=off skips her)
       if (girlDirector.enabled && !girlIn) void girlView.load(prepareLate);
@@ -1378,14 +1394,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           velocity.set(0, 0);
           flashOn = false;
         } else if (note) {
-          reading = note;
-          if (!progress.notesRead.includes(note.id)) {
-            progress.notesRead.push(note.id);
-            scouting.noteRead();
-            notesView.setRead(progress.notesRead);
-          }
+          openNote(note);
           velocity.set(0, 0);
-          options.onNote?.(es.notes[note.id] ?? { title: note.id, body: [] });
         } else if (spot) {
           hiding.enter(spot, player.x, -player.z, yaw);
           flashOn = false; // hiding is done in the dark
@@ -1517,6 +1527,13 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     hideEye = pose ? pose.eye : EYE_HEIGHT;
     hideLift = pose ? pose.lift : 0;
     if (hiding.active) flashOn = false;
+    // The first time in behind the cinema stand's counter, the memo taped there opens by itself (notes.ts, HIDE_NOTES).
+    const hidden = hiding.state === "in";
+    if (hidden && !wasHidden && !reading && hiding.current) {
+      const id = hideNote(hiding.current.spot.id, progress.notesRead);
+      if (id) openNote({ id, floor, x: player.x, y: -player.z, yaw: 0 });
+    }
+    wasHidden = hidden;
     // The velocity eases toward what the keys ask for, so starting, stopping and turning a corner never jolt.
     const frozen = fail.locked || (guardScene?.controlLocked ?? false);
     const stand = fail.locked || reading !== null || monitoring.active || meet !== null || ended; // reading a note, watching the monitors, meeting the guard, the ending, or going down: no walking

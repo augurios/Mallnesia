@@ -1,7 +1,7 @@
 // Notes test: where the notes lie and what they say (src/engine/notes.ts, src/strings/es-CR.ts).
 // Run: npm run test:notes   (the placement check needs npm run assets)
 import { existsSync, readFileSync } from "node:fs";
-import { NOTES, NOTE_REACH, noteInReach } from "../src/engine/notes.ts";
+import { HIDE_NOTES, NOTES, NOTE_REACH, hideNote, noteInReach } from "../src/engine/notes.ts";
 import { es } from "../src/strings/es-CR.ts";
 import { NavGrid, type NavData } from "../src/engine/nav.ts";
 
@@ -11,9 +11,10 @@ const check = (name: string, ok: boolean, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`);
 };
 
-check("note ids are unique", new Set(NOTES.map((n) => n.id)).size === NOTES.length);
-check("every note has a title and at least two lines of text", NOTES.every((n) => es.notes[n.id]?.title && (es.notes[n.id]?.body.length ?? 0) >= 2));
-check("no text without a note", Object.keys(es.notes).every((id) => NOTES.some((n) => n.id === id)));
+const ids = [...NOTES, ...HIDE_NOTES].map((n) => n.id);
+check("note ids are unique", new Set(ids).size === ids.length);
+check("every note has a title and at least two lines of text", ids.every((id) => es.notes[id]?.title && (es.notes[id]?.body.length ?? 0) >= 2));
+check("no text without a note", Object.keys(es.notes).every((id) => ids.includes(id)));
 const all = Object.values(es.notes).flatMap((n) => [n.title, ...n.body]).join(" ");
 // content guidelines: no real names of the mall, its places or its businesses; nothing about suicide or real crimes
 const forbidden = ["San Pedro", "Montes de Oca", "suicid", "se mató", "se quitó la vida", "asesin", "balacera", "violación"];
@@ -30,6 +31,10 @@ check("notes are spread over the three floors", new Set(NOTES.map((n) => n.floor
   check("standing over it, any direction", noteInReach(NOTES, n.x + 0.2, n.y, n.floor, Math.PI)?.id === n.id);
   check("another floor", noteInReach(NOTES, n.x - 1.0, n.y, n.floor + 1, 0) === null);
 }
+// the memo inside the cinema's food stand: the first hide behind any counter bay opens it, once
+check("hiding behind the stand's counter opens the memo", hideNote("cinema_counter_popcorn#2", []) === "dulceria" && hideNote("cinema_counter_drinks#0", []) === "dulceria");
+check("only the first time", hideNote("cinema_counter_popcorn#2", ["dulceria"]) === null);
+check("not under a food court table", hideNote("table_set#4", []) === null);
 if (existsSync("public/models/nav.json")) {
   const nav = NavGrid.fromData(JSON.parse(readFileSync("public/models/nav.json", "utf8")) as NavData);
   check("every note lies on open floor", NOTES.every((n) => nav.walkable(n.floor, n.x, n.y)), NOTES.filter((n) => !nav.walkable(n.floor, n.x, n.y)).map((n) => n.id).join(", "));

@@ -45,6 +45,18 @@ export const es = {
     parqueo: { title: "Recado", body: ["Si en el parqueo suena el teléfono, contesten.", "No se queden mirando los letreros: esos números no son de aquí.", "Sigan el timbre."] },
     servicio: { title: "Nota de mantenimiento", body: ["Los pasillos grises abren en orden, uno detrás del otro.", "No fuercen ninguno. Esperen a que el edificio los deje pasar.", "La última puerta no se toca."] },
     miradas: { title: "Mensaje en una servilleta", body: ["Si alguien se queda mirando, mírelo de frente.", "Mientras usted lo ve, no se mueve.", "Nunca le dé la espalda para ver si lo siguen."] },
+    // Taped inside the cinema's food stand, read the first time the player hides behind the counter (HIDE_NOTES).
+    dulceria: {
+      title: "Memo pegado adentro de la dulcería",
+      body: [
+        "AL PERSONAL DE CIERRE (léanlo, no es broma):",
+        "Si después de la última función ven a una chiquita vestida de blanco, llorando y buscando a los papás, NO LA VEAN.",
+        "No se le acerquen ni le hablen de frente. Hagan como que no está, terminen y váyanse.",
+        "Si no los deja en paz, díganle sin voltear a verla que los papás ya se fueron. Dicen que así se va.",
+        "Y si la vieron, no se queden quietos. Sigan caminando.",
+        "— La jefa de turno",
+      ],
+    },
   } as Record<string, { title: string; body: string[] }>,
   radioBehind: "(radio) ...mire atrás... mire atrás...",
   monitorHelp: "← → o A D: cambiar de cámara · E o Esc: salir",

@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import { NOISE, Slide, Tip, type NoiseKind, type NoiseSpot } from "./night-noise";
+import { stageLift } from "./stage";
 import { FLOOR_HEIGHT } from "./walk";
 
 // The loose objects of the night-noise events: chairs and bins that tip over or slide across the floor
 // (night-noise.ts has the timing and the motions). Each is a clone of a kit piece's near meshes inside a pivot group
 // that the motion turns about the base edge. They stay where they land, so the player who goes to look finds them.
+// They stand on the ground where they are: the floor, or the cinema stand's stage and its steps (stage.ts), so a chair
+// that goes over up there lies on the platform, and one that slides off the edge drops a step at a time.
 
 export interface NoiseHooks {
   /** Hit the floor: world position (meters) and how hard, 0 to 1. */
@@ -50,6 +53,9 @@ function nearClone(piece: THREE.Object3D): THREE.Object3D {
   return copy;
 }
 
+/** The height of the ground under a plan point: the floor, or the stage's platform or step there. */
+const ground = (floor: number, x: number, y: number) => floor * FLOOR_HEIGHT + stageLift(floor, x, y);
+
 const PIECE: Record<NoiseKind, "chair" | "bin"> = { chair_tip: "chair", chair_slide: "chair", bin_tip: "bin" };
 
 export function createNoiseWorld(pieces: { chair: THREE.Object3D | null; bin: THREE.Object3D | null }): NoiseWorld {
@@ -83,7 +89,7 @@ export function createNoiseWorld(pieces: { chair: THREE.Object3D | null; bin: TH
       const l: Loose = { group, mesh, floor, x: spot.x, y: spot.y, heading: spot.heading, tip: null, slide: null, dir: new THREE.Vector2() };
       loose.push(l);
       const yaw = spot.heading; // chairs face the way they move or fall (backward falls add PI below)
-      const world = new THREE.Vector3(spot.x, floor * FLOOR_HEIGHT, -spot.y);
+      const world = new THREE.Vector3(spot.x, ground(floor, spot.x, spot.y), -spot.y);
       if (kind === "chair_slide") {
         mesh.rotation.y = yaw;
         group.position.copy(world);
@@ -114,10 +120,11 @@ export function createNoiseWorld(pieces: { chair: THREE.Object3D | null; bin: TH
           const d = l.slide.update(dt);
           const nx = l.x + Math.cos(l.heading) * d;
           const ny = l.y + Math.sin(l.heading) * d;
-          if (hooks.walkable(l.floor, nx, ny)) {
+          // a riser going up stops it like a wall; going down, it drops onto the lower step
+          if (hooks.walkable(l.floor, nx, ny) && ground(l.floor, nx, ny) <= l.group.position.y + 0.02) {
             l.x = nx;
             l.y = ny;
-            l.group.position.set(nx, l.floor * FLOOR_HEIGHT, -ny);
+            l.group.position.set(nx, ground(l.floor, nx, ny), -ny);
           } else {
             l.slide.speed = 0; // stopped against something
             hooks.onImpact(l.group.position.x, l.group.position.y + 0.2, l.group.position.z, 0.35);

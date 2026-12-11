@@ -53,3 +53,16 @@ export function noteInReach(notes: Note[], x: number, y: number, floor: number, 
 
 // A paper on the floor is below eye level: standing right over it the cone is wide, farther off it is narrower.
 const REACH_COS = (d: number) => (d < 0.9 ? -1 : REACH_CONE);
+
+/**
+ * Notes that open by themselves the first time the player hides at a kind of hiding spot (hiding.ts): the paper is part
+ * of the piece (the memo taped inside the cinema's food stand, scripts/kit/pieces.mts), so it has no place of its own
+ * and is never in reach on the floor. Read ones are saved with the others (`progress.notesRead`).
+ */
+export const HIDE_NOTES: { id: string; pieces: string[] }[] = [{ id: "dulceria", pieces: ["cinema_counter_popcorn", "cinema_counter_drinks"] }];
+
+/** The note to open now that the player is hidden at the spot (ids are `<piece>#<n>`), or null: none there, or read. */
+export function hideNote(spotId: string, read: string[]): string | null {
+  const piece = spotId.split("#")[0];
+  return HIDE_NOTES.find((n) => n.pieces.includes(piece) && !read.includes(n.id))?.id ?? null;
+}

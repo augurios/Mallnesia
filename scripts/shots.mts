@@ -96,6 +96,8 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "guard_opening", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&guard=now&shadow=off&ambient=2" },
   { name: "guard_opening_lit", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&guard=now&shadow=off&ambient=25" },
   // night-noise leftovers: a chair tipped over, a bin on its side, a chair slid away (?noiserest=1)
+  // the same on the cinema stand's stage (floor 3): they lie on the platform, not sunk to the concourse
+  { name: "noise_on_stage", floor: 3, x: 45, y: 162.6, yaw: 0, pitch: -14, extra: "&noiserest=1&noise=off&shadow=off&guard=off&girl=off&watchers=off&ambient=14" },
   { name: "noise_aftermath", floor: 2, x: 60, y: 14, yaw: 0, pitch: -8, extra: "&noiserest=1&noise=off&shadow=off&guard=off&ambient=14" },
   // the loading screen held at 45% (?loading=0.45), and a normal start to check the screen goes away by itself
   { name: "loading_screen", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&loading=0.45&guard=off" },
@@ -139,6 +141,10 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "office_doorway", floor: 3, x: 24, y: 162.5, yaw: 200, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8" },
   { name: "console", floor: 3, x: 21, y: 152.4, yaw: 180, pitch: -12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8" },
   { name: "console_flash", floor: 3, x: 21.3, y: 152.6, yaw: 190, pitch: -18, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  // the flashlight against a wall (the bank's west wall, floor 1) from 0.4 m, 1 m and 3 m: close must not wash out
+  { name: "flash_wall_04", floor: 1, x: 83.6, y: 22, yaw: 270, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "flash_wall_1m", floor: 1, x: 83, y: 22, yaw: 270, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "flash_wall_3m", floor: 1, x: 81, y: 22, yaw: 270, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "console_dark", floor: 3, x: 22.5, y: 156, yaw: 200, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "feed_lobby", floor: 3, x: 21, y: 152.4, yaw: 180, pitch: 0, extra: "&monitor=1&cam=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "feed_shadow", floor: 3, x: 21, y: 152.4, yaw: 180, pitch: 0, extra: "&monitor=1&cam=7&girl=off&watchers=off&shadow=off&guard=off&noise=off&shadowat=62,27" },
