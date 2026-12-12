@@ -226,6 +226,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     stats.style.cssText = "position:absolute;left:8px;bottom:8px;z-index:10;font:12px monospace;color:#9f9;background:#000a;padding:2px 6px;pointer-events:none";
     root.append(stats);
     renderer.info.autoReset = false; // the post passes render several times a frame: count them all
+    (window as unknown as { __mall?: object }).__mall = { scene, renderer }; // for scripts/frame-bench.mts (BREAKDOWN=1)
   }
   // Faint cool sky glow from above, darker blue-grey bounce from below (art doc: never pure black).
   const hemi = new THREE.HemisphereLight(0x4a5a78, 0x10141c, Number.isFinite(ambientLevel) ? ambientLevel : 2.4); // debug: ?ambient=<intensity>
@@ -502,7 +503,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const placeKey = (e: GarageEntrance, f: number) => `${e.id}:${f}`;
   type Seams = { opening: { x: number; y: number }[]; gaps: { x: number; y: number }[][]; occluders: Box[] };
   /** What the mall holds for one opening and floor: the dressing (the garage's first column, in the mall's frame), its collision, seams and rows. */
-  type StripPlace = { view: GarageView; boxes: Box[]; seams: Seams; rows: Set<number> };
+  type StripPlace = { view: GarageView; boxes: Box[]; seams: Seams; rows: Set<number>; floor: number };
   let strip: { group: THREE.Group; places: Map<string, StripPlace> } | null = null;
   const garageSeedParam = params.get("garageseed"); // debug: ?garageseed=random or a number; the default seed is fixed
   const garageSeed = garageSeedParam === "random" ? Math.floor(Math.random() * 1e9) : Number.isFinite(parseInt(garageSeedParam ?? "", 10)) ? parseInt(garageSeedParam ?? "", 10) : GARAGE.SEED;
@@ -794,7 +795,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     group.add(view.group);
     // what differs between the strip and the garage's column 0, and the walls both share that can hide it
     const seams: Seams = { ...stripSeams(layout, door), occluders: stripPart(layout, door, false).boxes.filter((b) => b.kind === "wall" || b.kind === "column") };
-    return { view, boxes: stripBoxes(part, e), seams, rows: stripRows(layout) };
+    return { view, boxes: stripBoxes(part, e), seams, rows: stripRows(layout), floor: f };
   }
   /** The whole garage behind an opening on a floor, built (hidden) the first time it is asked for. */
   function garageFor(e: GarageEntrance, f: number): Garage {
@@ -1720,7 +1721,13 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       const blk = stripHeld ? null : stripBlockAt(player.x, -player.z, GARAGE_ENTRANCE_DEPTH);
       if (blk && !seamInView(blk, floor, false, (s) => s.opening)) swapToGarage(blk, floor);
     }
-    if (strip && area === "mall") for (const p of strip.places.values()) p.view.update(now / 1000);
+    if (strip && area === "mall")
+      for (const p of strip.places.values()) {
+        // The strip is closed (walled blocks, a ceiling), so a copy on another floor can never be seen: only the ones
+        // within a storey of the player are drawn (both, on the stairs between two floors).
+        p.view.group.visible = Math.abs(player.y - p.floor * FLOOR_HEIGHT) < FLOOR_HEIGHT;
+        if (p.view.group.visible) p.view.update(now / 1000);
+      }
     if (rampPrep && area !== "garage") dropPrep(); // left the garage some other way (the strip, a fail's respawn)
     if (area === "garage" && garage) {
       const lay = garage.layout;
@@ -2135,7 +2142,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (area === "mall") {
       const lodDistance = Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance;
       props?.update(camera, lodDistance, preset.fogFar);
-      securityView.lod(camera, lodDistance);
+      securityView.lod(camera, lodDistance, preset.fogFar);
     }
     audio.setListener(player.x, player.y + EYE_HEIGHT, player.z, yaw);
     if (stats) renderer.info.reset();

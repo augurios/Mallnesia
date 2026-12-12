@@ -378,7 +378,8 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     const mesh = new THREE.InstancedMesh(geo, material, Math.max(1, list.length));
     list.forEach((l, k) => mesh.setMatrixAt(k, m4.makeTranslation(l.x, height, -l.y)));
     mesh.count = list.length;
-    mesh.frustumCulled = false;
+    mesh.visible = list.length > 0; // an empty one would still cost a draw call
+    mesh.computeBoundingSphere(); // around every instance, so three.js culls the whole set when none is in view
     mesh.renderOrder = order;
     group.add(mesh);
     return mesh;
@@ -462,7 +463,8 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
   };
   setLight(1);
 
-  // hanging signs
+  // hanging signs (the hangers of all of them in one mesh: one draw call)
+  const hangers: THREE.BufferGeometry[] = [];
   for (const s of layout.signs) {
     const w = s.kind === "level" ? 1.0 : 1.5;
     const h = w * (208 / 512);
@@ -474,12 +476,12 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     if (s.kind !== "stairs") {
       // two thin hangers to the ceiling
       for (const o of [-w * 0.4, w * 0.4]) {
-        const hanger = new THREE.Mesh(own(new THREE.CylinderGeometry(0.008, 0.008, layout.height - 2.15 - h / 2, 4)), own(new THREE.MeshBasicMaterial({ color: 0x222222 })));
-        hanger.position.set(s.x - Math.sin(s.facing) * o, 2.15 + h / 2 + (layout.height - 2.15 - h / 2) / 2, -(s.y + Math.cos(s.facing) * o));
-        group.add(hanger);
+        const hanger = new THREE.CylinderGeometry(0.008, 0.008, layout.height - 2.15 - h / 2, 4);
+        hangers.push(at(hanger, s.x - Math.sin(s.facing) * o, 2.15 + h / 2 + (layout.height - 2.15 - h / 2) / 2, -(s.y + Math.cos(s.facing) * o)));
       }
     }
   }
+  addMerged(hangers, new THREE.MeshBasicMaterial({ color: 0x222222 }));
 
   const flickerLevel = (t: number, phase: number) => {
     // mostly on, with short stutters and a few darker blinks

@@ -77,7 +77,9 @@ for (const [name, piece] of Object.entries(pieces)) {
       .setAttribute("POSITION", doc.createAccessor().setType("VEC3").setArray(new Float32Array(g.pos)).setBuffer(buffer))
       .setAttribute("NORMAL", doc.createAccessor().setType("VEC3").setArray(new Float32Array(g.nrm)).setBuffer(buffer))
       .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(g.idx)).setBuffer(buffer));
-    if (wear) prim.setAttribute("_WEAR", doc.createAccessor().setType("VEC3").setArray(new Float32Array(wear)).setBuffer(buffer));
+    // the bake's three numbers are all 0 to 1: one byte each (normalized, so the shader still reads 0 to 1) is a
+    // quarter of the size of floats, and finer than the bake itself
+    if (wear) prim.setAttribute("_WEAR", doc.createAccessor().setType("VEC3").setArray(Uint8Array.from(wear, (v) => Math.round(Math.min(1, Math.max(0, v)) * 255))).setNormalized(true).setBuffer(buffer));
     if (g.uv) {
       const uv = g.uv.slice(0, (g.pos.length / 3) * 2);
       while (uv.length < (g.pos.length / 3) * 2) uv.push(0);

@@ -3,7 +3,7 @@ import * as THREE from "three";
 // Kit pieces placed through the mall (see scripts/kit/pieces.mts and scripts/build-props.mts). Each piece is a
 // small GLB with one mesh per material, optionally a far version of each ("<material>_far" nodes, simplified
 // at build time), plus a "collider" mesh (material "barrier"). Every piece is drawn with two InstancedMeshes per
-// floor and material, near and far, so a few hundred tables cost a handful of draw calls. Each frame, update()
+// material, near and far, so a few hundred tables cost a handful of draw calls. Each frame, update()
 // sends every instance to near or far by its distance from the camera, or skips it when it is outside the view
 // or past the draw distance (in the fog). Every instance contributes its collider to the player's collision,
 // drawn or not. No DOM in here, so the walk test (scripts/test-walk.mts) builds props the same way the game does.
@@ -28,7 +28,7 @@ const STRIDE = 4;
 const LOD_HYSTERESIS = 1; // meters: a piece that went near stays near this much past the LOD distance, so it never flickers
 const FAR_SUFFIX = "_far";
 
-/** One version of a piece on one floor: its meshes share one matrix buffer, filled with the instances drawn. */
+/** One version of a piece: its meshes share one matrix buffer, filled with the instances drawn. */
 interface Level {
   meshes: THREE.InstancedMesh[];
   matrix: THREE.InstancedBufferAttribute;
@@ -37,7 +37,7 @@ interface Level {
   count: number;
 }
 
-/** One piece on one floor. */
+/** One piece, every instance of it. */
 interface Bucket {
   matrices: THREE.Matrix4[];
   /** World bounding sphere centres, one per instance; all share `radius`. */
@@ -70,14 +70,13 @@ export async function buildProps(manifest: PropsManifest, loadPiece: (url: strin
   group.name = "props";
   const colliders: THREE.BufferGeometry[] = [];
   const up = new THREE.Vector3(0, 1, 0);
-  const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const p = new THREE.Vector3();
   const one = new THREE.Vector3(1, 1, 1);
 
   const buckets: Bucket[] = [];
   // Until the first update every instance is drawn near (the walk test never calls update), and none far.
-  const level = (meshes: THREE.Mesh[], name: string, y: number, matrices: THREE.Matrix4[], filled: boolean): Level => {
+  const level = (meshes: THREE.Mesh[], name: string, matrices: THREE.Matrix4[], filled: boolean): Level => {
     const array = new Float32Array(matrices.length * 16);
     if (filled) matrices.forEach((mx, k) => mx.toArray(array, k * 16));
     const matrix = new THREE.InstancedBufferAttribute(array, 16);
@@ -85,7 +84,7 @@ export async function buildProps(manifest: PropsManifest, loadPiece: (url: strin
     for (const mesh of meshes) {
       const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, matrices.length);
       inst.count = out.count;
-      inst.name = `${name}:${mesh.name}@${y}`;
+      inst.name = `${name}:${mesh.name}`;
       inst.instanceMatrix = matrix; // shared by every material of this version
       inst.frustumCulled = false; // update() culls per instance
       group.add(inst);
@@ -94,13 +93,21 @@ export async function buildProps(manifest: PropsManifest, loadPiece: (url: strin
     return out;
   };
 
-  const used = Object.keys(manifest.pieces).filter((name) => manifest.instances[name]?.length).length;
+  // Every piece is requested at once (the browser queues them over its connections), so a slow connection is never
+  // idle between one piece and the next; they are still built one by one in the manifest's order, each as soon as it
+  // is in, so the result does not depend on which download finished first.
+  const used = Object.entries(manifest.pieces).filter(([name]) => manifest.instances[name]?.length);
   let loaded = 0;
-  for (const [name, url] of Object.entries(manifest.pieces)) {
+  const roots = used.map(([, url]) =>
+    loadPiece(url).then((root) => {
+      onProgress?.(++loaded, used.length);
+      return root;
+    }),
+  );
+  roots.forEach((r) => r.catch(() => {})); // a failure is reported by the await below; the others must not be unhandled meanwhile
+  for (const [k, [name]] of used.entries()) {
     const flat = manifest.instances[name];
-    if (!flat?.length) continue;
-    const root = await loadPiece(url);
-    onProgress?.(++loaded, used);
+    const root = await roots[k];
     const near: THREE.Mesh[] = [];
     const far: THREE.Mesh[] = [];
     const solid: THREE.Mesh[] = [];
@@ -117,25 +124,23 @@ export async function buildProps(manifest: PropsManifest, loadPiece: (url: strin
     }
     const sphere = box.getBoundingSphere(new THREE.Sphere());
 
-    // One bucket per floor (instances of a piece at the same height).
-    const byFloor = new Map<number, THREE.Matrix4[]>();
+    // One bucket for every instance of the piece, on all floors: update() culls each instance on its own, so
+    // splitting by floor would only add draw calls where two floors are in view (the atriums, the food court).
+    const matrices: THREE.Matrix4[] = [];
     for (let i = 0; i < flat.length; i += STRIDE) {
       q.setFromAxisAngle(up, flat[i + 3]);
-      m.compose(p.set(flat[i], flat[i + 1], flat[i + 2]), q, one);
-      (byFloor.get(flat[i + 1]) ?? byFloor.set(flat[i + 1], []).get(flat[i + 1])!).push(m.clone());
+      matrices.push(new THREE.Matrix4().compose(p.set(flat[i], flat[i + 1], flat[i + 2]), q, one));
     }
-    for (const [y, matrices] of byFloor) {
-      buckets.push({
-        matrices,
-        centers: matrices.map((mx) => sphere.center.clone().applyMatrix4(mx)),
-        radius: sphere.radius,
-        near: level(near, name, y, matrices, true),
-        far: far.length ? level(far, name, y, matrices, false) : null,
-        wasFar: new Uint8Array(matrices.length),
-      });
-      for (const mesh of solid)
-        for (const mx of matrices) colliders.push(worldCollider(mesh.geometry, mx));
-    }
+    buckets.push({
+      matrices,
+      centers: matrices.map((mx) => sphere.center.clone().applyMatrix4(mx)),
+      radius: sphere.radius,
+      near: level(near, name, matrices, true),
+      far: far.length ? level(far, name, matrices, false) : null,
+      wasFar: new Uint8Array(matrices.length),
+    });
+    for (const mesh of solid)
+      for (const mx of matrices) colliders.push(worldCollider(mesh.geometry, mx));
   }
 
   const frustum = new THREE.Frustum();

@@ -17,7 +17,8 @@ export interface SecurityView {
   load(prepare?: (model: THREE.Object3D) => Promise<void> | void): Promise<void>;
   update(seconds: number, glitch: number): void;
   /** Near or far versions of the models, by the camera's distance (the props' LOD rule). */
-  lod(camera: THREE.Camera, distance: number): void;
+  /** Near or far models by the camera's distance (meters); nothing at all past `drawDistance` (in the fog, like the kit pieces). */
+  lod(camera: THREE.Camera, distance: number, drawDistance: number): void;
   dispose(): void;
 }
 
@@ -175,9 +176,11 @@ export function createSecurityView(fetchModel?: (url: string) => Promise<Securit
         s.color.setRGB(0.08 * flicker, 0.5 * flicker, 0.28 * flicker);
       });
     },
-    lod(camera, distance) {
+    lod(camera, distance, drawDistance) {
+      const d = camera.position.distanceTo(root.getWorldPosition(scratch));
+      (model ?? standIn).visible = d < drawDistance + 3; // (3 m: about the office furniture's reach from its centre)
       if (!model) return;
-      const far = camera.position.distanceTo(root.getWorldPosition(scratch)) > distance;
+      const far = d > distance;
       if (far === showingFar) return;
       showingFar = far;
       nearFar[0].forEach((o) => (o.visible = !far));

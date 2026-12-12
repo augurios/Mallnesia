@@ -370,12 +370,15 @@ for (const t of TOWERS) {
 
 // Elevator shafts: dark glass faces (the "elev" material, set where the walls are built) with grey piers
 // between and beside the two shafts, as in the photos. The piers stand just in front of the atrium face.
+// The outer two reach 3 cm past the shaft's ends: on floors 2 and 3 the side hall's glass rail runs along that
+// line (x 78), and a pier face in the same plane as the glass flickered against it.
+const PIER_OUT = 0.03;
 export function buildElevatorPiers() {
 for (const id of ["a_elevators", "b_elevators"]) {
   const b = plans[0].boxes.find((q) => q.id === id)!;
   const south = b.y0 > 100 ? true : false; // north tower: the atrium is to the south
   const yFace = south ? b.y0 : b.y1;
-  for (const [x0, x1] of [[b.x0, b.x0 + 0.5], [(b.x0 + b.x1) / 2 - 0.35, (b.x0 + b.x1) / 2 + 0.35], [b.x1 - 0.5, b.x1]]) {
+  for (const [x0, x1] of [[b.x0 - PIER_OUT, b.x0 + 0.5], [(b.x0 + b.x1) / 2 - 0.35, (b.x0 + b.x1) / 2 + 0.35], [b.x1 - 0.5, b.x1 + PIER_OUT]]) {
     const z0 = south ? -yFace : -yFace - 0.35;
     const z1 = south ? -yFace + 0.35 : -yFace;
     addTo(geo("column"), boxGeo(x0, x1, 0, ROOF_Y - 0.1, Math.min(z0, z1), Math.max(z0, z1)));

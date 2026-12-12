@@ -92,9 +92,11 @@ floors.forEach((f, fi) => {
             if (at(above, i, j) === WALK && ak !== "stairzone" && ak !== "stairzone_o")
               edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "slab", y0: y0 + ceilFor(k), h: FLOOR_H - ceilFor(k) });
           }
+          // Floor 3's free-standing stair (the center one in Atrium B) has no ceiling either: it opens to the roof too.
+          const openAbove = isOpenCeiling(f, fi, i + di, j + dj) || nk === "void" || (floorNo === 3 && (nk === "stair_landing_o" || nk === "stairzone_o"));
           const lintel = () => {
             // lintel where an open-ceiling hall meets a room that keeps its dropped ceiling
-            if (open && !isOpenCeiling(f, fi, i + di, j + dj) && nk !== "void")
+            if (open && !openAbove)
               edges.push({ dir: d, i, j, mat: "walls", y0: y0 + CEIL_H, h: ROOF_Y - y0 - CEIL_H });
           };
           if (nc === WALK) {

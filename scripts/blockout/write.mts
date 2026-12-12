@@ -11,7 +11,12 @@ import { MATERIALS } from "./palette.mts";
 // Each material's geometry is cut into chunks (storey x square of CHUNK_SIZE meters) so the renderer can
 // skip the ones outside the view. A triangle goes to the chunk that holds its centroid. Every chunk keeps
 // the material's name as its node name: the runtime picks meshes (colliders, ground) by that name.
-export const CHUNK_SIZE = Number(process.env.CHUNK_SIZE ?? 48);
+// The default is larger than the mall, so a chunk is one material on one storey. The whole blockout is only
+// about 72,000 triangles, so culling small squares saved little drawing but cost a draw call each: measured
+// with `npm run bench:frame` (high preset), 48 m squares drew 492 calls at the spawn and 331 looking up the
+// atrium; one chunk per storey draws 256 and 182, for at most 15,000 more triangles, and a 213 KB smaller file.
+// Revisit when the hand-modeled mall replaces the blockout and has many more triangles.
+export const CHUNK_SIZE = Number(process.env.CHUNK_SIZE ?? 1000);
 export function chunks(g: Geo): Geo[] {
   const parts = new Map<string, { geo: Geo; remap: Map<number, number> }>();
   for (let t = 0; t < g.idx.length; t += 3) {
