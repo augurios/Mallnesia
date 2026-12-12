@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { PLANS, CELL, NX, FLOOR_H, CEIL_H, ROOF_Y, RAIL_H, WALK, HOLE } from "./config.mts";
+import { PLANS, CELL, NX, FLOOR_H, CEIL_H, ROOF_Y, WALK, HOLE } from "./config.mts";
 import { plans, floors } from "./grid.mts";
-import { Geo, type V3, geo, addTo, slabGeo, prismGeo, latheGeo, sweepGeo, tubeGeo, rockGeo, boxGeo } from "./geo.mts";
+import { Geo, type V3, geo, addTo, slabGeo, prismGeo, latheGeo, sweepGeo, rockGeo, boxGeo } from "./geo.mts";
+import { glassRail } from "./rail.mts";
 
 // ---- stair towers --------------------------------------------------------------------------------
 // The stairs in the two towers are open to the atrium, like the reference photos (stairs_*): 3 m wide
@@ -13,17 +14,31 @@ import { Geo, type V3, geo, addTo, slabGeo, prismGeo, latheGeo, sweepGeo, tubeGe
 // edge. The south tower (A) has its hall to the south, the north tower (B) to the north, and you enter
 // from the hall end on every floor. Per floor: a flight up the west lane to a round landing over the
 // atrium (half a floor up), then a flight back down the east lane, arriving at the next floor's hall end.
-// The rest of the box (v 6 to 13.5) stays a solid core beside the elevators.
+// The box is exactly the two lanes, right beside the elevator pair (old photo OldAtriumNorthToSouth), with
+// empty kiosk spots either side of the tower.
+// A tower with `down` (the south one, A) also has a set of flights from floor 1 down to a future lower level,
+// stacked under floor 1 like the other floors and closed by a steel bar gate at the top of the east lane on
+// floor 1; beside it, in front of the tower, is the sunken garden (pit.mts), which replaces the garden at its foot.
 // A third stair, the center one in Atrium B (reference photo stairs_center-curved-from-third-floor), is the
 // same design standing free in the atrium against the cross-corridor: the rest of its 9 m box is atrium
 // again, its sides are glass, there is no sealed floor 4 set, and its top landing opens to the roof.
-type TowerDef = { id: string; hall: "S" | "N"; vOff: number; sealed: boolean; noUp: boolean; seed: number };
+type TowerDef = { id: string; hall: "S" | "N"; vOff: number; sealed: boolean; noUp: boolean; down?: boolean; seed: number };
 const towerData = JSON.parse(readFileSync(`${PLANS}/towers.json`, "utf8")) as { towers: TowerDef[] };
 export const TOWERS = towerData.towers.map((t) => ({ ...t, box: plans[0].boxes.find((b) => b.id === t.id)! }));
 export type Tower = (typeof TOWERS)[number];
 export const ST = { lane: 3, strip: 1.5, depth: 6, nose: 3, tread: 0.06, slab: 0.35 };
 export const ZONE_KINDS = new Set(["stairzone", "stair_landing", "stairzone_o", "stair_landing_o"]); // _o: free-standing (open) stair
 export const isZone = (k: string) => ZONE_KINDS.has(k);
+/** Whether the floor 1 cell (i, j) lies over a tower's flights down (open below: no floor under the flights). */
+export const overDown = (i: number, j: number) =>
+  TOWERS.some((t) => {
+    if (!t.down) return false;
+    const x = (i + 0.5) * CELL;
+    const y = (j + 0.5) * CELL;
+    const u = t.hall === "S" ? y - t.box.y0 : t.box.y1 - y;
+    const v = x - t.box.x0 - t.vOff;
+    return v > 0 && v < 2 * ST.lane && u >= ST.strip && u < ST.depth;
+  });
 /** Tower frame to a three.js point: u toward the atrium from the hall end, v east, h up. */
 export const towerPt = (t: Tower, u: number, v: number, h: number): V3 => [t.box.x0 + t.vOff + v, h, -(t.hall === "S" ? t.box.y0 + u : t.box.y1 - u)];
 
@@ -59,17 +74,12 @@ floors.forEach((f, fi) => {
 export type Rail = (u0: number, v0: number, h0: number, u1: number, v1: number, h1: number) => void;
 
 /**
- * The garden at the foot of the stairs (see the photos): rounded beds of river-stone gravel with rocks and
- * leafy plants under the flights, behind a glass fence, and a round planter drum under the lower round
- * landing. Leaves are curved tapering ribbons; the gravel is a shader pattern (see materials.ts).
+ * Low-poly plants, shared by the gardens at the foot of the stairs and the sunken garden (pit.mts). `rnd` is the
+ * caller's seeded random source, so a garden always grows the same. Positions are three.js points (y up).
  */
-export function garden(t: Tower, P: (u: number, v: number, h: number) => V3, rail: Rail) {
-  let seed = t.seed;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+export function plants(rnd: () => number) {
   const between = (a: number, b: number) => a + rnd() * (b - a);
-  const rocks = geo("stone");
   const leaves = () => geo(rnd() < 0.35 ? "garden_dark" : "garden");
-
   /** One leaf: a ribbon that rises, arches over by `lean` and tapers to a point. Never taller than maxH. */
   const leaf = (x: number, y: number, z: number, angle: number, len: number, width: number, lean: number, maxH: number, target: Geo) => {
     const rise = (tt: number) => tt - 0.6 * lean * tt * tt;
@@ -128,6 +138,21 @@ export function garden(t: Tower, P: (u: number, v: number, h: number) => V3, rai
       for (let k = 0; k < 9; k++) blade.quad(tip, ring[k], ring[(k + 1) % 9], ring[(k + 1) % 9], [0, 1, 0]);
     }
   };
+  return { leaf, tuft, bush, broadleaf, between };
+}
+
+/**
+ * The garden at the foot of the stairs (see the photos): rounded beds of river-stone gravel with rocks and
+ * leafy plants under the flights, behind a glass fence, and a round planter drum under the lower round
+ * landing. Leaves are curved tapering ribbons; the gravel is a shader pattern (see materials.ts).
+ */
+export function garden(t: Tower, P: (u: number, v: number, h: number) => V3, rail: Rail) {
+  let seed = t.seed;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const between = (a: number, b: number) => a + rnd() * (b - a);
+  const rocks = geo("stone");
+
+  const { tuft, bush, broadleaf } = plants(rnd);
   const rock = (u: number, v: number, h: number, size: number) => {
     const q = P(u, v, h - 0.04);
     addTo(rocks, rockGeo(q[0], q[1], q[2], size * between(0.9, 1.4), size * between(0.5, 0.8), size, rnd));
@@ -258,7 +283,6 @@ export function garden(t: Tower, P: (u: number, v: number, h: number) => V3, rai
 export function buildTowers() {
 for (const t of TOWERS) {
   const stairs = geo("stairs");
-  const rails = geo("rails");
   const P = (u: number, v: number, h: number) => towerPt(t, u, v, h);
   const box = (u0: number, u1: number, v0: number, v1: number, h0: number, h1: number, target: Geo = stairs) => {
     const a = P(u0, v0, h0);
@@ -276,26 +300,14 @@ for (const t of TOWERS) {
     const a = P(u0, v0, h0);
     const b = P(u1, v1, h1);
     const len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
-    const n: V3 = [(b[2] - a[2]) / len, 0, -(b[0] - a[0]) / len];
-    rails.quad(a, b, [b[0], b[1] + RAIL_H, b[2]], [a[0], a[1] + RAIL_H, a[2]], n);
-    let sx = n[0];
-    let sz = n[2];
+    let sx = (b[2] - a[2]) / len;
+    let sz = -(b[0] - a[0]) / len;
     if (side) [sx, sz] = side;
-    else if (n[0] * (middle[0] - (a[0] + b[0]) / 2) + n[2] * (middle[2] - (a[2] + b[2]) / 2) < 0) {
+    else if (sx * (middle[0] - (a[0] + b[0]) / 2) + sz * (middle[2] - (a[2] + b[2]) / 2) < 0) {
       sx = -sx;
       sz = -sz;
     }
-    const hh = RAIL_H - 0.1; // the handrail sits just below the top edge of the glass
-    const stand = 0.055; // how far it stands off the glass
-    const at = (p: V3, f: number, off: number): V3 => [p[0] + sx * off, p[1] + hh, p[2] + sz * off];
-    addTo(geo("chrome"), tubeGeo(at(a, 0, stand), at(b, 0, stand), 0.024, 6));
-    const bolts = Math.max(1, Math.round(len / 1.6));
-    for (let k = 0; k <= bolts; k++) {
-      const f = k / bolts;
-      const g: V3 = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-      addTo(geo("chrome"), tubeGeo(at(g, f, 0), at(g, f, 0.012), 0.03, 5, true)); // the bolt head on the glass
-      addTo(geo("chrome"), tubeGeo(at(g, f, 0.012), at(g, f, stand), 0.011, 4)); // the stand-off to the handrail
-    }
+    glassRail(a, b, [sx, sz]);
   };
   const flight = (lane: number, uS: number, hS: number, uE: number, hE: number, steps: number) => {
     const dir = Math.sign(uE - uS);
@@ -351,7 +363,8 @@ for (const t of TOWERS) {
 
   // Same on every floor: up the west lane to the round landing, back down the east lane to the hall end.
   // The third set goes from floor 3 up to a future floor 4 (y 15), sealed by a steel gate across its foot on floor 3.
-  for (let fi = 0; fi < (t.sealed && !t.noUp ? 3 : 2); fi++) {
+  // A tower with `down` starts one floor lower: the set from the future lower level (y -5) up to floor 1.
+  for (let fi = t.down ? -1 : 0; fi < (t.sealed && !t.noUp ? 3 : 2); fi++) {
     const base = fi * FLOOR_H;
     flight(0, ST.strip, base, ST.depth, base + FLOOR_H / 2, 15);
     round(0, base + FLOOR_H / 2);
@@ -361,10 +374,21 @@ for (const t of TOWERS) {
   // It stands just on the hall side of the flight's first tread and stringer, and 2 cm in from the lane edges, so no face shares a plane with them (z-fighting).
   if (t.sealed && !t.noUp) box(ST.strip - 0.12, ST.strip, 0.02, ST.lane - 0.02, 2 * FLOOR_H, 2 * FLOOR_H + CEIL_H, geo("steel"));
   else if (!t.noUp) rail(ST.strip, 0, 2 * FLOOR_H, ST.strip, ST.lane, 2 * FLOOR_H); // the top: no flight up from the west lane
-  garden(t, P, rail);
+  if (t.down) {
+    // The flights down are closed: a steel bar gate across the top of the east lane on floor 1, on the landing just
+    // short of the first tread (the bars let you see down the flight into the garden, photo AtriumGarden2).
+    const g0 = ST.strip - 0.06; // the gate's line
+    const steel = geo("steel");
+    box(g0 - 0.04, g0 + 0.04, ST.lane + 0.02, ST.lane + 0.1, 0, CEIL_H, steel); // jambs
+    box(g0 - 0.04, g0 + 0.04, 2 * ST.lane - 0.1, 2 * ST.lane - 0.02, 0, CEIL_H, steel);
+    for (const h of [0.05, 1.1, CEIL_H - 0.12]) box(g0 - 0.035, g0 + 0.035, ST.lane + 0.1, 2 * ST.lane - 0.1, h, h + 0.07, steel); // rails
+    for (let v = ST.lane + 0.2; v < 2 * ST.lane - 0.12; v += 0.12) box(g0 - 0.012, g0 + 0.012, v - 0.012, v + 0.012, 0.05, CEIL_H - 0.05, steel); // bars
+  } else garden(t, P, rail);
   // Big grey column through the round landings, at their west corner (photos: stairs_northern-tower).
+  const c0 = t.down ? -FLOOR_H : 0; // with flights down it stands on the lower level
+  const ch = 3 * FLOOR_H - c0;
   const col = P(ST.depth + 0.3, -0.3, 0);
-  addTo(geo("column"), latheGeo(col[0], col[2], [[0.37, 0], [0.37, 0.14], [0.3, 0.17], [0.3, 3 * FLOOR_H - 0.2], [0.37, 3 * FLOOR_H - 0.15], [0.37, 3 * FLOOR_H]], 24));
+  addTo(geo("column"), latheGeo(col[0], col[2], ([[0.37, 0], [0.37, 0.14], [0.3, 0.17], [0.3, ch - 0.2], [0.37, ch - 0.15], [0.37, ch]] as [number, number][]).map(([r, y]): [number, number] => [r, y + c0]), 24));
 }
 }
 
@@ -378,10 +402,15 @@ for (const id of ["a_elevators", "b_elevators"]) {
   const b = plans[0].boxes.find((q) => q.id === id)!;
   const south = b.y0 > 100 ? true : false; // north tower: the atrium is to the south
   const yFace = south ? b.y0 : b.y1;
-  for (const [x0, x1] of [[b.x0 - PIER_OUT, b.x0 + 0.5], [(b.x0 + b.x1) / 2 - 0.35, (b.x0 + b.x1) / 2 + 0.35], [b.x1 - 0.5, b.x1 + PIER_OUT]]) {
+  // The shafts stand right beside the stairs (west of them): the west pier keeps 4 cm off the stairs' round
+  // landings and their rails at the shared edge. Beside a tower with flights down, the shafts go on down into the garden pit.
+  const tower = TOWERS.find((t) => t.hall === (south ? "N" : "S") && Math.abs(t.box.x1 - b.x0) < 0.01);
+  const touching = !!tower;
+  const base = tower?.down ? -FLOOR_H : 0;
+  for (const [x0, x1] of [[touching ? b.x0 + 0.04 : b.x0 - PIER_OUT, b.x0 + 0.54], [(b.x0 + b.x1) / 2 - 0.35, (b.x0 + b.x1) / 2 + 0.35], [b.x1 - 0.5, b.x1 + PIER_OUT]]) {
     const z0 = south ? -yFace : -yFace - 0.35;
     const z1 = south ? -yFace + 0.35 : -yFace;
-    addTo(geo("column"), boxGeo(x0, x1, 0, ROOF_Y - 0.1, Math.min(z0, z1), Math.max(z0, z1)));
+    addTo(geo("column"), boxGeo(x0, x1, base, ROOF_Y - 0.1, Math.min(z0, z1), Math.max(z0, z1)));
   }
 }
 }

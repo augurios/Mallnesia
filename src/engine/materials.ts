@@ -6,7 +6,7 @@ import * as THREE from "three";
 // plaster grain, skirting and corner darkening on the walls, panel joints on the ceilings, stains on the
 // concrete. Roughness varies with the pattern so the flashlight picks out grout, inserts and polish.
 
-type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile";
+type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile";
 
 const KINDS: Record<string, Kind> = {
   floors: "porcelain",
@@ -18,6 +18,8 @@ const KINDS: Record<string, Kind> = {
   floor_granite: "granite",
   floor_step: "steptile",
   stage_riser: "risertile",
+  pit_tile: "walltile", // the garden pit's walls and terraces: large stone tiles, streaked by the water
+  trunk: "rock", // palm trunks
   stage_strip: "darkplastic",
   ceiling_smooth: "smoothceil", // the food courts: painted, no tile grid (food court photo)
   walls: "plaster",
@@ -248,6 +250,18 @@ const COLOR: Record<Kind, string> = {
     float worn = smoothstep(0.55, 0.85, fbm(vec3(vWPos.x * 1.5, 0.0, vWPos.z * 6.0)));
     diffuseColor.rgb *= (0.93 + 0.1 * h12(floor(vWPos.xz / vec2(0.6, 0.32)))) * (0.95 + 0.08 * fbm(vWPos * 3.0)) * (1.0 - 0.16 * worn) * (1.0 - 0.5 * gGrout);
   }`,
+  // the garden pit's walls (photos AtriumGarden1/2): large beige stone tiles set upright (40 x 60 cm), each a shade
+  // off its neighbours, with dark streaks where the cascades have run down them for years
+  walltile: /* glsl */ `
+  {
+    float u = vWPos.x + vWPos.z; // along the face, whichever way it runs (on the curve it only has to vary)
+    float h = vWPos.y + 10.0;
+    float fu = fract(u / 0.4);
+    float fh = fract(h / 0.6);
+    gGrout = 1.0 - smoothstep(0.002, 0.006, min(min(fu, 1.0 - fu) * 0.4, min(fh, 1.0 - fh) * 0.6));
+    float stain = smoothstep(0.45, 0.85, fbm(vec3(u * 2.5, h * 0.35, 0.0)));
+    diffuseColor.rgb *= (0.9 + 0.14 * h12(vec2(floor(u / 0.4), floor(h / 0.6)))) * (1.0 - 0.3 * stain) * (1.0 - 0.45 * gGrout);
+  }`,
   // the risers and the stage's sides: the same tiles stood on edge, 15 cm courses, dirtier low down (kicked)
   risertile: /* glsl */ `
   {
@@ -474,6 +488,7 @@ const ROUGHNESS: Partial<Record<Kind, string>> = {
   darkplastic: "roughnessFactor = mix(0.4, 0.75, gGrout);",
   steptile: "roughnessFactor = mix(0.22, 0.85, gGrout);",
   risertile: "roughnessFactor = mix(0.28, 0.85, gGrout);",
+  walltile: "roughnessFactor = mix(0.45, 0.9, gGrout);",
   glazed: "roughnessFactor = mix(roughnessFactor, 0.8, gGrime * 0.7);",
 };
 

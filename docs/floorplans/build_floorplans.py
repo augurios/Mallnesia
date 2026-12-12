@@ -7,8 +7,8 @@ floors 2 and 3 replace it with a food court (restaurant windows instead of store
 the sides, balconies instead of the main doors and street access).
 
 Meters, x east, y north, origin = south-west corner of the real building footprint
-(footprint_osm.json). Every box edge is a multiple of 3 m, except the atrium tower split (x 64.5),
-the 45-degree south-west diagonal hall and the lobby / food court outline.
+(footprint_osm.json). Every box edge is a multiple of 3 m, except the 45-degree south-west diagonal hall,
+the lobby / food court outline and the curved edge of the garden pit (floor 1, Atrium A).
 """
 import json
 import os
@@ -25,12 +25,16 @@ BOXES = [
     ("south_shop_1", "Shop (west, aligned with the Atrium A stairs and the atrium's west side)", 51, 60, 36, 45, "shop"),
     ("south_pass_1", "Passage between the west and east shops (9 m; the middle shop went in the v3 cut)", 60, 69, 36, 45, "hall"),
     ("south_shop_3", "Shop (east)", 69, 78, 36, 45, "shop"),
-    ("b_elevators", "Elevator pair (B, north tower, east half), on the north hall", 64.5, 78, 153, 159, "elevator"),
-    ("b_stairs", "Stairs (B, north tower, west half), on the north hall", 51, 64.5, 153, 159, "stairs"),
+    ("b_elevators", "Elevator pair (B, north tower, east of its stairs), on the north hall", 63, 72, 153, 159, "elevator"),
+    ("b_stairs", "Stairs (B, north tower, beside its elevators), on the north hall", 57, 63, 153, 159, "stairs"),
+    ("b_kiosk_spot_w", "Kiosk spot (empty floor, for a future kiosk), west of the north tower", 51, 57, 153, 159, "hall"),
+    ("b_kiosk_spot_e", "Kiosk spot (empty floor, for a future kiosk), east of the north tower", 72, 78, 153, 159, "hall"),
     ("b_center_stair", "Center curved stair (B, S), on the cross-corridor", 60, 69, 123, 132, "stairs"),
     ("a_escalators", "Escalators up/down, full width from the west hall to the east hall", 51, 78, 105, 111, "escalator"),
-    ("a_stairs", "Stairs (A, south tower, west half), on the south hall", 51, 64.5, 51, 57, "stairs"),
-    ("a_elevators", "Elevator pair (A, south tower, east half), on the south hall", 64.5, 78, 51, 57, "elevator"),
+    ("a_stairs", "Stairs (A, south tower, beside its elevators), on the south hall; also a sealed flight set down to a future lower level", 57, 63, 51, 57, "stairs"),
+    ("a_elevators", "Elevator pair (A, south tower, east of its stairs), on the south hall", 63, 72, 51, 57, "elevator"),
+    ("a_kiosk_spot_w", "Kiosk spot (empty floor, for a future kiosk), west of the south tower", 51, 57, 51, 57, "hall"),
+    ("a_kiosk_spot_e", "Kiosk spot (empty floor, for a future kiosk), east of the south tower", 72, 78, 51, 57, "hall"),
     # west side, west to east
     ("parking", "Parking lot / garage side", 3, 15, 84, 183, "garage"),
     ("west_n", "W1 stores north", 15, 27, 117, 159, "shop"),
@@ -83,6 +87,23 @@ POLYS = [
     ("sw_spur", "Short hall to the side door (between the two stores)", [UV(-13, 72), UV(-13, 92), UV(-5, 92), UV(-5, 72)], "hall"),
 ]
 
+
+def pit_outline():
+    """The garden pit in Atrium A (floor 1 only; reference/other photos/OldAtriumNorthToSouth, AtriumGarden1/2): a sunken
+    garden one floor down, in front of the south tower (north of it). Straight south edge along the tower, short straight
+    sides, then a half ellipse to the north. 17 m wide (x 56 to 73, centred on the tower), 10 m deep (y 57 to 67)."""
+    import math
+    cx, cy, a, b = 64.5, 59, 8.5, 8
+    pts = [(56, 57), (73, 57)]
+    n = 24
+    for k in range(n + 1):
+        t = math.pi * k / n
+        pts.append((round(cx + a * math.cos(t), 3), round(cy + b * math.sin(t), 3)))
+    return pts
+
+
+PIT = ("garden_pit", "Garden pit: sunken garden one floor down, in front of the south tower (floor 1 only; open to below, glass rail round it)", pit_outline(), "pit")
+
 # intermittent elevators and stairs (mechanic: the mall makes them appear and disappear), on every floor.
 # Drawn over the store blocks they sit in; not walkable (like other stairs and elevators).
 INTERMITTENT = [
@@ -116,7 +137,7 @@ BALCONIES = [
 
 COLORS = {"void": "#cfe3ff", "hall": "#f4f4f4", "elevator": "#ff9a9a", "stairs": "#e0c8a0",
           "escalator": "#ffe680", "shop": "#dcdcdc", "bath": "#9be29b", "garage": "#c9c9d8",
-          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8"}
+          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "pit": "#8fc79a"}
 WALKABLE = {"office", "cinema_lobby", "cinema_hall", "void", "hall", "bath", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
 
 
@@ -198,8 +219,8 @@ def floor_items(floor):
         # Atrium B north-west tower: no flight up to a floor 4. The west lane (x 51 to 54) is plain hall;
         # the east lane keeps the stairs that arrive from floor 2.
         items = [it for it in items if it[0] != "b_stairs"]
-        items.append(("b_stairs", "Stairs down (B, north tower), east lane; the west lane is hall", ("box", (54, 64.5, 153, 159)), "stairs"))
-        items.append(("b_stairs_hall", "Hall extension over the old up-stairs (west lane of the north tower)", ("box", (51, 54, 153, 159)), "hall"))
+        items.append(("b_stairs", "Stairs down (B, north tower), east lane; the west lane is hall", ("box", (60, 63, 153, 159)), "stairs"))
+        items.append(("b_stairs_hall", "Hall extension over the old up-stairs (west lane of the north tower)", ("box", (57, 60, 153, 159)), "hall"))
     for i, l, p, k in POLYS:
         if i == "south_area" and floor > 1:
             l, k = "Food court (seating)", "foodcourt"
@@ -219,6 +240,9 @@ def floor_items(floor):
             items.append((i, l, ("poly", p), k))
     for i, l, a, b, c, d, k in INTERMITTENT:
         items.append((i, l, ("box", (a, b, c, d)), k))
+    if floor == 1:
+        # drawn over the atrium (the blockout cuts it out of the atrium floor: scripts/blockout/pit.mts)
+        items.append((PIT[0], PIT[1], ("poly", PIT[2]), PIT[3]))
     if floor > 1:
         # the secret hallway moves on the upper floors
         items = [it for it in items if it[0] != "secret_hall"]
@@ -274,6 +298,8 @@ def check(items, R=0.5):
     for ix in range(-20, 300):
         for iy in range(-20, 420):
             x, y = ix * R + R / 2, iy * R + R / 2
+            if any(k == "pit" and inside(s, x, y) for _, _, s, k in items):
+                continue
             if any(k in WALKABLE and inside(s, x, y) for _, _, s, k in items):
                 walk.add((ix, iy))
     seen, comps = set(), 0
@@ -334,13 +360,33 @@ def render(floor, items, doors):
 
     # polygons first (south area, balconies), then boxes on top
     for i, l, (t, v), k in items:
-        if t == "poly":
+        if t == "poly" and k != "pit":
             dr.polygon([T(*q) for q in v], fill=COLORS[k], outline="black")
     for i, l, (t, v), k in items:
         if t == "box":
             x0, y0 = T(v[0], v[3])
             x1, y1 = T(v[1], v[2])
             dr.rectangle([x0, y0, x1, y1], fill=COLORS[k], outline="black")
+    for i, l, (t, v), k in items:
+        if k == "pit":
+            dr.polygon([T(*q) for q in v], fill=COLORS[k], outline="black")
+            px, py = T(64.5, 62)
+            dr.text((px - 30, py - 8), "garden pit", fill="black", font=f)
+    # kiosk spots: empty floor kept for future kiosks, dotted outline
+    for i, l, (t, v), k in items:
+        if "kiosk_spot" in i:
+            x0, y0 = T(v[0], v[3])
+            x1, y1 = T(v[1], v[2])
+            for xx in range(int(x0), int(x1) + 1, 6):
+                dr.point([(xx, y0 + 2), (xx, y1 - 2)], fill=(200, 140, 0))
+                dr.ellipse([xx - 1, y0 + 1, xx + 1, y0 + 3], fill=(200, 140, 0))
+                dr.ellipse([xx - 1, y1 - 3, xx + 1, y1 - 1], fill=(200, 140, 0))
+            for yy in range(int(y0), int(y1) + 1, 6):
+                dr.ellipse([x0 + 1, yy - 1, x0 + 3, yy + 1], fill=(200, 140, 0))
+                dr.ellipse([x1 - 3, yy - 1, x1 - 1, yy + 1], fill=(200, 140, 0))
+            cx_, cy_ = T((v[0] + v[1]) / 2, (v[2] + v[3]) / 2)
+            dr.text((cx_ - 14, cy_ - 14), "kiosk", fill=(150, 100, 0), font=fs)
+            dr.text((cx_ - 12, cy_), "spot", fill=(150, 100, 0), font=fs)
     for i, l, (t, v), k in items:
         if t != "box":
             continue
@@ -401,7 +447,7 @@ def build(floor):
     print("floor %d: walkable areas = %d (should be 1)" % (floor, comps))
     data = {
         "floor": floor,
-        "status": "Floor plan, ready for blockout. Meters, x east, y north, origin = south-west corner of the real footprint. 3 m module; halls 6 m, store rows 12 m deep. Off-grid on purpose: the 45-degree south-west diagonal hall, the atrium tower split (x 64.5) and the south area outline.",
+        "status": "Floor plan, ready for blockout. Meters, x east, y north, origin = south-west corner of the real footprint. 3 m module; halls 6 m, store rows 12 m deep. Off-grid on purpose: the 45-degree south-west diagonal hall, the south area outline and the garden pit's curve.",
         "grid_m": 3,
         "polygons": [dict(id=i, label=l, points=v[1], kind=k) for i, l, v, k in items if v[0] == "poly"],
         "boxes": [dict(id=i, label=l, x0=v[1][0], x1=v[1][1], y0=v[1][2], y1=v[1][3], kind=k) for i, l, v, k in items if v[0] == "box"],

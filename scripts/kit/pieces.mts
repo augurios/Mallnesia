@@ -547,11 +547,11 @@ function shopfrontShutter(): Piece {
 // One elevator's landing on the hall side of a tower shaft (reference/photos/hall_elevator-bank-and-wood-kiosk.jpg):
 // polished black granite panels over the whole bay, a brushed stainless frame round the opening, the car doors
 // shut behind it (centre-opening, the mall opens them, never the player), a grooved sill, a floor indicator over
-// the door and a call panel beside it. A bay is half an elevator pair's wall (6.75 m), the door on the shaft's
+// the door and a call panel beside it. A bay is half an elevator pair's wall (4.5 m), the door on the shaft's
 // centre line, so a "fronts" rule puts one door on each shaft. Back at local -x, the hall at +x.
 const EL = {
   hx: 0.08, // half the depth: the cladding stands 16 cm out from the shaft wall (deeper and it would crowd the atrium railing beside it)
-  hz: 3.375, // half the bay: half of the towers' 13.5 m elevator wall
+  hz: 2.25, // half the bay: a quarter of the towers' 9 m elevator wall (one bay per shaft)
   top: 3.47,
   door: 0.55, // half the clear opening (1.1 m)
   doorH: 2.2,
@@ -565,7 +565,7 @@ function elevatorLanding(): Piece {
   const fo = door + frame; // the frame's outer edge
   const head = doorH + frame;
   // granite panels with 3 mm joints, in columns either side of the door and over it (their backs on the shaft wall)
-  const cols = [-hz, -2.5, -1.6, -fo, fo, 1.6, 2.5, hz];
+  const cols = [-hz, -1.6, -fo, fo, 1.6, hz];
   const rows = [0, 0.6, 1.2, 1.8, head, 2.9, top];
   const gap = 0.0015;
   const stone = { r: 0.004, e: 0.003, steps: 1, corner: 1 };

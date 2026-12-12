@@ -27,6 +27,12 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "stairs_a_from_hall", floor: 1, x: a.x0 + 1.5, y: a.y0 - 4, yaw: 0, pitch: 12 },
   { name: "stairs_b_from_hall", floor: 1, x: b.x0 + 1.5, y: b.y1 + 4, yaw: 180, pitch: 12 },
   { name: "stairs_a_mid_flight", floor: 2, x: a.x0 + 4.5, y: a.y0 + 4, yaw: 0, pitch: -15 },
+  // the garden pit in front of the south tower (scripts/blockout/pit.mts), lit up to see it
+  { name: "pit_from_atrium", floor: 1, x: 64.5, y: 82, yaw: 180, pitch: 8, extra: "&ambient=8&fov=80" },
+  { name: "pit_over_rail", floor: 1, x: 64.5, y: 68.6, yaw: 180, pitch: -38, extra: "&ambient=8&fov=80" },
+  { name: "pit_from_floor2", floor: 2, x: 79.5, y: 70, yaw: 128, pitch: -32, extra: "&ambient=8&fov=80" },
+  { name: "pit_gate", floor: 1, x: a.x0 + 4.5, y: a.y0 - 0.8, yaw: 0, pitch: -22, extra: "&ambient=8&fov=80" },
+  { name: "pit_kiosk_spot", floor: 1, x: a.x0 - 3, y: a.y0 + 9, yaw: 160, pitch: 5, extra: "&ambient=8&fov=80" },
   { name: "stairs_center_from_atrium", floor: 1, x: c.x0 + 3, y: c.y0 - 8, yaw: 0, pitch: 18 },
   { name: "foodcourt_tables", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4 },
   { name: "foodcourt_tables_floor3", floor: 3, x: 66, y: 22, yaw: 180, pitch: 4 },

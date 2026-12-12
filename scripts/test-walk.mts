@@ -103,6 +103,38 @@ for (const s of stairs) {
     settle();
     walkTo(...pt(5.5, 1.5), 10);
     check(player.y < 2 * FLOOR_HEIGHT + 0.7, `${s.id}: the gate to floor 4 holds`, `reached y ${player.y.toFixed(2)}`);
+    // The flights down to the future lower level are shut too: walking down the east lane from floor 1 stops at
+    // the bar gate on the hall-end landing.
+    place(...pt(-1.5, 4.5), 0);
+    settle();
+    walkTo(...pt(5.5, 4.5), 10);
+    const reach = -player.z - box.y0; // how far into the tower (u)
+    check(player.y > -0.1 && reach < 1.5, `${s.id}: the gate down to the lower level holds`, `y ${player.y.toFixed(2)}, u ${reach.toFixed(2)}`);
+  }
+}
+
+// ---- the garden pit in front of the south tower (floor 1): its rail stops you from every side ------------
+{
+  const pit = plans[0].polygons.find((p) => p.id === "garden_pit")!;
+  const xs = pit.points.map((q) => q[0]);
+  const ys = pit.points.map((q) => q[1]);
+  const [px0, px1, py0, py1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const mid = (px0 + px1) / 2;
+  const tries: [string, [number, number], [number, number]][] = [
+    ["from the atrium (north)", [mid, py1 + 4], [mid, py0 + 2]],
+    ["from the west", [px0 - 3, py0 + 3], [mid, py0 + 3]],
+    ["from the east", [px1 + 3, py0 + 3], [mid, py0 + 3]],
+    ["from the west kiosk spot", [px0 - 1, py0 - 2], [px0 + 3, py0 + 2]],
+    ["from the east kiosk spot", [px1 + 1, py0 - 2], [px1 - 3, py0 + 2]],
+  ];
+  for (const [what, from, to] of tries) {
+    place(from[0], from[1], 0);
+    settle();
+    walkTo(to[0], to[1], 10);
+    const x = player.x;
+    const y = -player.z;
+    const inside = x > px0 && x < px1 && y > py0 && y < py1 && pit.points.length > 0;
+    check(player.y > -0.1 && !inside, `garden pit: ${what}, the rail holds`, `stopped at (${x.toFixed(2)}, ${y.toFixed(2)}), y ${player.y.toFixed(2)}`);
   }
 }
 

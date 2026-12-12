@@ -43,6 +43,8 @@ Where each reference photo was taken, as confirmed by Augusto (the "same frame" 
 | `foodcourt_second-floor` | Floor 2 food court, standing near the atrium side, looking **south** |
 | `stairs_southern-to-foodcourt` | The **food court stairs** (the kiosk spot on floors 2 and 3): wide curved stair with black safety strips, seen from above |
 | `other photos/cinema-food-stand-*` | The cinema food stand on floor 3 (long counter facing the concourse) |
+| `other photos/OldAtriumNorthToSouth.avif` | Atrium A in its original look, looking south at the south tower: the elevator pair and the stairs side by side, a kiosk on each side, and the ground-floor railing (steel, glass today) round the garden pit in front of the tower, a palm rising out of it |
+| `other photos/AtriumGarden1.jpeg`, `AtriumGarden2.jpeg` | From the top of the flights going down beside the south tower on floor 1, looking north: the sunken garden one floor down (curved tiled wall, terraces of planters and small cascades, broad-leaf plants and palms), glass rails with stainless handrails, the atrium floor beyond the far rim |
 
 ## Stairs and garage
 

@@ -12,11 +12,13 @@
 //   walls    edge runs merged into wall quads         doors    the secret-hallway doors
 //   check    spawn check, reachability debug image    write    chunking, meshopt, GLB output
 //   ao       baked ambient occlusion map (ao.png)    stage    the cinema food stand's stage
+//   pit      the sunken garden by the south tower    rail     glass rails with stainless handrails
 import { buildShell } from "./blockout/shell.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { buildTowers, buildElevatorPiers } from "./blockout/towers.mts";
 import { checkSpawns, debugReachability } from "./blockout/check.mts";
 import { buildBridge } from "./blockout/bridge.mts";
+import { buildPit } from "./blockout/pit.mts";
 import { buildStage } from "./blockout/stage.mts";
 import { buildDoors } from "./blockout/doors.mts";
 import { bakeAO } from "./blockout/ao.mts";
@@ -27,6 +29,7 @@ paintGrid();
 buildShell();
 buildTowers();
 buildElevatorPiers();
+buildPit();
 buildBridge();
 buildStage();
 checkSpawns();

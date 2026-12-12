@@ -37,7 +37,7 @@ type Place = { piece: string; floor: number; x: number; y: number; rot?: number;
 /** Where a piece stands, in meters above the ground floor: its floor, plus the cinema stand's stage under it if its
  *  centre is on the stage (src/engine/stage.ts), unless `lift` says otherwise (a railing that runs down the steps). */
 const standAt = (floor: number, x: number, y: number, lift?: number) => +((floor - 1) * FLOOR_H + (lift ?? stageLift(floor - 1, x, y))).toFixed(3);
-type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[] };
+type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number };
 const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { fronts?: Fronts[]; scatter: Scatter[]; place: Place[] };
 const doors = (JSON.parse(readFileSync(`${PLANS}/secret_doors.json`, "utf8")) as { doors: { floor: number; x: number; y: number }[] }).doors;
 
@@ -223,7 +223,7 @@ function placeAlongWalls(rule: Scatter, next: () => number, floor: number, [x0, 
 /**
  * A fronts rule: every straight run of shop wall facing the open floor is lined with shop front bays, side by side,
  * centred on the run (what is left over at its ends stays plain wall). Each bay is one of `pieces`, picked by
- * `weights` with the seed. A bay that would cover a secret door is left out. Fronts are placed before anything
+ * `weights` with the seed. A bay that would cover a secret door is left out. Runs shorter than `minRun` (m) are skipped. Fronts are placed before anything
  * else, and nothing else may stand in one or against the wall behind it.
  */
 function placeFronts(rule: Fronts) {
@@ -264,6 +264,7 @@ function placeFronts(rule: Fronts) {
 /** The bays along one run of shop wall: cells start..end (exclusive) along the line, the wall on side (dx, dy). */
 function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number, start: number, end: number, width: number, total: number, weights: number[], next: () => number) {
   const length = (end - start) * CELL;
+  if (length < (rule.minRun ?? 0) - 1e-6) return; // a run shorter than the rule's minRun stays plain wall
   const n = Math.floor(length / width + 1e-6);
   const from = start * CELL + (length - n * width) / 2; // along the run, in meters
   // the wall's plane, and the bay's centre line half a bay depth in front of it

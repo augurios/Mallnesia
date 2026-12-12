@@ -46,6 +46,10 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   vinyl: { color: hex("#a5231d"), rough: 0.45 }, // red padded benches
   chair_leg: { color: hex("#8f918a"), rough: 0.5 }, // painted grey tube legs
   gravel: { color: hex("#837d72"), rough: 0.9 }, // river-stone beds (pattern added in materials.ts)
+  // the garden pit in front of the south tower (scripts/blockout/pit.mts; photos AtriumGarden1/2)
+  pit_tile: { color: hex("#a39c8f"), rough: 0.6 }, // beige stone tiles on its walls and terraces
+  water: { color: [0.32, 0.4, 0.42, 0.45], rough: 0.04, blend: true }, // the cascades' sheets and the basins
+  trunk: { color: hex("#6a6155"), rough: 0.9 }, // palm trunks
   // shop fronts (scripts/kit/pieces.mts)
   shop_paint: { color: hex("#8e8a84"), rough: 0.6 }, // painted pilasters and bulkhead
   alu: { color: hex("#9a9da0"), rough: 0.35 }, // anodised aluminium frames

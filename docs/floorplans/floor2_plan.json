@@ -1,6 +1,6 @@
 {
  "floor": 2,
- "status": "Floor plan, ready for blockout. Meters, x east, y north, origin = south-west corner of the real footprint. 3 m module; halls 6 m, store rows 12 m deep. Off-grid on purpose: the 45-degree south-west diagonal hall, the atrium tower split (x 64.5) and the south area outline.",
+ "status": "Floor plan, ready for blockout. Meters, x east, y north, origin = south-west corner of the real footprint. 3 m module; halls 6 m, store rows 12 m deep. Off-grid on purpose: the 45-degree south-west diagonal hall, the south area outline and the garden pit's curve.",
  "grid_m": 3,
  "polygons": [
   {
@@ -294,21 +294,39 @@
   },
   {
    "id": "b_elevators",
-   "label": "Elevator pair (B, north tower, east half), on the north hall",
-   "x0": 64.5,
-   "x1": 78,
+   "label": "Elevator pair (B, north tower, east of its stairs), on the north hall",
+   "x0": 63,
+   "x1": 72,
    "y0": 153,
    "y1": 159,
    "kind": "elevator"
   },
   {
    "id": "b_stairs",
-   "label": "Stairs (B, north tower, west half), on the north hall",
-   "x0": 51,
-   "x1": 64.5,
+   "label": "Stairs (B, north tower, beside its elevators), on the north hall",
+   "x0": 57,
+   "x1": 63,
    "y0": 153,
    "y1": 159,
    "kind": "stairs"
+  },
+  {
+   "id": "b_kiosk_spot_w",
+   "label": "Kiosk spot (empty floor, for a future kiosk), west of the north tower",
+   "x0": 51,
+   "x1": 57,
+   "y0": 153,
+   "y1": 159,
+   "kind": "hall"
+  },
+  {
+   "id": "b_kiosk_spot_e",
+   "label": "Kiosk spot (empty floor, for a future kiosk), east of the north tower",
+   "x0": 72,
+   "x1": 78,
+   "y0": 153,
+   "y1": 159,
+   "kind": "hall"
   },
   {
    "id": "b_center_stair",
@@ -330,21 +348,39 @@
   },
   {
    "id": "a_stairs",
-   "label": "Stairs (A, south tower, west half), on the south hall",
-   "x0": 51,
-   "x1": 64.5,
+   "label": "Stairs (A, south tower, beside its elevators), on the south hall; also a sealed flight set down to a future lower level",
+   "x0": 57,
+   "x1": 63,
    "y0": 51,
    "y1": 57,
    "kind": "stairs"
   },
   {
    "id": "a_elevators",
-   "label": "Elevator pair (A, south tower, east half), on the south hall",
-   "x0": 64.5,
-   "x1": 78,
+   "label": "Elevator pair (A, south tower, east of its stairs), on the south hall",
+   "x0": 63,
+   "x1": 72,
    "y0": 51,
    "y1": 57,
    "kind": "elevator"
+  },
+  {
+   "id": "a_kiosk_spot_w",
+   "label": "Kiosk spot (empty floor, for a future kiosk), west of the south tower",
+   "x0": 51,
+   "x1": 57,
+   "y0": 51,
+   "y1": 57,
+   "kind": "hall"
+  },
+  {
+   "id": "a_kiosk_spot_e",
+   "label": "Kiosk spot (empty floor, for a future kiosk), east of the south tower",
+   "x0": 72,
+   "x1": 78,
+   "y0": 51,
+   "y1": 57,
+   "kind": "hall"
   },
   {
    "id": "parking",
