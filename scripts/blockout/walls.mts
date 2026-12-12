@@ -1,5 +1,6 @@
 import { CELL } from "./config.mts";
 import { type V3, geo } from "./geo.mts";
+import { glassRail } from "./rail.mts";
 
 export type Dir = "N" | "S" | "E" | "W";
 export interface Edge {
@@ -9,13 +10,15 @@ export interface Edge {
   mat: "walls" | "wall_orange" | "glass" | "rails" | "elev" | "barrier" | "slab"; // wall_orange: the cinema's orange walls; barrier: collision only, not drawn; slab: the edge of a floor structure
   y0: number;
   h: number;
+  /** rails only: a stainless handrail on the walking side (the atrium edges), the same balustrade as the stairs and the garden pit */
+  hand?: boolean;
 }
 
 export function wallRuns(edges: Edge[]) {
   const groups = new Map<string, Edge[]>();
   for (const e of edges) {
     const line = e.dir === "N" || e.dir === "S" ? e.j : e.i;
-    const key = `${e.dir}|${line}|${e.mat}|${e.y0}|${e.h}`;
+    const key = `${e.dir}|${line}|${e.mat}|${e.y0}|${e.h}|${e.hand ? 1 : 0}`;
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(e);
   }
   for (const list of groups.values()) {
@@ -55,6 +58,10 @@ export function emitWall(first: Edge, last: Edge, horizontal: boolean) {
   const b: V3 = [pB[0], y0, -pB[1]];
   const dot = (b[0] - a[0]) * t[0] + (b[2] - a[2]) * t[2];
   const [s, e] = dot >= 0 ? [a, b] : [b, a];
+  if (first.hand) {
+    glassRail(s, e, [n[0], n[2]]); // the walking side is the cell the wall faces
+    return;
+  }
   const top = y0 + h;
   geo(mat).quad(s, e, [e[0], top, e[2]], [s[0], top, s[2]], n);
 }

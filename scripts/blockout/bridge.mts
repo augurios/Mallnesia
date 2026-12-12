@@ -1,6 +1,7 @@
-import { CELL, NX, FLOOR_H, RAIL_H, HOLE } from "./config.mts";
+import { CELL, NX, FLOOR_H, HOLE } from "./config.mts";
 import { floors } from "./grid.mts";
-import { type V3, Geo, geo, addTo, latheGeo, boxGeo, prismGeo, tubeGeo } from "./geo.mts";
+import { type V3, Geo, geo, addTo, latheGeo, boxGeo, prismGeo } from "./geo.mts";
+import { glassRail } from "./rail.mts";
 
 // The floor 2 bridge over Atrium B (reference photos atrium_third-floor-looking-down and
 // atrium_upper-floors-from-ground). The plan holds its 6 m band (x 51 to 78, y 135 to 147). Between the two
@@ -75,13 +76,8 @@ export function buildBridge() {
   for (let k = 0; k < P; k++) {
     const a = pt(k / P, rr, top);
     const b = pt((k + 1) / P, rr, top);
-    const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    const n: V3 = [(b[2] - a[2]) / len, 0, -(b[0] - a[0]) / len];
-    geo("rails").quad(a, b, [b[0], b[1] + RAIL_H, b[2]], [a[0], a[1] + RAIL_H, a[2]], n);
     const m = nOut((k + 0.5) / P);
-    const off = (p: V3, d: number): V3 => [p[0] - m[0] * d, p[1] + RAIL_H - 0.1, p[2] - m[2] * d];
-    addTo(geo("chrome"), tubeGeo(off(a, 0.055), off(b, 0.055), 0.024, 6));
-    addTo(geo("chrome"), tubeGeo(off(a, 0), off(a, 0.055), 0.011, 4));
+    glassRail(a, b, [-m[0], -m[2]]); // the same balustrade as the atrium edges, handrail on the deck side
   }
 
   // Hood, after the photos (atrium_upper-floors-from-ground, atrium_third-floor-looking-down): crisp-edged

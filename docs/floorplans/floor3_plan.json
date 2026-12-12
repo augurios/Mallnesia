@@ -364,6 +364,15 @@
    "kind": "elevator"
   },
   {
+   "id": "b_stairs",
+   "label": "Stairs (B, north tower, beside its elevators), on the north hall",
+   "x0": 57,
+   "x1": 63,
+   "y0": 153,
+   "y1": 159,
+   "kind": "stairs"
+  },
+  {
    "id": "b_kiosk_spot_w",
    "label": "Kiosk spot (empty floor, for a future kiosk), west of the north tower",
    "x0": 51,
@@ -668,24 +677,6 @@
    "y0": 171,
    "y1": 177,
    "kind": "cinema_hall"
-  },
-  {
-   "id": "b_stairs",
-   "label": "Stairs down (B, north tower), east lane; the west lane is hall",
-   "x0": 60,
-   "x1": 63,
-   "y0": 153,
-   "y1": 159,
-   "kind": "stairs"
-  },
-  {
-   "id": "b_stairs_hall",
-   "label": "Hall extension over the old up-stairs (west lane of the north tower)",
-   "x0": 57,
-   "x1": 60,
-   "y0": 153,
-   "y1": 159,
-   "kind": "hall"
   },
   {
    "id": "int_elevator_w2n",

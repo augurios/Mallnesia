@@ -130,7 +130,11 @@ floors.forEach((f, fi) => {
           if (nc === HOLE && k === "bridge" && !cut) edges.push({ dir: d, i, j, mat: "slab", y0: y0 - 0.7, h: 0.7 });
           if (cut) edges.push({ dir: d, i, j, mat: "barrier", y0, h: RAIL_H });
           // The garden pit (floor 1): its curved glass rail is built smooth in pit.mts; the cell edge only gets a barrier.
-          else if (nc === HOLE) edges.push({ dir: d, i, j, mat: k === "stairzone" || k === "stairzone_o" || nk === "pit" ? "barrier" : "rails", y0, h: RAIL_H });
+          // The atrium edges: glass with a stainless handrail on the hall side, like the stairs and the garden pit.
+          else if (nc === HOLE) {
+            const stair = k === "stairzone" || k === "stairzone_o" || nk === "pit";
+            edges.push({ dir: d, i, j, mat: stair ? "barrier" : "rails", y0, h: RAIL_H, hand: !stair });
+          }
           else if (k === "garage" && nc === EMPTY) edges.push({ dir: d, i, j, mat: "rails", y0, h: RAIL_H });
           else if (nc === EMPTY && isOutside(i + di, j + dj)) edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });
           else if (nk === "restaurant") edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });

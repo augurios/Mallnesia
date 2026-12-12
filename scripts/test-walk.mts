@@ -97,12 +97,14 @@ for (const s of stairs) {
       walkTo(...pt(-1.5, 1.5));
     }
   }
-  if (s.sealed && s.id === "a_stairs") {
+  if (s.sealed) {
     // The way up to the future floor 4 is shut: walking up the west lane from floor 3 stops at the gate.
     place(...pt(-1.5, 1.5), 2 * FLOOR_HEIGHT);
     settle();
     walkTo(...pt(5.5, 1.5), 10);
     check(player.y < 2 * FLOOR_HEIGHT + 0.7, `${s.id}: the gate to floor 4 holds`, `reached y ${player.y.toFixed(2)}`);
+  }
+  if (s.id === "a_stairs") {
     // The flights down to the future lower level are shut too: walking down the east lane from floor 1 stops at
     // the bar gate on the hall-end landing.
     place(...pt(-1.5, 4.5), 0);
