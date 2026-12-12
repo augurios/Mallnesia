@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BOXES = [
     ("atrium_b", "Atrium B (open void)", 51, 78, 123, 159, "void"),
     ("cross_corridor", "Cross-corridor", 51, 78, 111, 123, "hall"),
-    ("atrium_a", "Atrium A (open void)", 51, 78, 51, 111, "void"),
+    ("atrium_a", "Atrium A (open void)", 51, 78, 51, 102, "void"),
     ("south_hall", "South hall (below Atrium A)", 45, 78, 45, 51, "hall"),
     ("south_shop_1", "Shop (west, aligned with the Atrium A stairs and the atrium's west side)", 51, 60, 36, 45, "shop"),
     ("south_pass_1", "Passage between the west and east shops (9 m; the middle shop went in the v3 cut)", 60, 69, 36, 45, "hall"),
@@ -30,7 +30,7 @@ BOXES = [
     ("b_kiosk_spot_w", "Kiosk spot (empty floor, for a future kiosk), west of the north tower", 51, 57, 153, 159, "hall"),
     ("b_kiosk_spot_e", "Kiosk spot (empty floor, for a future kiosk), east of the north tower", 72, 78, 153, 159, "hall"),
     ("b_center_stair", "Center curved stair (B, S), on the cross-corridor", 60, 69, 123, 132, "stairs"),
-    ("a_escalators", "Escalators up/down, full width from the west hall to the east hall", 51, 78, 105, 111, "escalator"),
+    ("a_escalators", "Escalators: an up/down pair 1->2 (south lane) and 2->3 (north lane), each a cross (up and down start at opposite ends); 1->2 up climbs east, 2->3 up climbs back west, between the west and east halls", 51, 78, 102, 111, "escalator"),
     ("a_stairs", "Stairs (A, south tower, beside its elevators), on the south hall; also a sealed flight set down to a future lower level", 57, 63, 51, 57, "stairs"),
     ("a_elevators", "Elevator pair (A, south tower, east of its stairs), on the south hall", 63, 72, 51, 57, "elevator"),
     ("a_kiosk_spot_w", "Kiosk spot (empty floor, for a future kiosk), west of the south tower", 51, 57, 51, 57, "hall"),
@@ -253,6 +253,11 @@ def floor_items(floor):
     if floor == 1:
         items.append(("main_entrance_kiosk", "Kiosk between the two main entrance doors", ("box", (75.5, 78.5, 8.5, 11.5)), "kiosk"))
         items.append(("bank", "Bank: first store east of the main entrance", ("box", (84, 96, 18, 27)), "shop"))
+    # the escalators' landings (scripts/blockout/escalators.mts), 3 m deep, at both ends of floors 2 and 3 (each pair
+    # is a cross, so every floor has an escalator end at both ends). Floor 2's are under floor 3's, so all are halls.
+    if floor in (2, 3):
+        items.append((f"esc_landing_{floor}w", f"Escalator landing (floor {floor}, west end)", ("box", (51, 54, 102, 111)), "hall"))
+        items.append((f"esc_landing_{floor}e", f"Escalator landing (floor {floor}, east end)", ("box", (75, 78, 102, 111)), "hall"))
     if floor == 2:
         # 6 m wide (grown north from y 135 to 147), no ceiling. The arc cut into its south edge between the
         # columns (the inward D) and the four columns with balls are added by scripts/blockout/bridge.mts.
@@ -322,7 +327,7 @@ LABELS = {"secret_2_room": "open rest.", "atrium_b": "Atrium B", "atrium_a": "At
           "a_escalators": "escalators", "n_hall_up": "wide hall", "east_stores": "east stores", "ne_end_store": "store",
           "south_hall": "south hall", "south_shop_1": "shop", "south_shop_3": "shop",
           "east_hall": "east hall", "west_hall_inner": "west hall", "west_hall_outer": "west hall",
-          "hall_ew_garage": "garage hall", "cinema_food": "cinema food", "cinema_hall_1": "", "cinema_hall_2": "", "boxoffice": "", "w2n_wood_kiosk": "", "main_entrance_kiosk": "", "bank": "bank", "atrium_b_bridge": "", "boxoffice_floor": "",  "int_elevator_w2n": "i-elev", "int_elevator_w1n": "i-elev", "int_stairs_w1s": "i-stairs", "balcony_south": "balcony", "balcony_side": "balcony", "security_office": "security", "security_office_door": ""}
+          "hall_ew_garage": "garage hall", "cinema_food": "cinema food", "cinema_hall_1": "", "cinema_hall_2": "", "boxoffice": "", "w2n_wood_kiosk": "", "main_entrance_kiosk": "", "bank": "bank", "atrium_b_bridge": "", "boxoffice_floor": "",  "int_elevator_w2n": "i-elev", "int_elevator_w1n": "i-elev", "int_stairs_w1s": "i-stairs", "balcony_south": "balcony", "balcony_side": "balcony", "security_office": "security", "security_office_door": "", "esc_landing_2w": "", "esc_landing_2e": "", "esc_landing_3w": "", "esc_landing_3e": ""}
 VERTICAL = ("parking", "secret_hall", "east_hall", "west_hall_inner", "west_hall_outer", "west_2n", "west_2s")
 
 

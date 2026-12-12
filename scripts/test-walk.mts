@@ -195,7 +195,7 @@ for (let fi = 0; fi < 3; fi++) {
     for (let i = 0; i < NX; i++) {
       if (at(f, i, j) !== WALK) continue;
       const k = kindAt(f, i, j);
-      if (k === "stairzone" || k === "stairzone_o") continue; // an open volume with no floor above the base
+      if (k === "stairzone" || k === "stairzone_o" || k === "esczone") continue; // an open volume with no floor above the base (the escalators: scripts/test-escalators.mts checks their edges)
       for (const [di, dj] of N4) {
         const nc = at(f, i + di, j + dj);
         if (nc !== HOLE && nc !== SOLIDC) continue;

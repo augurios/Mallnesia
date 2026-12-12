@@ -52,13 +52,15 @@ floors.forEach((f, fi) => {
       let mat = "";
       if (c === WALK) {
         const k = f.kind[j * NX + i];
-        mat = k === "void" ? "floor_atrium" : k === "bath" ? "floor_bath" : k === "garage" ? "floor_garage" : "floors";
+        mat = k === "void" || k === "esczone" ? "floor_atrium" : k === "bath" ? "floor_bath" : k === "garage" ? "floor_garage" : "floors";
         // open volume: floor only at the base, where the garden is (none over a tower's flights down: they go on below)
         if ((k === "stairzone" || k === "stairzone_o") && (fi > 0 || overDown(i, j))) mat = "";
+        // an escalator pair: the atrium floor under it on floor 1; above, its own plates and steps are the floor
+        if (k === "esczone" && fi > 0) mat = "";
         stats.walkable[fi]++;
       }
       const kk = i < NX ? f.kind[j * NX + i] : "";
-      const open = mat !== "" && (isOpenCeiling(f, fi, i, j) || kk === "stairzone" || kk === "stairzone_o" || kk === "bridge" || (kk === "stair_landing_o" && fi === 2));
+      const open = mat !== "" && (isOpenCeiling(f, fi, i, j) || kk === "stairzone" || kk === "stairzone_o" || kk === "bridge" || kk === "esczone" || (kk === "stair_landing_o" && fi === 2));
       const ceil = kk === "foodcourt" ? "ceiling_smooth" : "ceilings"; // the food courts' ceiling is smooth (food court photo)
       const ceilH = ceilFor(kk);
       if (mat !== runMat || open !== runOpen || ceil !== runCeil || ceilH !== runCeilH || mat === "") {
@@ -85,12 +87,12 @@ floors.forEach((f, fi) => {
           // Slab edge: where a floor that has a ceiling meets an open side (the atrium or a stair), close the
           // 1.5 m of structure between its ceiling and the floor above, so you cannot look between the floors
           // from the stairs. The band faces the open side and is not collidable.
-          const noCeiling = k === "void" || k === "bridge" || k === "stairzone" || k === "stairzone_o" || open || (k === "stair_landing_o" && floorNo === 3);
-          const openSide = nc === HOLE || (nc === WALK && (nk === "void" || nk === "bridge" || nk === "stairzone" || nk === "stairzone_o"));
+          const noCeiling = k === "void" || k === "bridge" || k === "esczone" || k === "stairzone" || k === "stairzone_o" || open || (k === "stair_landing_o" && floorNo === 3);
+          const openSide = nc === HOLE || (nc === WALK && (nk === "void" || nk === "bridge" || nk === "esczone" || nk === "stairzone" || nk === "stairzone_o"));
           if (floorNo < 3 && !noCeiling && openSide) {
             const above = floors[fi + 1];
             const ak = kindAt(above, i, j);
-            if (at(above, i, j) === WALK && ak !== "stairzone" && ak !== "stairzone_o")
+            if (at(above, i, j) === WALK && ak !== "stairzone" && ak !== "stairzone_o" && ak !== "esczone")
               edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "slab", y0: y0 + ceilFor(k), h: FLOOR_H - ceilFor(k) });
           }
           // Floor 3's free-standing stair (the center one in Atrium B) has no ceiling either: it opens to the roof too.
@@ -104,6 +106,9 @@ floors.forEach((f, fi) => {
             // a higher ceiling (the food courts, the cinema concourse) steps down to its neighbours' (the balcony, the halls) in a soffit
             if (ceilFor(k) > ceilFor(nk) && !isZone(nk) && nk !== "void" && nk !== "bridge" && !isOpenCeiling(f, fi, i + di, j + dj))
               edges.push({ dir: d, i, j, mat: "walls", y0: y0 + ceilFor(nk), h: ceilFor(k) - ceilFor(nk) });
+            // An escalator pair (escalators.mts): its trusses and balustrades close it, and it builds the rails where
+            // a landing meets it itself (the units are not on the grid), so the shell leaves that edge open.
+            if (k === "esczone" || nk === "esczone") continue;
             if (!zone && isZone(nk)) {
               // A hall (or the atrium floor) beside a stair tower. The hall-end landing is a doorway on
               // every floor; along the flights it is glass rail (the base is open, see the garden).
@@ -132,7 +137,7 @@ floors.forEach((f, fi) => {
           // The garden pit (floor 1): its curved glass rail is built smooth in pit.mts; the cell edge only gets a barrier.
           // The atrium edges: glass with a stainless handrail on the hall side, like the stairs and the garden pit.
           else if (nc === HOLE) {
-            const stair = k === "stairzone" || k === "stairzone_o" || nk === "pit";
+            const stair = k === "stairzone" || k === "stairzone_o" || k === "esczone" || nk === "pit";
             edges.push({ dir: d, i, j, mat: stair ? "barrier" : "rails", y0, h: RAIL_H, hand: !stair });
           }
           else if (k === "garage" && nc === EMPTY) edges.push({ dir: d, i, j, mat: "rails", y0, h: RAIL_H });
@@ -169,7 +174,7 @@ floors.forEach((f, fi) => {
       let start = -1;
       for (let i = 0; i <= NX; i++) {
         const kind = i < NX ? f.kind[j * NX + i] : "";
-        const hole = i < NX && (f.cls[j * NX + i] === HOLE || isOpenCeiling(f, fi, i, j) || kind === "stairzone_o" || kind === "stair_landing_o");
+        const hole = i < NX && (f.cls[j * NX + i] === HOLE || isOpenCeiling(f, fi, i, j) || kind === "stairzone_o" || kind === "stair_landing_o" || kind === "esczone");
         if (hole && start < 0) start = i;
         if (!hole && start >= 0) {
           flatRun("roof", start, i, j, ROOF_Y, false);

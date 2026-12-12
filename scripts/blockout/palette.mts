@@ -81,4 +81,12 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   disc_dark: { color: hex("#3d3532"), rough: 0.7 },
   disc_cove: { color: hex("#c2bba9"), rough: 0.9 }, // the recess in the middle of a cove ring, lit in the day
   led_red: { color: hex("#5a0a06"), rough: 0.3, glow: [1, 0.04, 0.02] }, // a standby light, on all night
+  // the escalators (scripts/blockout/escalators.mts)
+  esc_clad: { color: hex("#b3b0a8"), rough: 0.55 }, // the trusses' white painted cladding panels
+  floor_escplate: { color: hex("#8d9093"), rough: 0.35 }, // the aluminium floor plates (ground)
+  esc_yellow: { color: hex("#c39a1e"), rough: 0.5 }, // the combs and the steps' demarcation edges
+  esc_rubber: { color: hex("#101011"), rough: 0.6 }, // the handrail inlets
+  esc_red: { color: hex("#8e1611"), rough: 0.3 }, // the emergency stop buttons
+  esc_pit: { color: hex("#0b0b0c"), rough: 0.95 }, // the dark inside under the steps
+  floor_ramp: { color: [1, 1, 1, 0], rough: 1, blend: true }, // the smooth ground over the steps: never drawn (the runtime hides it)
 };

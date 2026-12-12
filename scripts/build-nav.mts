@@ -13,6 +13,7 @@ import { NX, NY, CELL, WALK, SOLIDC, EMPTY } from "./blockout/config.mts";
 import { floors, at, kindAt } from "./blockout/grid.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { isZone, TOWERS, ST, towerPt } from "./blockout/towers.mts";
+import { ESC, ESC_U, ESCALATORS, escPlan, walkAt } from "../src/engine/escalators-def.ts";
 import { PIECES } from "./kit/pieces.mts";
 
 const NAV_CELL = 1;
@@ -125,6 +126,25 @@ for (const t of TOWERS)
     pts.push([b[0], b[1], FLOOR_H]);
     stairs.push({ id: `${t.id}_${fi + 1}`, floor: fi, pts: pts.map((p) => p.map((n) => Math.round(n * 100) / 100) as [number, number, number]) });
   }
+
+// The escalators (src/engine/escalators-def.ts): one link per pair, along its up escalator, from just off its foot to
+// just off its top (walked like stairs; the guard is not carried, and a running one only speeds or slows him).
+for (const e of ESCALATORS.filter((q) => q.run > 0)) {
+  const us = [-0.8, 0.4, ESC_U[0], ESC_U[1], ESC_U[2], (ESC_U[2] + ESC_U[3]) / 2, ESC_U[3], ESC_U[4], ESC_U[5], ESC.length - 0.4, ESC.length + 0.8];
+  const pts = us.map((u): [number, number, number] => {
+    const [x, y] = escPlan(e, u, 0);
+    return [x, y, u < 0 ? 0 : u > ESC.length ? FLOOR_H : walkAt(u)];
+  });
+  const a = snap(e.lower, pts[0][0], pts[0][1]);
+  const b = snap(e.lower + 1, pts[pts.length - 1][0], pts[pts.length - 1][1]);
+  if (!a || !b) {
+    console.warn(`nav: escalator ${e.id}: no open floor at its ${a ? "top" : "foot"}; left out`);
+    continue;
+  }
+  pts.unshift([a[0], a[1], 0]);
+  pts.push([b[0], b[1], FLOOR_H]);
+  stairs.push({ id: e.id, floor: e.lower, pts: pts.map((p) => p.map((n) => Math.round(n * 100) / 100) as [number, number, number]) });
+}
 
 const pack = (a: Uint8Array) => {
   const out = Buffer.alloc(Math.ceil(a.length / 8));

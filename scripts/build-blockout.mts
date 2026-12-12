@@ -13,9 +13,11 @@
 //   check    spawn check, reachability debug image    write    chunking, meshopt, GLB output
 //   ao       baked ambient occlusion map (ao.png)    stage    the cinema food stand's stage
 //   pit      the sunken garden by the south tower    rail     glass rails with stainless handrails
+//   escalators  the escalator pairs between the atriums (static parts; the steps move in src/engine)
 import { buildShell } from "./blockout/shell.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { buildTowers, buildElevatorPiers } from "./blockout/towers.mts";
+import { buildEscalators } from "./blockout/escalators.mts";
 import { checkSpawns, debugReachability } from "./blockout/check.mts";
 import { buildBridge } from "./blockout/bridge.mts";
 import { buildPit } from "./blockout/pit.mts";
@@ -29,6 +31,7 @@ paintGrid();
 buildShell();
 buildTowers();
 buildElevatorPiers();
+buildEscalators();
 buildPit();
 buildBridge();
 buildStage();

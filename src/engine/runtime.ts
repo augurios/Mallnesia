@@ -76,6 +76,9 @@ import { FrameGovernor, pickInitialQuality } from "./auto-quality";
 import { QUALITY_LEVELS, QUALITY_PRESETS, isQualityLevel, loadAutoQuality, loadQuality, saveAutoQuality, saveQuality, type QualityLevel } from "./quality";
 import { loadView, normalizeView, saveView, type ViewSettings } from "./view";
 import { softenSpotFalloff } from "./spot-falloff";
+import { ESC, ESCALATORS, escPlan, lineAt } from "./escalators-def";
+import { ESC_SEEN_DISTANCE, Escalators, escPoints, nearEscalator } from "./escalators";
+import { createEscalatorsView } from "./escalators-view";
 
 export interface PlayerStatus {
   floor: number;
@@ -257,6 +260,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   let autoQuality = !isQualityLevel(urlQuality) && chosen === null && params.get("autoquality") !== "off";
   let quality: QualityLevel = isQualityLevel(urlQuality) ? urlQuality : (chosen ?? loadAutoQuality() ?? pickInitialQuality(device));
   const governor = new FrameGovernor();
+  // The escalators' moving parts (escalators-view.ts): steps, handrails, direction lights. Added to the mall with the blockout.
+  const escView = createEscalatorsView();
   const applyQuality = () => {
     const preset = QUALITY_PRESETS[quality];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, preset.maxPixelRatio));
@@ -265,6 +270,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     post.setSettings({ bloom: preset.bloom, film: preset.film });
     if (blockout) styleBlockout(blockout, preset.detail);
     if (props) styleBlockout(props.group, preset.detail);
+    styleBlockout(escView.group, preset.detail);
     resize();
   };
 
@@ -320,6 +326,19 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       options.onNotice?.("doorLocked");
     },
   });
+  // The escalators between the atriums (escalators.ts): stopped at first; the mall switches them on and off while the
+  // player is not looking. Debug: ?escalators=on or off runs them all or stops them all.
+  const escalators = new Escalators();
+  const escMode = params.get("escalators");
+  if (escMode === "on" || escMode === "off") escalators.mode = escMode;
+  const escSounds = new Map(
+    ESCALATORS.map((e) => {
+      const [x, y] = escPlan(e, ESC.length / 2, 0);
+      return [e, audio.escalator(x, e.lower * FLOOR_HEIGHT + lineAt(ESC.length / 2) + 0.5, -y)] as const;
+    }),
+  );
+  const escFrustum = new THREE.Frustum();
+  const escPoint = new THREE.Vector3();
   const hiding = new Hiding();
   // Night noises: chairs and bins that tip over or scrape when the player is not looking (night-noise.ts).
   // ?noise=off stops them, ?noise=now brings the first one in 3 s, key N makes one now.
@@ -678,13 +697,16 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       gltf.scene.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         const kind = (o.material as THREE.Material).name; // chunks share the material's name; node names are made unique
-        if (kind === "barrier") o.visible = false; // collision only
+        if (kind === "barrier" || kind === "floor_ramp") o.visible = false; // collision only; the ramp is the ground over the escalators' steps
         if (kind === "glass" || kind === "rails") o.renderOrder = 1;
       });
       mallRoot.add(gltf.scene);
       clipMall(gltf.scene);
       blockout = gltf.scene;
       styleBlockout(gltf.scene, QUALITY_PRESETS[quality].detail);
+      mallRoot.add(escView.group);
+      clipMall(escView.group);
+      styleBlockout(escView.group, QUALITY_PRESETS[quality].detail);
       if (loadedProps) {
         mallRoot.add(loadedProps.group);
         clipMall(loadedProps.group);
@@ -1626,6 +1648,13 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       lastStepCycle = stepCycle;
     }
     if (area === "mall") {
+      // a running escalator carries whoever stands on its steps (not counted as walking: no footsteps)
+      const carried = pose ? null : escalators.carry(player.x, -player.z, player.y, dt);
+      if (carried) {
+        player.x += carried[0];
+        player.z -= carried[1];
+        walk.collide();
+      }
       if (!pose) walk.followGround(dt, floor);
       floor = Math.min(2, Math.max(0, Math.floor((player.y + 0.6) / FLOOR_HEIGHT)));
       doors.collide(player, PLAYER_RADIUS, floor); // also when a door closes on a player who is standing still
@@ -1914,6 +1943,18 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     sky.follow(camera.position);
     projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (area === "mall") doors.update(dt, player, floor, projView);
+    if (area === "mall") {
+      escFrustum.setFromProjectionMatrix(projView);
+      const flips = escalators.update(dt, {
+        sanity: sanity.level,
+        watched: (e) => escPoints(e).some((p) => Math.hypot(p[0] - player.x, p[1] - player.y, p[2] - player.z) < ESC_SEEN_DISTANCE && escFrustum.containsPoint(escPoint.set(...p))),
+        near: (e) => nearEscalator(e, player.x, -player.z, floor),
+      });
+      for (const f of flips) escSounds.get(f.e)?.clunk();
+      escView.update(escalators.states);
+    }
+    // away from the mall (the garage) the escalators fall silent; they pick up where they were on the way back
+    for (const s of escalators.states) escSounds.get(s.e)?.update(area === "mall" ? s.speed / ESC.speed : 0, dt);
     // Night noises: the timer, and the motion of whatever has fallen.
     if (noiseWorld && area === "mall") {
       if (dt > 0 && !fail.locked && noiseDirector.update(dt, sanity.shift)) fireNoise();

@@ -27,7 +27,7 @@ const towerData = JSON.parse(readFileSync(`${PLANS}/towers.json`, "utf8")) as { 
 export const TOWERS = towerData.towers.map((t) => ({ ...t, box: plans[0].boxes.find((b) => b.id === t.id)! }));
 export type Tower = (typeof TOWERS)[number];
 export const ST = { lane: 3, strip: 1.5, depth: 6, nose: 3, tread: 0.06, slab: 0.35 };
-export const ZONE_KINDS = new Set(["stairzone", "stair_landing", "stairzone_o", "stair_landing_o"]); // _o: free-standing (open) stair
+export const ZONE_KINDS = new Set(["stairzone", "stair_landing", "stairzone_o", "stair_landing_o", "esczone"]); // _o: free-standing (open) stair; esczone: an escalator pair (escalators.mts)
 export const isZone = (k: string) => ZONE_KINDS.has(k);
 /** Whether the floor 1 cell (i, j) lies over a tower's flights down (open below: no floor under the flights). */
 export const overDown = (i: number, j: number) =>

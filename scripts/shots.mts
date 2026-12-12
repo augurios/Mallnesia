@@ -24,6 +24,15 @@ const c = box("b_center_stair");
 // floor is 1-3; x, y are plan meters; yaw 0 looks north, 90 west; pitch up is positive (degrees).
 const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; pitch: number; extra?: string }[] = [
   { name: "spawn", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0 },
+  // the escalators between the atriums (scripts/blockout/escalators.mts, src/engine/escalators-view.ts), running
+  { name: "esc_from_atrium", floor: 1, x: 64.5, y: 90, yaw: 0, pitch: 14, extra: "&escalators=on&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "esc_foot", floor: 1, x: 51.2, y: 105.7, yaw: 270, pitch: 8, extra: "&escalators=on&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "esc_foot_east", floor: 1, x: 77.8, y: 103.9, yaw: 90, pitch: 8, extra: "&escalators=on&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "esc_landing_floor2", floor: 2, x: 77.5, y: 106.5, yaw: 90, pitch: 0, extra: "&escalators=on&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "esc_landing_floor2_west", floor: 2, x: 51.5, y: 106.5, yaw: 270, pitch: 4, extra: "&escalators=on&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "esc_from_floor3", floor: 3, x: 77, y: 108.5, yaw: 95, pitch: -28, extra: "&escalators=on&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "esc_close_night", floor: 1, x: 53.6, y: 105.7, yaw: 270, pitch: -32, extra: "&escalators=on&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
+  { name: "esc_under", floor: 1, x: 64, y: 98, yaw: 330, pitch: 25, extra: "&escalators=on&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
   { name: "stairs_a_from_hall", floor: 1, x: a.x0 + 1.5, y: a.y0 - 4, yaw: 0, pitch: 12 },
   { name: "stairs_b_from_hall", floor: 1, x: b.x0 + 1.5, y: b.y1 + 4, yaw: 180, pitch: 12 },
   { name: "stairs_a_mid_flight", floor: 2, x: a.x0 + 4.5, y: a.y0 + 4, yaw: 0, pitch: -15 },

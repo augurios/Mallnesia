@@ -6,7 +6,7 @@ import * as THREE from "three";
 // plaster grain, skirting and corner darkening on the walls, panel joints on the ceilings, stains on the
 // concrete. Roughness varies with the pattern so the flashlight picks out grout, inserts and polish.
 
-type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile";
+type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile" | "escstep" | "escplate" | "escclad";
 
 const KINDS: Record<string, Kind> = {
   floors: "porcelain",
@@ -65,6 +65,13 @@ const KINDS: Record<string, Kind> = {
   disc_red: "plaster",
   disc_dark: "plaster",
   disc_cove: "plaster",
+  // the escalators (scripts/blockout/escalators.mts, src/engine/escalators-view.ts)
+  esc_step: "escstep", // cleated aluminium steps
+  floor_escplate: "escplate", // ribbed aluminium floor plates
+  esc_clad: "escclad", // the trusses' painted cladding panels
+  esc_yellow: "painted", // combs and the steps' demarcation edges
+  esc_rubber: "darkplastic", // handrail inlets
+  esc_red: "molded", // stop buttons
 };
 
 // Baked ambient occlusion (scripts/blockout/ao.mts): one pixel per 0.5 m plan cell, the floors stacked, 255 = open.
@@ -72,7 +79,7 @@ const KINDS: Record<string, Kind> = {
 // the map has loaded it is one white pixel, so nothing changes.
 const AO_CELL = 0.5;
 const AO_SIZE = { x: 300, y: 420, floors: 3 }; // keep in sync with scripts/blockout/config.mts
-const AO_STRENGTH: Partial<Record<Kind, number>> = { porcelain: 1, porcelain45: 1, tile: 1, concrete: 1, panels: 0.6, smoothceil: 0.6, steptile: 0.6 };
+const AO_STRENGTH: Partial<Record<Kind, number>> = { porcelain: 1, porcelain45: 1, tile: 1, concrete: 1, panels: 0.6, smoothceil: 0.6, steptile: 0.6, escplate: 0.6 };
 // Stair treads sample the same map, by material name (the columns share their look but must not be darkened by the cell they stand in).
 const AO_BY_MATERIAL: Record<string, number> = { stairs: 0.85 };
 const white = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
@@ -324,6 +331,41 @@ const COLOR: Record<Kind, string> = {
   {
     diffuseColor.rgb *= (0.9 + 0.2 * h13(floor(vWPos * 5.0 + 0.5))) * (0.96 + 0.08 * vnoise(vWPos * 30.0));
   }`,
+  // escalator steps: cleats (ribs along the travel, which is world x, 8.5 mm apart) on the treads and risers, grime
+  // packed in the grooves; the ribs fade out with distance, where they would only shimmer
+  escstep: /* glsl */ `
+  {
+    float q = vWPos.z / 0.011; // a little coarser than real (8.5 mm), so the ribs still read at a few meters
+    float w = fwidth(q);
+    float groove = (1.0 - smoothstep(0.22, 0.22 + max(w, 0.03), abs(fract(q) - 0.5))) * (1.0 - smoothstep(0.6, 1.3, w));
+    // grime packed into the grooves in patches, and a dull worn path down the middle where feet stand
+    float grime = smoothstep(0.5, 0.85, fbm(vWPos * 14.0));
+    diffuseColor.rgb *= (0.92 + 0.12 * vnoise(vWPos * 40.0)) * (1.0 - 0.7 * groove * (0.6 + 0.4 * grime)) * (1.0 - 0.18 * grime);
+    gGrout = groove;
+  }`,
+  // escalator floor plates: ribbed aluminium, access-cover seams every 0.8 m along the travel, dulled where shoes cross
+  escplate: /* glsl */ `
+  {
+    float q = vWPos.z / 0.02;
+    float w = fwidth(q);
+    float rib = (1.0 - smoothstep(0.15, 0.15 + max(w, 0.03), abs(fract(q) - 0.5))) * (1.0 - smoothstep(0.3, 0.8, w));
+    float fx = fract(vWPos.x / 0.8);
+    float seam = 1.0 - smoothstep(0.003, 0.008, min(fx, 1.0 - fx) * 0.8);
+    float worn = smoothstep(0.5, 0.85, fbm(vec3(vWPos.x * 3.0, 0.0, vWPos.z * 1.5)));
+    gGrout = max(seam, worn * 0.6);
+    diffuseColor.rgb *= (0.88 + 0.2 * vnoise(vWPos * 15.0)) * (1.0 - 0.25 * rib) * (1.0 - 0.6 * seam) * (1.0 - 0.2 * worn);
+  }`,
+  // the escalator trusses' cladding: painted metal panels (1.2 m along, 0.9 m high) with dark joints, faint drip
+  // streaks, and dirtier toward the floor
+  escclad: /* glsl */ `
+  {
+    float fx = fract(vWPos.x / 1.2);
+    float fy = fract((vWPos.y + 0.3) / 0.9);
+    gGrout = 1.0 - smoothstep(0.004, 0.012, min(min(fx, 1.0 - fx) * 1.2, min(fy, 1.0 - fy) * 0.9));
+    float streak = smoothstep(0.6, 0.9, vnoise(vec3(vWPos.x * 30.0, vWPos.y * 1.5, vWPos.z * 30.0)));
+    float h = mod(vWPos.y + 0.001, 5.0);
+    diffuseColor.rgb *= (0.9 + 0.15 * fbm(vWPos * 2.0)) * (1.0 - 0.5 * gGrout) * (1.0 - 0.15 * streak) * mix(0.75, 1.0, smoothstep(0.0, 0.6, h));
+  }`,
   // brushed stainless: fine vertical grain, and smudges where hands push and pry at hand height (gGrout)
   brushed: /* glsl */ `
   {
@@ -445,6 +487,7 @@ const NORMAL: Partial<Record<Kind, string>> = {
   painted: "normal = bumpN(normal, vnoise(vWPos * 300.0) * 0.0004 - gGrout * 0.0008);",
   laminate: "normal = bumpN(normal, vnoise(vWPos * 500.0) * 0.00025);",
   brushed: "normal = bumpN(normal, vnoise(vec3(vWPos.x * 1200.0, vWPos.y * 8.0, vWPos.z * 1200.0)) * 0.00012);",
+  escstep: "normal = bumpN(normal, -gGrout * 0.0015);",
 };
 
 // With the bake: dents, and chips that sit a hair below the surface around them.
@@ -490,6 +533,9 @@ const ROUGHNESS: Partial<Record<Kind, string>> = {
   risertile: "roughnessFactor = mix(0.28, 0.85, gGrout);",
   walltile: "roughnessFactor = mix(0.45, 0.9, gGrout);",
   glazed: "roughnessFactor = mix(roughnessFactor, 0.8, gGrime * 0.7);",
+  escstep: "roughnessFactor = mix(0.35, 0.85, gGrout);",
+  escplate: "roughnessFactor = mix(0.3, 0.7, gGrout);",
+  escclad: "roughnessFactor = mix(0.5, 0.85, gGrout);",
 };
 
 /** `wear`: the geometry carries the kit bake (_wear). `leaf`: it also carries leaf coordinates (uv). */

@@ -36,6 +36,14 @@ export interface ScreenSound {
   stop(click: boolean): void;
 }
 
+/** A running escalator (escalators.ts): a low motor hum and the rhythmic clack of its steps over the combs. */
+export interface EscalatorSound {
+  /** Every frame: how fast it runs (0 stopped to 1 full speed) and the frame time (s), for the clack's rhythm. */
+  update(speed: number, dt: number): void;
+  /** The motor's clunk as it starts or stops. */
+  clunk(): void;
+}
+
 /** The background score: three layers in sync, mixed by sanity and stepping back while the shadow is about. */
 export interface Music {
   /** Starts it (from a user gesture, with `Audio.resume`); harmless if it is already playing. */
@@ -68,6 +76,8 @@ export interface Audio {
   scrape(x: number, y: number, z: number, seconds: number): void;
   /** A screen coming on by itself at a world position: a relay click, then static (or a hum, for a frozen picture). */
   screen(x: number, y: number, z: number, frozen: boolean): ScreenSound;
+  /** An escalator at a world position (call once for each; silent while it is stopped). */
+  escalator(x: number, y: number, z: number): EscalatorSound;
   /** Starts the shadow's continuous voice (call once; the returned handle is moved every frame). */
   shadow(): ShadowSound;
   /** A low hit, in the head, for the moment the shadow notices the player. */
@@ -540,6 +550,103 @@ export function createAudio(): Audio {
       shudder.start(t);
       src.stop(t + seconds + 0.05);
       shudder.stop(t + seconds + 0.05);
+    },
+    escalator(x, y, z) {
+      // Made the first time it runs with the sound on: the motor (two low tones under a lowpass, rising with its speed),
+      // the chain's rumble (filtered noise), and a soft clack each time a step passes the comb.
+      let nodes: { out: PannerNode; level: GainNode; motor: OscillatorNode; hum: OscillatorNode } | null = null;
+      let steps = 0;
+      let speedNow = 0;
+      const make = (c: AudioContext) => {
+        const out = panner(c, x, y, z, 4, 1.2);
+        const level = c.createGain();
+        level.gain.value = 0;
+        level.connect(out);
+        const lp = c.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 220;
+        lp.connect(level);
+        const motor = c.createOscillator();
+        motor.type = "sawtooth";
+        motor.frequency.value = 30;
+        const mg = c.createGain();
+        mg.gain.value = 0.35;
+        motor.connect(mg).connect(lp);
+        const hum = c.createOscillator();
+        hum.type = "sine";
+        hum.frequency.value = 100;
+        const hg = c.createGain();
+        hg.gain.value = 0.25;
+        hum.connect(hg).connect(level);
+        const rumble = c.createBufferSource();
+        rumble.buffer = noiseBuffer(c);
+        rumble.loop = true;
+        const band = c.createBiquadFilter();
+        band.type = "bandpass";
+        band.frequency.value = 380;
+        band.Q.value = 0.8;
+        const rg = c.createGain();
+        rg.gain.value = 0.18;
+        rumble.connect(band).connect(rg).connect(level);
+        motor.start();
+        hum.start();
+        rumble.start(0, Math.random() * 1.5);
+        return { out, level, motor, hum };
+      };
+      const clack = (c: AudioContext, out: AudioNode, gain: number) => {
+        const t = c.currentTime;
+        const src = c.createBufferSource();
+        src.buffer = noiseBuffer(c);
+        const bp = c.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1500 + Math.random() * 600;
+        bp.Q.value = 2.5;
+        const g = c.createGain();
+        g.gain.setValueAtTime(gain, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        src.connect(bp).connect(g).connect(out);
+        src.start(t, Math.random());
+        src.stop(t + 0.06);
+      };
+      return {
+        update(speed, dt) {
+          const c = ready();
+          if (!c) return;
+          if (!nodes && speed <= 0) return;
+          nodes ??= make(c);
+          const t = c.currentTime;
+          if (Math.abs(speed - speedNow) > 0.01 || (speed === 0) !== (speedNow === 0)) {
+            nodes.level.gain.setTargetAtTime(0.32 * speed, t, 0.25);
+            nodes.motor.frequency.setTargetAtTime(22 + 28 * speed, t, 0.3);
+            nodes.hum.frequency.setTargetAtTime(70 + 30 * speed, t, 0.3);
+            speedNow = speed;
+          }
+          // a step passes the comb every pitch / speed seconds (0.8 s at full speed)
+          steps += (speed * 0.5 * dt) / 0.4;
+          if (steps >= 1) {
+            steps -= Math.floor(steps);
+            clack(c, nodes.out, 0.12 * speed);
+          }
+        },
+        clunk() {
+          const c = ready();
+          if (!c) return;
+          nodes ??= make(c);
+          const t = c.currentTime;
+          // a heavy contactor and the brake letting go (or catching): a low thump and a metallic knock
+          const o = c.createOscillator();
+          o.type = "sine";
+          o.frequency.setValueAtTime(85, t);
+          o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
+          const g = c.createGain();
+          g.gain.setValueAtTime(0.9, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+          o.connect(g).connect(nodes.out);
+          o.start(t);
+          o.stop(t + 0.4);
+          clack(c, nodes.out, 0.6);
+        },
+      };
     },
     screen(x, y, z, frozen) {
       const c = ready();
