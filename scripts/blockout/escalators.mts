@@ -150,7 +150,7 @@ function buildTruss(e: Escalator) {
   for (let k = 0; k + 1 < us.length; k++) {
     const ua = us[k];
     const ub = us[k + 1];
-    if (under(ua) < 0.001 && under(ub) < 0.001) continue;
+    if (e.lower === 0 && under(ua) < 0.001 && under(ub) < 0.001) continue;
     quadToward(clad, W(f, ua, -W2, under(ua)), W(f, ub, -W2, under(ub)), W(f, ub, W2, under(ub)), W(f, ua, W2, under(ua)), Wd(f, 0, 0, -1));
   }
   // the two ends, below the plates
