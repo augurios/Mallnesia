@@ -27,6 +27,8 @@ export const NOTES: Note[] = [
   { id: "parqueo", floor: 1, x: 14, y: 90, yaw: -1.2 },
   { id: "servicio", floor: 2, x: 48, y: 100, yaw: 0.2 },
   { id: "miradas", floor: 2, x: 109, y: 155, yaw: 1.9 },
+  // the guard's log, on the floor of the security office (where the feeds show the shadow): it wakes the shadow (legends.ts)
+  { id: "sombra", floor: 2, x: 17.5, y: 153.5, yaw: 0.7 },
 ];
 
 export const NOTE_REACH = 1.6;

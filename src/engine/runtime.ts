@@ -44,7 +44,8 @@ import { NOTES, hideNote, noteInReach, type Note } from "./notes";
 import { createNotesView } from "./notes-view";
 import { FeedWatchers, Watchers, seatsFromProps } from "./watchers";
 import { createWatchersView } from "./watchers-view";
-import { Apparition, GIRL, GirlDirector, chooseGirlSpot, girlDrain, type GirlSpot } from "./girl";
+import { Apparition, GIRL, GirlDirector, chooseGirlSpot, girlDrain, pickOmenSpot, type GirlSpot } from "./girl";
+import { Legends, inBeam, type Legend } from "./legends";
 import { createGirlView } from "./girl-view";
 import { Exploration, GuardRounds, ROUNDS, cueEffect } from "./guard-rounds";
 import { ESCORT, EscortDirector, escortWatchers, type EscortBeat } from "./escort";
@@ -293,7 +294,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const progress = emptyProgress();
   let shadow: Shadow | null = null; // made once the nav data has loaded (the game works without it, just without the shadow)
   const hunted = () => (shadow?.hunting ?? false) || fail.state !== "playing"; // manual saves are refused while it hunts, and during a fail
-  const snapshot = () => ({ area: "mall" as const, x: player.x, y: -player.z, height: player.y, yaw, notesRead: [...progress.notesRead], guard: progress.guard, exits: [...progress.exits] });
+  const snapshot = () => ({ area: "mall" as const, x: player.x, y: -player.z, height: player.y, yaw, notesRead: [...progress.notesRead], guard: progress.guard, exits: [...progress.exits], legends: [...progress.legends] });
   let walked = 0; // meters, drives the head bob phase
   let lastStepCycle = 0; // the bob cycle of the last footstep (footsteps land at the bob's low point)
   let flashOn = params.get("flash") === "1"; // the game starts with the flashlight off (debug: ?flash=1 starts with it on, for screenshots)
@@ -374,6 +375,14 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const scouting = new Exploration();
   const rounds = new GuardRounds();
   const roundsForce = params.get("rounds") === "now";
+  // The legends' cycles (legends.ts): the girl, the shadow and the watchers are only hints until the player reads their
+  // note (or explores enough: the backup), and all of them are fully awake while sanity is below half; on the walk out
+  // with the guard too. Woken ones are saved (`progress.legends`). ?legends=awake wakes them all, ?legends=asleep keeps
+  // them hints whatever happens (debug).
+  const legends = new Legends();
+  const legendsParam = params.get("legends");
+  if (legendsParam === "awake" || legendsParam === "asleep") legends.force = legendsParam;
+  const isAwake = (l: Legend) => legends.awake(l, sanity.level, rounds.phase === "escort");
   let meet: { line: number; t: number } | null = null; // the dialogue of the meeting
   let ended = false;
   // The escort: the legends that come while he walks the player out (escort.ts), and his calm lines when they lag.
@@ -440,10 +449,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   mallRoot.add(screensView.object, screensView.light); // the same: the screen's light is always there, at 0 while every screen is off
   let apparition: Apparition | null = null;
   let girlFloor = 0; // the floor she stands on: fixed when she appears (the player may take the stairs while she is there)
-  /** She appears at `spot` on the player's floor. */
-  const showGirl = (spot: GirlSpot): Apparition => {
+  /** She appears at `spot` on the player's floor (`omen`: only as a hint, legends.ts). */
+  const showGirl = (spot: GirlSpot, omen = false): Apparition => {
     girlFloor = floor;
-    return (apparition = new Apparition("corridor", spot));
+    return (apparition = new Apparition("corridor", spot, Math.random, omen));
   };
   let girlSubtitleUntil = 0;
   const guardView = createGuardView((url) =>
@@ -717,6 +726,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         nav = NavGrid.fromData((await (await fetch(NAV_URL)).json()) as NavData);
         const made = new Shadow(nav);
         made.director = shadowMode !== "off";
+        made.omenSpotOk = (x, y) => unseen(x, y, floor); // a hint appears where the player does not look now
         if (shadowMode === "now") made.scheduleSpawn(3);
         const at = (params.get("shadowat") ?? "").split(",").map(parseFloat); // debug: ?shadowat=x,y puts it there on the starting floor, facing the player
         if (at.length === 2 && at.every(Number.isFinite)) made.appearAt(floor, at[0], at[1], Math.atan2(-player.z - at[1], player.x - at[0]), true);
@@ -876,6 +886,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     notesView.setRead(progress.notesRead);
     progress.guard = saved.guard;
     progress.exits = [...saved.exits];
+    legends.load(saved.legends);
+    progress.legends = [...legends.woken];
     stamina.reset();
     sanity.set(1); // sanity and the flashlight charge are not saved: they start fresh
     sanity.snap();
@@ -885,6 +897,21 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     return true;
   };
 
+  /**
+   * Whether the plan point, `h` meters above floor `f`, is in the flashlight's bright middle and in sight: a hint of a
+   * legend (legends.ts) is gone the moment the light finds it.
+   */
+  const inTorchBeam = (x: number, y: number, f: number, h: number): boolean => {
+    if (f !== floor || !nav || monitoring.active) return false;
+    camera.getWorldPosition(beamEye);
+    camera.getWorldDirection(beamDir);
+    beamTo.set(x, f * FLOOR_HEIGHT + h, -y).sub(beamEye);
+    const d = beamTo.length();
+    return inBeam(flashOn && charge > 0, d, d < 1e-3 ? 0 : beamTo.angleTo(beamDir), torch.distance || 40) && nav.sees(floor, player.x, -player.z, x, y);
+  };
+  const beamEye = new THREE.Vector3();
+  const beamDir = new THREE.Vector3();
+  const beamTo = new THREE.Vector3();
   /** Whether the player cannot see the plan point right now: outside the camera's view, or behind a wall. */
   const unseen = (x: number, y: number, f: number) =>
     f !== floor || !nav || !nav.sees(floor, player.x, -player.z, x, y) || !frustum.setFromProjectionMatrix(projView).intersectsSphere(guardSphere.set(guardPoint.set(x, f * FLOOR_HEIGHT + 0.5, -y), 1.2));
@@ -1263,6 +1290,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     return true;
   };
 
+  /** A hint of her (legends.ts): far off, in sight but out of the view; gone once the player walks toward her or lights her. */
+  const summonGirlOmen = (): boolean => {
+    if (!nav || apparition || area !== "mall") return false;
+    const spot = pickOmenSpot(nav, floor, player.x, -player.z, yawToHeading(yaw), Math.random);
+    if (!spot) return false;
+    showGirl(spot, true);
+    return true;
+  };
+
   /** Puts the player somewhere new (a fail's respawn): standing, still, nothing hunting. */
   const placePlayer = (toFloor: number, x: number, y: number, toYaw: number) => {
     hiding.reset();
@@ -1353,7 +1389,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         progress.guard = 2;
       }
     }
-    if (e.code === "KeyU" && !e.repeat && locked) summonGirl(); // debug: the girl in white now
+    if (e.code === "KeyU" && !e.repeat && locked) void (e.shiftKey ? summonGirlOmen() : summonGirl()); // debug: the girl in white now (Shift+U: only her hint, far off)
     if (e.code === "KeyY" && !e.repeat && locked && nav && area === "mall") {
       // debug: a watcher, 20 m away out of sight if there is such a place, now; Shift+Y: one sitting, on a free seat out of sight
       if (e.shiftKey) {
@@ -1404,8 +1440,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     }
     if (e.code === "KeyH" && !e.repeat && shadow) {
       // Debug: bring the shadow in now (out of sight, 12 to 18 m away; or 22 to 40 if there is no such spot)
+      // (Shift+H: only its hint, far off, legends.ts)
       const sense = playerSense();
-      if (shadow.state === "absent" && !shadow.spawn(sense, true)) shadow.spawn(sense);
+      if (shadow.state === "absent" && e.shiftKey) shadow.spawnOmen(sense);
+      else if (shadow.state === "absent" && !shadow.spawn(sense, true)) shadow.spawn(sense);
     }
     // Debug: force the nearest door on this floor open (even a locked one) or slam it shut.
     const nearestDoor = e.code === "KeyO" || e.code === "KeyK" ? doors.nearest(player.x, player.z, floor) : null;
@@ -1766,8 +1804,17 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       garage.view.update(now / 1000);
       if (rampPrep) rampPrep.next.view.update(now / 1000);
     }
+    // The legends' cycles: wake the ones whose note was read or whose backup is reached, then tell each threat.
+    if (dt > 0 && area === "mall" && !fail.locked) for (const l of legends.update(progress.notesRead, scouting.score)) progress.legends.push(l);
+    watchers.awake = isAwake("watchers");
+    if (shadow) shadow.awake = isAwake("shadow");
     if (shadow && dt > 0 && !fail.locked && area === "mall") {
       const sense = playerSense();
+      if (shadow.omen) {
+        // a hint goes when the player walks toward it or lights it
+        sense.seesIt = !monitoring.active && shadow.visibleTo(sense, -Math.sin(yaw), Math.cos(yaw));
+        sense.lightsIt = inTorchBeam(shadow.x, shadow.y, shadow.floor, 1.4);
+      }
       for (const ev of shadow.update(dt, sense)) {
         if (ev === "noticed") {
           audio.sting();
@@ -1894,7 +1941,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (area === "mall") {
       if (dt > 0 && !fail.locked) {
         const busy = apparition !== null || (guardScene !== null && !guardScene.done) || (shadow?.hunting ?? false) || opening === "ready" || monitoring.active || !girlView.ready || rounds.phase === "escort"; // on the walk out she comes only as the escort's beat, ahead (escort.ts); not while the player watches the feeds; not ready: her model is still on its way
-        if (girlDirector.update(dt, sanity.shift, busy) && !summonGirl()) girlDirector.soon(8); // nowhere to put her: try again soon
+        if (girlDirector.update(dt, sanity.shift, busy) && !(isAwake("girl") ? summonGirl() : summonGirlOmen())) girlDirector.soon(8); // nowhere to put her: try again soon
       }
       if (apparition) {
         const a = apparition;
@@ -1908,7 +1955,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
 
           !!nav?.sees(floor, player.x, -player.z, a.spot.x, a.spot.y) &&
           frustum.setFromProjectionMatrix(projView).intersectsSphere(guardSphere.set(guardPoint.set(a.spot.x, gy + 0.7, -a.spot.y), 0.6));
-        if (dt > 0 && a.update(dt, distance, inView)) sanity.drain(GIRL.FIRST_SIGHT * legendScale());
+        const lit = a.omen !== null && inTorchBeam(a.spot.x, a.spot.y, girlFloor, 1.0); // a hint goes the moment the light finds her
+        if (dt > 0 && a.update(dt, distance, inView, lit)) sanity.drain(GIRL.FIRST_SIGHT * legendScale());
         sanity.setDrain("girl", inView ? girlDrain(distance) * legendScale() : 0);
         if (dt > 0 && inView && distance < GIRL.TOUCH_DIST) sanity.set(0); // right next to her: everything goes at once (then the faint below)
         if (dt > 0 && a.takeCall()) {

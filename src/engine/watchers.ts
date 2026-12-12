@@ -3,7 +3,12 @@
 // like a statue. They never touch the player (they stop a few meters away) and never catch them: the cost is sanity,
 // drained while they are in view. They come as sanity drops. No DOM and no Three.js, so scripts/test-watchers.mts
 // runs the exact code the game runs.
+//
+// Until their legend is awake (legends.ts) they come only as a hint: now and then one still figure, far off, that could
+// be anyone; it never moves, never changes seats, and goes (while unseen) after a while, or at once when the player
+// comes close. `awake` switches them.
 import type { NavGrid, Pt } from "./nav";
+import { OMEN } from "./legends.ts";
 
 export const WATCH = {
   /** How many watchers the mall holds at a given sanity (the first row whose `above` the sanity exceeds). */
@@ -36,6 +41,14 @@ export const WATCH = {
   HOP_MIN: 4,
   /** How far a seated one can turn its head toward the player (radians either way); its body faces where the seat does. */
   HEAD_TURN: 1.4,
+  /** The hint (legend asleep): one at most, this far off (m), every HINT_GAP seconds, gone (unseen) after HINT_LIFE. */
+  HINT_MIN: 25,
+  HINT_MAX: 45,
+  HINT_GAP: [40, 90] as [number, number],
+  HINT_LIFE: 45,
+  /** A hint is gone the moment the player comes this close (m), seen or not, like the girl's and the shadow's (legends.ts):
+   *  it dissolves in OMEN.FADE_OUT seconds. */
+  HINT_NEAR: 12,
 };
 
 /** A place to sit: the hips' plan point, the heading the sitter faces, the seat's height above the floor. */
@@ -106,7 +119,14 @@ export interface Watcher {
   headTurn?: number;
   /** Debug/test watchers: kept regardless of sanity (the sanity cull would remove them at once). */
   pinned?: boolean;
+  /** A hint (legend asleep): seconds left before it goes, once unseen. */
+  life?: number;
+  /** Set while it dissolves (a hint the player came close to): seconds left; it is removed at 0. */
+  fade?: number;
 }
+
+/** How much of a watcher shows, 0 to 1 (less while it dissolves). */
+export const watcherOpacity = (w: Watcher): number => (w.fade === undefined ? 1 : Math.max(0, w.fade / OMEN.FADE_OUT));
 
 export interface WatchContext {
   nav: NavGrid;
@@ -120,11 +140,17 @@ export interface WatchContext {
   observed(x: number, y: number): boolean;
 }
 
+/** Awake (legends.ts), there is always at least this many, whatever the sanity: more come as it drops (COUNTS). */
+const AWAKE_MIN = 1;
+
 export const targetCount = (sanity: number): number => (WATCH.COUNTS.find((r) => sanity > r.above) ?? WATCH.COUNTS[WATCH.COUNTS.length - 1]).count;
 
 export class Watchers {
   readonly list: Watcher[] = [];
   enabled = true;
+  /** Whether their legend is awake (legends.ts): while false only the hint comes. */
+  awake = true;
+  private hintTimer: number;
   /** The places to sit (seatsFromProps); none means everyone stands. */
   seats: Seat[] = [];
   private nextId = 1;
@@ -133,6 +159,11 @@ export class Watchers {
   constructor(rand: () => number = Math.random) {
     this.rand = rand;
     this.spawnTimer = 4;
+    this.hintTimer = this.between(WATCH.HINT_GAP);
+  }
+
+  private between([a, b]: [number, number]) {
+    return a + this.rand() * (b - a);
   }
 
   /** Sanity drain per second from the watchers the player is looking at. */
@@ -184,12 +215,30 @@ export class Watchers {
       this.list.length = 0;
       return;
     }
-    const want = Math.max(targetCount(ctx.sanity), ctx.want ?? 0);
     // changing floor takes them away: the mall rearranges itself
     for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].floor !== ctx.floor) this.list.splice(i, 1);
+    // the ones dissolving go on dissolving (whatever the legend does meanwhile), seen by nobody, then they are gone
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const w = this.list[i];
+      if (w.fade === undefined) continue;
+      w.fade -= dt;
+      w.seen = false;
+      w.frozen = true;
+      if (w.fade <= 0) {
+        this.list.splice(i, 1);
+        this.hintTimer = this.between(WATCH.HINT_GAP);
+      }
+    }
+    if (!this.awake && !ctx.want) {
+      this.updateHint(dt, ctx);
+      return;
+    }
+    for (const w of this.list) w.life = undefined; // woken: a hint becomes a real one
+    const want = Math.max(targetCount(ctx.sanity), AWAKE_MIN, ctx.want ?? 0);
     // too many (sanity recovered), or too far: the unseen ones go
     for (let i = this.list.length - 1; i >= 0; i--) {
       const w = this.list[i];
+      if (w.fade !== undefined) continue;
       const far = Math.hypot(w.x - ctx.px, w.y - ctx.py) > WATCH.FAR;
       if (!w.pinned && (far || this.list.length > want) && !ctx.observed(w.x, w.y)) this.list.splice(i, 1);
     }
@@ -221,6 +270,7 @@ export class Watchers {
       this.spawnTimer = WATCH.SPAWN_GAP[0] + this.rand() * (WATCH.SPAWN_GAP[1] - WATCH.SPAWN_GAP[0]);
     }
     for (const w of this.list) {
+      if (w.fade !== undefined) continue;
       const dist = Math.hypot(ctx.px - w.x, ctx.py - w.y);
       const toPlayer = Math.atan2(ctx.py - w.y, ctx.px - w.x);
       const looked = ctx.observed(w.x, w.y);
@@ -266,6 +316,50 @@ export class Watchers {
         if (step >= d - 1e-6) w.path.shift();
         else if (step >= room - 1e-6) break;
       }
+    }
+  }
+
+  /** The hint: one still figure now and then, far off, that goes while unseen once its time is up. */
+  private updateHint(dt: number, ctx: WatchContext) {
+    let kept = 0;
+    for (let i = 0; i < this.list.length; i++) {
+      const w = this.list[i];
+      if (w.pinned || w.fade !== undefined) continue;
+      const looked = ctx.observed(w.x, w.y);
+      w.life = (w.life ?? 0) - (looked ? 0 : dt); // a real one left over (sanity came back) goes as soon as it is unseen
+      const dist = Math.hypot(w.x - ctx.px, w.y - ctx.py);
+      const far = dist > WATCH.FAR;
+      if (dist < WATCH.HINT_NEAR) {
+        w.fade = OMEN.FADE_OUT; // too close: it dissolves, seen or not (and costs nothing while it does)
+        w.seen = false;
+      }
+      else if ((w.life <= 0 || far || kept > 0) && !looked) {
+        this.list.splice(i--, 1);
+        this.hintTimer = this.between(WATCH.HINT_GAP);
+      } else kept++;
+    }
+    this.hintTimer -= dt;
+    if (!this.list.some((w) => !w.pinned) && this.hintTimer <= 0) {
+      this.hintTimer = 5; // nowhere to put one right now: try again soon
+      const seat = this.rand() < WATCH.SEATED_CHANCE ? this.freeSeat(ctx, WATCH.HINT_MIN, WATCH.HINT_MAX) : null;
+      const look = LOOKS[Math.floor(this.rand() * LOOKS.length)];
+      const spot = seat ? null : ctx.nav.randomSpot(ctx.floor, ctx.px, ctx.py, WATCH.HINT_MIN, WATCH.HINT_MAX, this.rand, (x, y) => !ctx.observed(x, y));
+      const w = seat ? this.sit(seat, look) : spot ? this.add(spot[0], spot[1], ctx.floor, look, Math.atan2(ctx.py - spot[1], ctx.px - spot[0])) : null;
+      if (w) {
+        w.pinned = false;
+        w.height = 0.94 + this.rand() * 0.14;
+        w.life = WATCH.HINT_LIFE;
+      }
+    }
+    for (const w of this.list) {
+      if (w.fade !== undefined) continue;
+      const dist = Math.hypot(ctx.px - w.x, ctx.py - w.y);
+      const toPlayer = Math.atan2(ctx.py - w.y, ctx.px - w.x);
+      const looked = ctx.observed(w.x, w.y);
+      w.frozen = true; // it never moves
+      w.seen = looked && dist <= WATCH.SEEN_RANGE;
+      if (w.seat) w.headTurn = Math.max(-WATCH.HEAD_TURN, Math.min(WATCH.HEAD_TURN, wrapAngle(toPlayer - w.seat.heading)));
+      else w.facing = toPlayer;
     }
   }
 }

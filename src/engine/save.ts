@@ -3,7 +3,7 @@
 // the main atrium; the place the player returns to after being caught) and "manual" (the pause menu).
 //
 // What a save keeps (CLAUDE.md, "Save, load, and checkpoints"): where the player is and which area, which notes
-// were read, and guard and exit progress. Sanity and flashlight charge are not saved: they reset on load.
+// were read, which legends are awake (legends.ts), and guard and exit progress. Sanity and flashlight charge are not saved: they reset on load.
 // Small and versioned: a save from an older version is migrated, a newer or broken one is ignored, never a crash.
 
 export const SAVE_VERSION = 1;
@@ -26,6 +26,8 @@ export interface SaveData {
   guard: number;
   /** Ids of the exits the player has seen or opened. Set by the exit system when it exists. */
   exits: string[];
+  /** The legends woken for good (legends.ts: note read, or the exploration backup). Missing in older saves: none. */
+  legends: string[];
   /** Milliseconds since 1970, for the "saved at" line in the menu. */
   savedAt: number;
 }
@@ -35,9 +37,10 @@ export interface Progress {
   notesRead: string[];
   guard: number;
   exits: string[];
+  legends: string[];
 }
 
-export const emptyProgress = (): Progress => ({ notesRead: [], guard: 0, exits: [] });
+export const emptyProgress = (): Progress => ({ notesRead: [], guard: 0, exits: [], legends: [] });
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string").slice(0, 500) : []);
@@ -59,6 +62,7 @@ export function parseSave(raw: unknown): SaveData | null {
     notesRead: strings(r.notesRead),
     guard: isNum(r.guard) ? Math.max(0, r.guard) : 0,
     exits: strings(r.exits),
+    legends: strings(r.legends),
     savedAt: isNum(r.savedAt) ? r.savedAt : 0,
   };
 }

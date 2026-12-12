@@ -45,6 +45,16 @@ export const es = {
     parqueo: { title: "Recado", body: ["Si en el parqueo suena el teléfono, contesten.", "No se queden mirando los letreros: esos números no son de aquí.", "Sigan el timbre."] },
     servicio: { title: "Nota de mantenimiento", body: ["Los pasillos grises abren en orden, uno detrás del otro.", "No fuercen ninguno. Esperen a que el edificio los deje pasar.", "La última puerta no se toca."] },
     miradas: { title: "Mensaje en una servilleta", body: ["Si alguien se queda mirando, mírelo de frente.", "Mientras usted lo ve, no se mueve.", "Nunca le dé la espalda para ver si lo siguen."] },
+    sombra: {
+      title: "Bitácora del guarda",
+      body: [
+        "Turno de noche. Otra vez la sombra en las cámaras. Camina sola por los pasillos.",
+        "No hace ruido de pasos. Se le oye respirar, lento, como si le costara.",
+        "Ve la luz desde lejos. Si está cerca, apague la linterna y no corra.",
+        "Escóndase debajo de una mesa o detrás de un mostrador, y espere a que se vaya.",
+        "Las otras cosas de aquí solo asustan. Esta no.",
+      ],
+    },
     // Taped inside the cinema's food stand, read the first time the player hides behind the counter (HIDE_NOTES).
     dulceria: {
       title: "Memo pegado adentro de la dulcería",

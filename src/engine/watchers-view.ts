@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Watcher, WatcherLook } from "./watchers";
+import { watcherOpacity, type Watcher, type WatcherLook } from "./watchers";
 import { FLOOR_HEIGHT } from "./walk";
 import { stageLift } from "./stage";
 
@@ -8,6 +8,8 @@ import { stageLift } from "./stage";
 // and cap of a guard, without his flashlight, which is what lets a watcher pass for him on a camera feed. They are lit
 // like any object, so in the dark they are only what the flashlight shows. They stand very still: the only motion is a
 // slow sway, and the head always faces the player. Placeholder shapes for Augusto to judge by playing.
+// A hint that the player came close to dissolves (`watcherOpacity`): every material is dithered by its opacity
+// (`alphaHash`), always on, so it stays in the opaque pass and no shader changes when one fades.
 
 const SKINS = [0xb98a69, 0xd2a582, 0x8c6246, 0xc49a78];
 
@@ -38,7 +40,7 @@ export function createWatchersView(): WatchersView {
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const mat = (color: number) => {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0 });
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, alphaHash: true });
     mats.push(m);
     return m;
   };
@@ -54,14 +56,14 @@ export function createWatchersView(): WatchersView {
   const brimGeo = g(new THREE.BoxGeometry(0.12, 0.012, 0.17));
   const hoodGeo = g(new THREE.SphereGeometry(0.125, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62));
   const shoeGeo = g(new THREE.BoxGeometry(0.26, 0.07, 0.11));
-  const shoeMat = mat(0x0c0e12);
 
   const people = Array.from({ length: POOL }, () => {
     const body = new THREE.Group();
     const person = new THREE.Group();
     person.visible = false;
     person.add(body);
-    const parts = { top: mat(0xffffff), legs: mat(0xffffff), skin: mat(0xffffff), cap: mat(0x1d2430) };
+    const parts = { top: mat(0xffffff), legs: mat(0xffffff), skin: mat(0xffffff), cap: mat(0x1d2430), shoe: mat(0x0c0e12) };
+    const shoeMat = parts.shoe;
     // standing legs: hips at 0.9 m
     const stand = new THREE.Group();
     for (const side of [-1, 1]) {
@@ -150,6 +152,8 @@ export function createWatchersView(): WatchersView {
         used.add(slot);
         const p = people[slot];
         p.person.visible = true;
+        const opacity = watcherOpacity(w);
+        for (const m of Object.values(p.parts)) m.opacity = opacity;
         p.person.position.set(w.x, w.floor * FLOOR_HEIGHT + stageLift(w.floor, w.x, w.y, true), -w.y);
         p.person.rotation.y = w.facing;
         const seat = w.seat;

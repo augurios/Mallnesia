@@ -5,6 +5,7 @@
 // place her in elevators, mirrors and bathroom corridors (`kind`). No DOM and no Three.js, so scripts/test-girl.mts
 // runs the exact code the game runs.
 import type { NavGrid } from "./nav";
+import { OMEN, Omen } from "./legends.ts";
 
 export const GIRL = {
   /** Seconds until the first apparition, then between one ending and the next at full sanity (random in the range). */
@@ -56,24 +57,31 @@ export function girlDrain(distance: number): number {
   return GIRL.DRAIN_FAR + (GIRL.DRAIN_NEAR - GIRL.DRAIN_FAR) * prox * prox;
 }
 
-/** One apparition: fades in, cries and calls, and fades out when the player has gone far enough (or never found her). */
+/**
+ * One apparition: fades in, cries and calls, and fades out when the player has gone far enough (or never found her).
+ * A hint (`omen`, legends.ts: her legend is not awake yet) stands far off instead, and is gone the moment the player
+ * walks toward her or points the flashlight at her.
+ */
 export class Apparition {
   readonly kind: GirlKind;
   readonly spot: GirlSpot;
+  /** Set when she is only a hint: her leave rule. */
+  readonly omen: Omen | null;
   private t = 0;
   private leaveAt = -1;
   private seen = false;
   private callTimer = GIRL.CALL_FIRST;
   private rand: () => number;
-  constructor(kind: GirlKind, spot: GirlSpot, rand: () => number = Math.random) {
+  constructor(kind: GirlKind, spot: GirlSpot, rand: () => number = Math.random, omen = false) {
     this.kind = kind;
     this.spot = spot;
     this.rand = rand;
+    this.omen = omen ? new Omen() : null;
   }
   /** 0 to 1: how much of her is there. */
   get opacity(): number {
     const fadeIn = Math.min(1, this.t / GIRL.FADE_IN);
-    const fadeOut = this.leaveAt < 0 ? 1 : Math.max(0, 1 - (this.t - this.leaveAt) / GIRL.FADE_OUT);
+    const fadeOut = this.leaveAt < 0 ? 1 : Math.max(0, 1 - (this.t - this.leaveAt) / (this.omen ? OMEN.FADE_OUT : GIRL.FADE_OUT));
     return Math.min(fadeIn, fadeOut);
   }
   get leaving() {
@@ -86,15 +94,20 @@ export class Apparition {
   get wasSeen() {
     return this.seen;
   }
-  /** Advances her. `inView` is whether the player sees her right now. Returns true on the moment she is first seen. */
-  update(dt: number, distance: number, inView: boolean): boolean {
+  /**
+   * Advances her. `inView` is whether the player sees her right now, `lit` whether she is in the flashlight's beam (only
+   * a hint minds it). Returns true on the moment she is first seen.
+   */
+  update(dt: number, distance: number, inView: boolean, lit = false): boolean {
     this.t += dt;
     let first = false;
     if (inView && !this.leaving && this.opacity > 0.5 && !this.seen) {
       this.seen = true;
       first = true;
     }
-    if (!this.leaving && (distance > GIRL.LEAVE_DIST || (!this.seen && this.t > GIRL.LOST_AFTER))) this.leaveAt = this.t;
+    if (this.omen) {
+      if (this.omen.update(dt, distance, inView && this.opacity > 0.5, lit) && !this.leaving) this.leaveAt = this.t;
+    } else if (!this.leaving && (distance > GIRL.LEAVE_DIST || (!this.seen && this.t > GIRL.LOST_AFTER))) this.leaveAt = this.t;
     if (!this.leaving) this.callTimer -= dt;
     return first;
   }
@@ -136,12 +149,12 @@ export class GirlDirector {
  * Where she stands: on open floor in sight of the player (so turning around shows her), but outside the view: at least
  * HIDDEN_FROM degrees off where they face. Null if there is no such place.
  */
-export function pickGirlSpot(nav: NavGrid, floor: number, px: number, py: number, heading: number, rand: () => number): GirlSpot | null {
+export function pickGirlSpot(nav: NavGrid, floor: number, px: number, py: number, heading: number, rand: () => number, [near, far]: [number, number] = [GIRL.MIN_DIST, GIRL.MAX_DIST]): GirlSpot | null {
   const min = (GIRL.HIDDEN_FROM * Math.PI) / 180;
   for (let tries = 0; tries < 80; tries++) {
     const off = min + rand() * (Math.PI - min);
     const a = heading + (rand() < 0.5 ? -off : off);
-    const d = GIRL.MIN_DIST + rand() * (GIRL.MAX_DIST - GIRL.MIN_DIST);
+    const d = near + rand() * (far - near);
     const x = px + Math.cos(a) * d;
     const y = py + Math.sin(a) * d;
     if (!nav.walkable(floor, x, y) || !nav.sees(floor, px, py, x, y)) continue;
@@ -183,4 +196,9 @@ export function chooseGirlSpot(nav: NavGrid, floor: number, px: number, py: numb
     if (hidden) return hidden;
   }
   return pickGirlSpot(nav, floor, px, py, heading, rand);
+}
+
+/** Where she stands as a hint (legends.ts): far off, in sight of the player but out of their view, so turning shows her at the end of a hall. */
+export function pickOmenSpot(nav: NavGrid, floor: number, px: number, py: number, heading: number, rand: () => number): GirlSpot | null {
+  return pickGirlSpot(nav, floor, px, py, heading, rand, OMEN.GIRL_DIST);
 }

@@ -20,6 +20,7 @@
     "test:notes": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-notes.mts",
     "test:watchers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-watchers.mts",
     "test:girl": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-girl.mts",
+    "test:legends": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-legends.mts",
     "test:garage": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-garage.mts",
     "test:quality": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-quality.mts",
     "test:load": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-load.mts",

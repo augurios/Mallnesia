@@ -15,8 +15,13 @@
 // Outside a hunt it has only so long left (`linger`) before the mall takes it back, however often it turns to look.
 // Noticing builds `awareness` (0 to 1) rather than flipping at once, so there is a moment to react.
 // Every number below is a first guess to tune by playing.
+//
+// Until its legend is awake (legends.ts) it comes only as a hint (`omen`): far off, standing still and facing the
+// player, sensing and catching nothing; the moment the player walks toward it or points the flashlight at it, it is
+// gone. The director brings a hint whenever `awake` is false; scripted spawns (`forced`) always bring the real one.
 
 import type { NavGrid, Pt } from "./nav";
+import { OMEN, Omen } from "./legends.ts";
 
 export const SHADOW = {
   // speeds, meters per second (the player walks at 3.2 and runs at 7)
@@ -68,6 +73,9 @@ export interface PlayerSense {
   speed: number;
   flashlightOn: boolean;
   hidden: boolean;
+  /** For a hint only: whether the player sees it now, and whether it is in the flashlight's beam. */
+  seesIt?: boolean;
+  lightsIt?: boolean;
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -84,6 +92,12 @@ export class Shadow {
   fade = 0;
   /** Set false (debug ?shadow=off) and it never appears on its own. */
   director = true;
+  /** Whether its legend is awake (legends.ts): while false the director brings only hints. */
+  awake = true;
+  /** For a hint's spot: true where the player does not see it now (the runtime's camera check). */
+  omenSpotOk: (x: number, y: number) => boolean = () => true;
+  /** Set while it is a hint: its leave rule. */
+  omen: Omen | null = null;
 
   private nav: NavGrid;
   private rand: () => number;
@@ -125,12 +139,26 @@ export class Shadow {
     return dot > Math.cos(halfAngle);
   }
 
-  /** Brings it in near the player, out of sight: the debug key, and what the director does when its timer runs out. */
+  /**
+   * Brings it in near the player, out of sight: the debug key, and what the director does when its timer runs out.
+   * While its legend sleeps (`awake` false) an unforced spawn is a hint instead (`spawnOmen`).
+   */
   spawn(p: PlayerSense, forced = false): boolean {
+    if (!forced && !this.awake) return this.spawnOmen(p);
     const [min, max] = forced ? SHADOW.FORCED_SPAWN_DISTANCE : SHADOW.SPAWN_DISTANCE;
     const spot = this.nav.randomSpot(p.floor, p.x, p.y, min, max, this.rand, (x, y) => !this.nav.sees(p.floor, x, y, p.x, p.y));
     if (!spot) return false;
     this.appearAt(p.floor, spot[0], spot[1]);
+    return true;
+  }
+
+  /** A hint: far off, in sight of the player (turning shows it) but where they do not look now; it stands and stares. */
+  spawnOmen(p: PlayerSense): boolean {
+    const [min, max] = OMEN.SHADOW_DIST;
+    const spot = this.nav.randomSpot(p.floor, p.x, p.y, min, max, this.rand, (x, y) => this.nav.sees(p.floor, x, y, p.x, p.y) && this.omenSpotOk(x, y));
+    if (!spot) return false;
+    this.appearAt(p.floor, spot[0], spot[1], Math.atan2(p.y - spot[1], p.x - spot[0]));
+    this.omen = new Omen();
     return true;
   }
 
@@ -143,6 +171,7 @@ export class Shadow {
     this.awareness = 0;
     this.fade = instant ? 1 : 0;
     this.leaving = false;
+    this.omen = null;
     this.linger = SHADOW.STALK_LIFETIME;
     this.enter("stalking");
   }
@@ -156,6 +185,7 @@ export class Shadow {
   reset(cooldown: number): void {
     this.state = "absent";
     this.leaving = false;
+    this.omen = null;
     this.fade = 0;
     this.awareness = 0;
     this.path = [];
@@ -194,16 +224,26 @@ export class Shadow {
       return events;
     }
 
-    // Fading in and out.
-    this.fade = Math.min(1, Math.max(0, this.fade + ((this.leaving ? -1 : 1) * dt) / SHADOW.FADE_TIME));
+    // Fading in and out (a hint is simply not there anymore: it goes faster).
+    const fadeTime = this.leaving && this.omen ? OMEN.FADE_OUT : SHADOW.FADE_TIME;
+    this.fade = Math.min(1, Math.max(0, this.fade + ((this.leaving ? -1 : 1) * dt) / fadeTime));
     if (this.leaving) {
       if (this.fade <= 0) {
         this.state = "absent";
         this.leaving = false;
+        this.omen = null;
         this.awareness = 0;
         events.push("vanished");
       }
       return events; // while it dissolves it senses and catches nothing
+    }
+
+    // A hint stands and stares; it senses nothing and goes when approached, lit, left behind or never found.
+    if (this.omen) {
+      this.facing = Math.atan2(p.y - this.y, p.x - this.x);
+      const seen = p.floor === this.floor && (p.seesIt ?? false) && this.fade > 0.3;
+      if (p.floor !== this.floor || this.omen.update(dt, this.distanceTo(p), seen, p.floor === this.floor && (p.lightsIt ?? false))) this.vanish(this.between(SHADOW.SPAWN_GAP));
+      return events;
     }
 
     // The player went to another floor: the mall takes it away and puts it somewhere else later.

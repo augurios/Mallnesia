@@ -41,7 +41,7 @@ check("counts by sanity: none when calm, more as it falls", targetCount(1) === 0
   check("at a distance (18 to 40 m), on the floor", d >= WATCH.SPAWN_MIN - 1 && d <= WATCH.SPAWN_MAX + 1 && spawned.floor === 0, `${d.toFixed(1)} m`);
   const calm = new Watchers(seeded(1));
   for (let t = 0; t < 120; t += 0.1) calm.update(0.1, ctx({ sanity: 1 }));
-  check("none at full sanity", calm.list.length === 0);
+  check("awake, one at full sanity (the legend is on: legends.ts)", calm.list.length === 1);
 }
 {
   // unobserved: it creeps closer, and stops short of the player
@@ -93,7 +93,7 @@ check("counts by sanity: none when calm, more as it falls", targetCount(1) === 0
   for (let t = 0; t < 120; t += 0.1) w.update(0.1, ctx({ sanity: 0.1 }));
   const many = w.list.length;
   for (let t = 0; t < 5; t += 0.1) w.update(0.1, ctx({ sanity: 1 }));
-  check("they leave when sanity recovers", many >= 3 && w.list.length === 0, `${many} -> ${w.list.length}`);
+  check("they leave when sanity recovers, down to one", many >= 3 && w.list.length === 1, `${many} -> ${w.list.length}`);
   for (let t = 0; t < 60; t += 0.1) w.update(0.1, ctx({ sanity: 0.1 }));
   const before = w.list.length;
   w.update(0.1, ctx({ sanity: 0.1, floor: 1 }));

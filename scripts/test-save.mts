@@ -26,7 +26,7 @@ const blocked = {
     throw new Error("blocked");
   },
 };
-const sample = { area: "mall" as const, x: 64.5, y: 30.25, height: 4.1, yaw: 1.2, notesRead: ["n1", "n2"], guard: 1, exits: ["garage"] };
+const sample = { area: "mall" as const, x: 64.5, y: 30.25, height: 4.1, yaw: 1.2, notesRead: ["n1", "n2"], guard: 1, exits: ["garage"], legends: ["girl"] };
 
 {
   const storage = fake();
@@ -34,7 +34,7 @@ const sample = { area: "mall" as const, x: 64.5, y: 30.25, height: 4.1, yaw: 1.2
   check("nothing saved yet", store.read("manual") === null && store.read("checkpoint") === null);
   check("write reports it persisted", store.write("manual", sample) === true);
   const back = store.read("manual");
-  check("a save reads back whole", back !== null && back.x === 64.5 && back.y === 30.25 && back.height === 4.1 && back.yaw === 1.2 && back.notesRead.join() === "n1,n2" && back.guard === 1 && back.exits.join() === "garage" && back.savedAt === 1234 && back.version === SAVE_VERSION);
+  check("a save reads back whole", back !== null && back.x === 64.5 && back.y === 30.25 && back.height === 4.1 && back.yaw === 1.2 && back.notesRead.join() === "n1,n2" && back.guard === 1 && back.exits.join() === "garage" && back.legends.join() === "girl" && back.savedAt === 1234 && back.version === SAVE_VERSION);
   store.write("checkpoint", { ...sample, x: 70 });
   check("the two slots are separate", store.read("manual")?.x === 64.5 && store.read("checkpoint")?.x === 70);
   check("a fresh store over the same storage sees the save", createSaveStore(storage).read("manual")?.x === 64.5);
@@ -57,7 +57,7 @@ const sample = { area: "mall" as const, x: 64.5, y: 30.25, height: 4.1, yaw: 1.2
   check("wrong shapes are ignored", parseSave(null) === null && parseSave({}) === null && parseSave({ version: 1, x: "a", y: 1, height: 0 }) === null && parseSave({ version: 1, x: NaN, y: 1, height: 0 }) === null);
   check("a save from a newer build is left alone", parseSave({ version: SAVE_VERSION + 1, x: 1, y: 1, height: 0 }) === null);
   const tolerant = parseSave({ version: 1, x: 1, y: 2, height: 0, notesRead: ["a", 5, null], area: "elsewhere" });
-  check("missing or odd optional fields get defaults", tolerant !== null && tolerant.yaw === 0 && tolerant.guard === 0 && tolerant.exits.length === 0 && tolerant.notesRead.join() === "a" && tolerant.area === "mall");
+  check("missing or odd optional fields get defaults", tolerant !== null && tolerant.yaw === 0 && tolerant.guard === 0 && tolerant.exits.length === 0 && tolerant.legends.length === 0 && tolerant.notesRead.join() === "a" && tolerant.area === "mall");
 }
 {
   // Atrium checkpoint: fires on entering and on leaving, never on the edge jitter.
