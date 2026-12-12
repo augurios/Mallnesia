@@ -1,5 +1,5 @@
 // The escalators between Atrium A and Atrium B (src/engine/escalators-def.ts has the layout and the step path): two
-// up/down pairs, each a cross (its two escalators start at opposite ends). This file paints their cells into the floor
+// up/down pairs, each a cross (its two escalators start at opposite ends), the 2->3 pair right above the 1->2 one. This file paints their cells into the floor
 // grid and builds everything about them that does not move: the trusses' white cladding, the floor plates and combs,
 // the stainless skirts and decks, the glass balustrades, the stop buttons and handrail inlets, the glass rails where a
 // landing meets the far end of an escalator, and the smooth ground the player walks on (`floor_ramp`, never drawn). The steps, the handrails and the direction lights move or change, so the game builds them
@@ -13,7 +13,7 @@ import { glassRail } from "./rail.mts";
 import { floors } from "./grid.mts";
 import { type V3, type Geo, geo, addTo, facedQuad, tubeGeo } from "./geo.mts";
 import {
-  ESC, ESC_STRIP, ESC_X, ESC_LANES, ESCALATORS, ESC_U, type Escalator, lineAt, walkAt, escPlan,
+  ESC, ESC_STRIP, ESC_X, ESC_LANES, ESCALATORS, ESC_U, type Escalator, lineAt, walkAt, escPlan, innerSide,
 } from "../../src/engine/escalators-def.ts";
 
 /**
@@ -117,6 +117,16 @@ function knob(g: Geo, f: Frame, u: number, v: number, h: number, axis: [number, 
   addTo(g, tubeGeo(a, [a[0] + d[0] * len, a[1] + d[1] * len, a[2] + d[2] * len], r, sides, true));
 }
 
+/**
+ * The floor plates' v range: the truss's width, and on the side facing the other escalator of the pair, on to the
+ * middle of the gap between them, so that where two plates of the stacked pairs meet on floor 2 there is no gap.
+ */
+function plateV(e: Escalator): [number, number] {
+  const W2 = ESC.unitW / 2;
+  const ext = ESC.interdeck / 2;
+  return innerSide(e) > 0 ? [-W2, W2 + ext] : [-W2 - ext, W2];
+}
+
 // ---- one truss: cladding and plates ------------------------------------------------------------------------------------
 
 function buildTruss(e: Escalator) {
@@ -149,14 +159,15 @@ function buildTruss(e: Escalator) {
     if (top - under(u) > 0.001)
       quadToward(clad, W(f, u, -W2, under(u)), W(f, u, W2, under(u)), W(f, u, W2, top), W(f, u, -W2, top), Wd(f, out, 0, 0));
   }
-  // Floor plates at both ends, the truss's width: grooved aluminium, the outer edge chamfered down to the floor.
+  // Floor plates at both ends (see plateV): grooved aluminium, the outer edge chamfered down to the floor.
   const plate = geo("floor_escplate");
+  const [p0, p1] = plateV(e);
   for (const [ua, ub, h, outU] of [[0, ESC_U[0], 0, -1], [ESC_U[5], ESC.length, ESC.rise, 1]] as const) {
     const P = (u: number, v: number, hh: number) => W(f, u, v, h + hh);
-    facedQuad(plate, P(ua, -W2, ESC.plateH), P(ub, -W2, ESC.plateH), P(ub, W2, ESC.plateH), P(ua, W2, ESC.plateH), [0, 1, 0]);
+    facedQuad(plate, P(ua, p0, ESC.plateH), P(ub, p0, ESC.plateH), P(ub, p1, ESC.plateH), P(ua, p1, ESC.plateH), [0, 1, 0]);
     const uo = outU < 0 ? ua : ub;
     const ui = uo + (outU < 0 ? 0.08 : -0.08); // chamfer
-    quadToward(geo("brushed"), P(uo, -W2, 0), P(uo, W2, 0), P(ui, W2, ESC.plateH), P(ui, -W2, ESC.plateH), Wd(f, outU, 0, 1));
+    quadToward(geo("brushed"), P(uo, p0, 0), P(uo, p1, 0), P(ui, p1, ESC.plateH), P(ui, p0, ESC.plateH), Wd(f, outU, 0, 1));
   }
 }
 
@@ -169,18 +180,17 @@ function buildTruss(e: Escalator) {
  * edge into the void. (The shell leaves the landing-to-lane edge open: the units do not sit on the 0.5 m grid.)
  */
 function buildLandingRails() {
-  const W2 = ESC.unitW / 2;
   const RETURN = 0.7; // past the newel's glass, which closes the side from there on
   for (const x of ESC_X) {
     const inward = x === ESC_X[0] ? 1 : -1;
     for (let fl = 1; fl <= 2; fl++) {
       const base = fl * FLOOR_H;
-      // the lanes on this floor, as y spans (merged where they touch)
+      // the lanes on this floor, as y spans (merged where they touch or overlap: the pairs share one lane)
       const spans: [number, number][] = [];
-      for (const l of ESC_LANES) {
+      for (const l of [...ESC_LANES].sort((a, b) => a.y0 - b.y0)) {
         if (fl !== l.lower && fl !== l.lower + 1) continue;
         const last = spans[spans.length - 1];
-        if (last && Math.abs(last[1] - l.y0) < 1e-6) last[1] = l.y1;
+        if (last && l.y0 <= last[1] + 1e-6) last[1] = Math.max(last[1], l.y1);
         else spans.push([l.y0, l.y1]);
       }
       // the plates level with this landing at this end
@@ -188,7 +198,8 @@ function buildLandingRails() {
       for (const e of ESCALATORS) {
         const end = fl === e.lower ? 0 : fl === e.lower + 1 ? ESC.length : -1;
         if (end < 0 || Math.abs(e.footX + e.dir * end - x) > 1e-6) continue;
-        open.push([e.y - W2, e.y + W2]);
+        const ys = plateV(e).map((v) => escPlan(e, 0, v)[1]);
+        open.push([Math.min(...ys), Math.max(...ys)]);
       }
       open.sort((a, b) => a[0] - b[0]);
       const merged: [number, number][] = [];
@@ -210,6 +221,15 @@ function buildLandingRails() {
       for (const [o0, o1] of merged) {
         glassRail(P(x, o0), P(x + inward * RETURN, o0), [0, -1]);
         glassRail(P(x, o1), P(x + inward * RETURN, o1), [0, 1]);
+      }
+      // Where two plates meet (floor 2: one pair's top beside the other's foot), the gap between their trusses opens
+      // past the plates: an invisible barrier closes it from one balustrade's glass to the other's.
+      for (let k = 0; k + 1 < open.length; k++) {
+        if (open[k + 1][0] - open[k][1] > 1e-6) continue;
+        const ym = open[k][1];
+        const half = ESC.interdeck / 2 + (ESC.unitW / 2 - ESC.glassV);
+        const xb = x + inward * ESC.newelU;
+        geo("barrier").quad(P(xb, ym - half), P(xb, ym + half), [xb, base + 1.2, -(ym + half)], [xb, base + 1.2, -(ym - half)], [inward, 0, 0]);
       }
     }
   }

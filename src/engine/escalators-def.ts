@@ -1,15 +1,13 @@
 // The escalators between Atrium A and Atrium B (decided by Augusto, 2026-12-12): two up/down pairs in the plan's
-// a_escalators strip (x 51 to 78, y 102 to 111), each pair a cross: its up and down escalators start at opposite ends,
-// so seen from the side they make an X. The 1->2 pair (south lane): the up one climbs east, from the atrium floor at
-// the west end to the floor 2 landing at the east end; the down one climbs west (it is boarded on the floor 2 landing
-// at the west end). The 2->3 pair (north lane) is turned round: its up one starts right beside where the 1->2 up one
-// arrives, on the floor 2 east landing, and climbs west to floor 3; its down one leaves floor 3 at the east end and
-// arrives on the floor 2 west landing, beside where the 1->2 down one leaves. So a rider never walks far between
-// the two. Landings 3 m deep at both ends of every floor, the trusses fill the rest (x 54 to 75), so the climb is a
-// gentle one (about 18 degrees). One definition for everything that has to agree on them: the
-// blockout paints their cells and builds the static parts (scripts/blockout/escalators.mts), the nav data links the
-// floors through them (scripts/build-nav.mts), and the game moves their steps and carries the player
-// (src/engine/escalators.ts). No three.js here.
+// a_escalators strip (x 51 to 78, y 105 to 111). Each pair is a cross: its up and down escalators start at opposite
+// ends, so seen from the side they make an X. The 2->3 pair stands right above the 1->2 pair, the same way round, so
+// each escalator runs parallel to the one 5 m below or above it: every up one climbs west to east, every down one
+// rises from east to west. Going up, a rider steps off at the floor 2 east landing and walks back west to the next
+// one (going down, the same from the floor 2 east landing back to the west). Landings 3 m deep at both ends of floors
+// 2 and 3; the trusses fill the rest (x 54 to 75), so the climb is a gentle one (about 18 degrees). One definition for
+// everything that has to agree on them: the blockout paints their cells and builds the static parts
+// (scripts/blockout/escalators.mts), the nav data links the floors through them (scripts/build-nav.mts), and the game
+// moves their steps and carries the player (src/engine/escalators.ts). No three.js here.
 //
 // Each escalator is described in its own frame: u runs along it from the foot end of its truss (0) to the top end
 // (ESC.length), h is the height above its lower floor, v runs across it from its centre line.
@@ -81,10 +79,11 @@ export const ESC = {
 };
 
 /** The plan strip they stand in, and their x range (the trusses). */
-export const ESC_STRIP = { x0: 51, x1: 78, y0: 102, y1: 111 };
+export const ESC_STRIP = { x0: 51, x1: 78, y0: 105, y1: 111 };
 export const ESC_X = [54, 75] as const;
 
-/** A pair's lane: the cells its two trusses take (painted as the zone "esczone" on the floors it touches). */
+/** A pair's lane: the cells its two trusses take (painted as the zone "esczone" on the floors it touches). The two
+ *  pairs share one lane, one above the other. */
 export interface EscLane {
   /** 0-based lower floor: the pair runs from it to the floor above. */
   lower: number;
@@ -92,8 +91,8 @@ export interface EscLane {
   y1: number;
 }
 export const ESC_LANES: EscLane[] = [
-  { lower: 0, y0: 102.5, y1: 106.5 }, // 1->2, south lane (atrium side)
-  { lower: 1, y0: 106.5, y1: 110.5 }, // 2->3, north lane (cross-corridor side)
+  { lower: 0, y0: 106, y1: 110 }, // 1->2, a metre clear of the atrium and of the cross-corridor
+  { lower: 1, y0: 106, y1: 110 }, // 2->3, right above it
 ];
 
 export interface Escalator {
@@ -110,19 +109,20 @@ export interface Escalator {
   run: 1 | -1;
 }
 
-const W = ESC.unitW;
-const SPAN = ESC.unitW + ESC.interdeck; // centre to centre, the two of a pair
-const MID = ESC_LANES[0].y1; // the two up ones meet here, side by side at the floor 2 east landing
-/**
- * The up ones are the inner two, the down ones run along the outside. 1->2 up climbs east and 2->3 up climbs west, so
- * the up ones are boarded one right after the other on the floor 2 east landing; the down ones likewise on the west one.
- */
+const MID = (ESC_LANES[0].y0 + ESC_LANES[0].y1) / 2;
+const OFF = (ESC.unitW + ESC.interdeck) / 2; // each escalator's centre line from the lane's
+/** In each pair the up one is on the north (cross-corridor) side, the down one on the atrium side. */
 export const ESCALATORS: Escalator[] = [
-  { id: "esc_12_up", lower: 0, y: MID - W / 2, footX: ESC_X[0], dir: 1, run: 1 },
-  { id: "esc_12_down", lower: 0, y: MID - W / 2 - SPAN, footX: ESC_X[1], dir: -1, run: -1 },
-  { id: "esc_23_up", lower: 1, y: MID + W / 2, footX: ESC_X[1], dir: -1, run: 1 },
-  { id: "esc_23_down", lower: 1, y: MID + W / 2 + SPAN, footX: ESC_X[0], dir: 1, run: -1 },
+  { id: "esc_12_up", lower: 0, y: MID + OFF, footX: ESC_X[0], dir: 1, run: 1 },
+  { id: "esc_12_down", lower: 0, y: MID - OFF, footX: ESC_X[1], dir: -1, run: -1 },
+  { id: "esc_23_up", lower: 1, y: MID + OFF, footX: ESC_X[0], dir: 1, run: 1 },
+  { id: "esc_23_down", lower: 1, y: MID - OFF, footX: ESC_X[1], dir: -1, run: -1 },
 ];
+
+/** v of the escalator's side that faces the other one of its pair (+1 or -1). */
+export function innerSide(e: Escalator): 1 | -1 {
+  return (Math.sign(MID - e.y) * e.dir) as 1 | -1;
+}
 
 // ---- the path the step noses follow: flat, a curve up, the incline, a curve over, flat -------------------------------
 const A = ESC.angle;

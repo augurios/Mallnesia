@@ -253,7 +253,7 @@
    "x0": 51,
    "x1": 78,
    "y0": 51,
-   "y1": 102,
+   "y1": 105,
    "kind": "void"
   },
   {
@@ -339,10 +339,10 @@
   },
   {
    "id": "a_escalators",
-   "label": "Escalators: an up/down pair 1->2 (south lane) and 2->3 (north lane), each a cross (up and down start at opposite ends); 1->2 up climbs east, 2->3 up climbs back west, between the west and east halls",
+   "label": "Escalators: two crossed up/down pairs, 1->2 with 2->3 stacked right above it; every up one climbs west to east, every down one rises from east to west, between the west and east halls",
    "x0": 51,
    "x1": 78,
-   "y0": 102,
+   "y0": 105,
    "y1": 111,
    "kind": "escalator"
   },
@@ -774,7 +774,7 @@
    "label": "Escalator landing (floor 2, west end)",
    "x0": 51,
    "x1": 54,
-   "y0": 102,
+   "y0": 105,
    "y1": 111,
    "kind": "hall"
   },
@@ -783,7 +783,7 @@
    "label": "Escalator landing (floor 2, east end)",
    "x0": 75,
    "x1": 78,
-   "y0": 102,
+   "y0": 105,
    "y1": 111,
    "kind": "hall"
   },

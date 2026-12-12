@@ -14,7 +14,7 @@ export interface Rect {
 }
 
 export const ATRIUMS: Record<string, Rect> = {
-  atrium_a: { x0: 51, x1: 78, y0: 51, y1: 102 }, // the escalators north of it (y 102 to 111) are not the atrium: riding them does not save
+  atrium_a: { x0: 51, x1: 78, y0: 51, y1: 105 }, // the escalators north of it (y 105 to 111) are not the atrium: riding them does not save
   atrium_b: { x0: 51, x1: 78, y0: 123, y1: 159 },
 };
 

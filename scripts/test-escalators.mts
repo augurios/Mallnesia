@@ -85,18 +85,22 @@ function walkTo(x: number, y: number, maxSeconds = 20, esc: Escalators | null = 
   place(...at(up12, -1.5), 0);
   const a = walkTo(...at(up12, ESC.length + 1.2));
   check(a && Math.abs(player.y - FLOOR_HEIGHT) < 0.2, "stopped: up esc_12_up, floor 1 to 2", `y ${player.y.toFixed(2)}`);
-  // each pair is a cross: 2->3 up starts right beside where 1->2 up arrives (floor 2 east landing)
+  // the 2->3 pair is right above the 1->2 one: off at the floor 2 east landing, back west by the cross-corridor
+  walkTo(76.5, 113);
+  walkTo(52.5, 113);
   const turn = walkTo(...at(up23, -1.2));
-  check(turn && Math.abs(player.y - FLOOR_HEIGHT) < 0.2, "stopped: floor 2 east landing, from 1->2 up to 2->3 up", `y ${player.y.toFixed(2)}`);
+  check(turn && Math.abs(player.y - FLOOR_HEIGHT) < 0.2, "stopped: floor 2, east landing back to the west one", `y ${player.y.toFixed(2)}`);
   const b = walkTo(...at(up23, ESC.length + 1.2));
   check(b && Math.abs(player.y - 2 * FLOOR_HEIGHT) < 0.2, "stopped: up esc_23_up, floor 2 to 3", `y ${player.y.toFixed(2)}`);
-  // floor 3: arrived at the west end, the down one leaves from the east end (along the cross-corridor)
-  walkTo(52.5, 113);
+  // floor 3: arrived at the east end, the down one leaves from the west end
   walkTo(76.5, 113);
+  walkTo(52.5, 113);
   walkTo(...at(down23, ESC.length + 1.2));
   const c = walkTo(...at(down23, -1.2));
   check(c && Math.abs(player.y - FLOOR_HEIGHT) < 0.2, "stopped: down esc_23_down, floor 3 to 2", `y ${player.y.toFixed(2)}`);
-  // and 1->2 down leaves the floor 2 west landing, where 2->3 down arrives
+  // floor 2: arrived at the east end, 1->2 down leaves from the west end
+  walkTo(76.5, 113);
+  walkTo(52.5, 113);
   walkTo(...at(down12, ESC.length + 1.2));
   const d = walkTo(...at(down12, -1.5));
   check(d && Math.abs(player.y) < 0.2, "stopped: down esc_12_down, floor 2 to 1", `y ${player.y.toFixed(2)}`);
@@ -159,40 +163,43 @@ function walkTo(x: number, y: number, maxSeconds = 20, esc: Escalators | null = 
   }
   // off the landings into the void, straight out from each landing at every y that is not a plate level with it
   const edges: [string, number, number, number, number, number][] = [
-    ["floor 2 east landing, over 1->2 down's foot", 76.5, 103.9, 66, 103.9, 1],
-    ["floor 2 east landing, between the 1->2 pair", 76.5, 104.8, 66, 104.8, 1],
-    ["floor 2 east landing, under 2->3 down's top", 76.5, 109.1, 66, 109.1, 1],
-    ["floor 2 east landing, by the cross-corridor", 76.5, 110.3, 66, 110.3, 1],
-    ["floor 2 east landing, south edge", 76.5, 102.7, 66, 102.7, 1],
-    ["floor 2 west landing, over 1->2 up's foot", 52.5, 105.7, 62, 105.7, 1],
-    ["floor 2 west landing, under 2->3 up's top", 52.5, 107.3, 62, 107.3, 1],
-    ["floor 2 west landing, between the 2->3 pair", 52.5, 108.2, 62, 108.2, 1],
-    ["floor 2 west landing, south edge", 52.5, 104.3, 52.5, 96, 1],
-    ["floor 3 west landing, over 2->3 down's foot", 52.5, 109.1, 62, 109.1, 2],
-    ["floor 3 west landing, over the 1->2 lane", 52.5, 104.3, 62, 104.3, 2],
-    ["floor 3 east landing, over 2->3 up's foot", 76.5, 107.3, 66, 107.3, 2],
-    ["floor 3 east landing, over the 1->2 lane", 76.5, 104.3, 66, 104.3, 2],
+    ["floor 2 east landing, the lane's south margin", 76.5, 106.15, 66, 106.15, 1],
+    ["floor 2 east landing, the lane's north margin", 76.5, 109.85, 66, 109.85, 1],
+    ["floor 2 east landing, atrium side", 76.5, 105.5, 66, 105.5, 1],
+    ["floor 2 east landing, cross-corridor side", 76.5, 110.5, 66, 110.5, 1],
+    ["floor 2 west landing, the lane's south margin", 52.5, 106.15, 62, 106.15, 1],
+    ["floor 2 west landing, the lane's north margin", 52.5, 109.85, 62, 109.85, 1],
+    ["floor 2 west landing, south edge", 52.5, 106, 52.5, 96, 1],
+    ["floor 3 east landing, over 2->3 down's foot", 76.5, 107.1, 66, 107.1, 2],
+    ["floor 3 west landing, over 2->3 up's foot", 52.5, 108.9, 62, 108.9, 2],
     // off an open plate's side, at its corner with the landing
-    ["floor 2 east, off 1->2 up's plate to the south", 75.6, 105.3, 73.5, 103.8, 1],
-    ["floor 2 west, off 1->2 down's plate to the north", 53.4, 104.3, 55.5, 105.6, 1],
-    ["floor 2 west, off 2->3 down's plate to the south", 53.4, 108.7, 55.5, 107.4, 1],
-    ["floor 3 west, off 2->3 up's plate to the south", 53.4, 106.9, 55.5, 105.2, 2],
-    ["floor 3 west, off 2->3 up's plate to the north", 53.4, 107.7, 55.5, 109.0, 2],
-    ["floor 3 east, off 2->3 down's plate to the south", 75.6, 108.7, 73.5, 107.4, 2],
+    ["floor 2 east, off 2->3 down's plate to the south", 75.6, 106.6, 73.5, 105.2, 1],
+    ["floor 2 east, off 1->2 up's plate to the north", 75.6, 109.4, 73.5, 110.6, 1],
+    ["floor 2 west, off 1->2 down's plate to the south", 53.4, 106.6, 55.5, 105.2, 1],
+    ["floor 2 west, off 2->3 up's plate to the north", 53.4, 109.4, 55.5, 110.6, 1],
+    ["floor 3 east, off 2->3 up's plate to the south", 75.6, 108.4, 73.5, 107.0, 2],
+    ["floor 3 west, off 2->3 down's plate to the north", 53.4, 107.6, 55.5, 109.0, 2],
+    // between the two plates that meet on floor 2, on into the gap between the trusses
+    ["floor 2 west, between the plates", 52.5, 108, 60, 108, 1],
+    ["floor 2 east, between the plates", 76.5, 108, 69, 108, 1],
   ];
   for (const [what, x0, y0, x1, y1, fl] of edges) {
     place(x0, y0, fl * FLOOR_HEIGHT);
     walkTo(x1, y1, 6);
     check(Math.abs(player.y - fl * FLOOR_HEIGHT) < 0.2, `${what}: the edge holds`, `ended at (${player.x.toFixed(1)}, ${(-player.z).toFixed(1)}) y ${player.y.toFixed(2)}`);
   }
-  // floor 1: under the 2->3 pair is open atrium floor; the 1->2 trusses stop you where they are low
-  place(50, 108.3, 0);
-  check(walkTo(76, 108.3, 12) && Math.abs(player.y) < 0.1, "floor 1: walk under the 2->3 pair", `ended at x ${player.x.toFixed(1)}, y ${player.y.toFixed(2)}`);
-  for (const x of [57, 60, 63]) {
+  // floor 1: you walk under each truss's high end, and its low end stops you (from the atrium side, then the other)
+  for (const x of [57, 63, 70]) {
     place(x, 100, 0);
-    walkTo(x, 108, 6);
+    walkTo(x, 116, 8);
     const y = -player.z;
-    check(y < 104.9 && Math.abs(player.y) < 0.1, `floor 1: the 1->2 trusses stop you at x ${x}`, `ended at y ${y.toFixed(2)}, h ${player.y.toFixed(2)}`);
+    check(y < 108.1 && Math.abs(player.y) < 0.1, `floor 1: the trusses stop you at x ${x}, from the atrium`, `ended at y ${y.toFixed(2)}, h ${player.y.toFixed(2)}`);
+  }
+  for (const x of [57, 63, 70]) {
+    place(x, 114, 0);
+    walkTo(x, 100, 8);
+    const y = -player.z;
+    check(y > 107.9 && Math.abs(player.y) < 0.1, `floor 1: the trusses stop you at x ${x}, from the cross-corridor`, `ended at y ${y.toFixed(2)}, h ${player.y.toFixed(2)}`);
   }
 }
 
