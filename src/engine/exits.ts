@@ -6,10 +6,9 @@
 // Built so far:
 //   - THE GARAGE: answer the payphone (it rings, the way to go), then the roll-up gate rises and a ramp climbs to the
 //     street (garage-gen.ts has the gate and the ramp; the runtime runs the stages).
-//   - THE MAIN DOORS: seen from the atrium railing, far below. The way down always leads somewhere else; the way that
-//     works makes no sense: go UP when the exit is below. Rule (in code, hinted in the "puerta" note): after seeing the
-//     doors from the atrium on floor 2 or 3, taking the stairs down to floor 1 puts the player somewhere else, and taking
-//     the stairs up from floor 2 to floor 3 puts them in the lobby with the doors open.
+//   - THE MAIN DOORS: seen from the atrium railing, far below (flag `main_seen`); once open (`main_open`) they glow and
+//     walking to them wins. NO RULE opens them for now: the first one ("go up when the exit is below") was removed as
+//     confusing (Augusto, 2026-12-13). Only the debug ?exit=main opens them until a new rule is chosen.
 //   - Not built yet: the service dock (the third; see the card).
 
 export type ExitId = "garage" | "main";
@@ -28,7 +27,7 @@ export const MAIN_DOORS = [
   { x: 79.5, y: 13 },
 ];
 export const MAIN_ZONE_R = 2.4;
-/** Where the player stands when the mall brings them to the lobby with the doors open, and which way they face. */
+/** Where the debug ?exit=main puts the player: in the lobby, facing the open doors. */
 export const LOBBY_ARRIVAL = { x: 76, y: 15 };
 
 /** The south railing of atrium A (the `atrium_a` void of the plans starts at y = 51; the walkway along its south edge is at 44 to 58), from which the main doors are seen far below. */
@@ -43,19 +42,6 @@ export function seesMainDoors(floor: number, x: number, y: number, heading: numb
   const south = -Math.PI / 2;
   const d = Math.atan2(Math.sin(heading - south), Math.cos(heading - south));
   return Math.abs(d) < (50 * Math.PI) / 180;
-}
-
-export type StairResult = "elsewhere" | "open" | null;
-
-/**
- * The rule of the main doors, applied when the player changes floor on foot (`from` and `to` are 0-based floors) and has
- * seen the doors: going down to floor 1 leads elsewhere; going up from floor 2 to floor 3 opens the doors.
- */
-export function mainDoorsRule(from: number, to: number, seen: boolean, open: boolean): StairResult {
-  if (!seen || open) return null;
-  if (to === 0 && from >= 1) return "elsewhere";
-  if (from === 1 && to === 2) return "open";
-  return null;
 }
 
 /** Whether the player is at the main doors. */

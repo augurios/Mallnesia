@@ -140,11 +140,11 @@ There are two ways to win. Either one ends the game.
 
 - **Each exit is seen first, then earned.** Following legend 2, the player sees it from afar (e.g., the main doors from an atrium railing, or a strip of street light at the end of a service corridor). The obvious route to it always leads somewhere else.
 - **Each exit has a rule the player has to learn.** The rule is hinted at in the notes (legend 15) and in how the mall behaves. Starting ideas, none decided:
-  - **Main entrance:** reached only by the route that makes no sense (e.g., going up when the exit is below).
+  - **Main entrance:** rule to be redesigned. The first one built (going up when the exit is below) was removed as confusing (Augusto, 2026-12-13); for now nothing opens the main doors in play.
   - **Garage:** reach the payphone, intercom, or attendant booth, then the ramp out.
   - **Service corridor or dock door:** opens only after the mall has opened its sections in sequence.
 - **Exits fade as sanity drops,** so the player needs enough composure to find them.
-- **Count:** start with 3; any one wins. Build them in the order their areas get built, starting with the garage. (First pass built: the garage (payphone, gate, ramp) and the main doors (go up when the exit is below); the rules are proposals awaiting Augusto's approval, see `docs/engine-architecture.md`. The third exit is not built.)
+- **Count:** start with 3; any one wins. Build them in the order their areas get built, starting with the garage. (First pass built: the garage (payphone, gate, ramp) and the main doors' frame (seen from the railing, glow, win at the doors) without a rule to open them; the rules are proposals awaiting Augusto's approval, see `docs/engine-architecture.md`. The third exit is not built.)
 - **Ending tone:** the player understood the mall and got out on their own.
 
 ## Current priority: vertical slice

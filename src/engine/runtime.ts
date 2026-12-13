@@ -6,7 +6,7 @@ import { createAudio } from "./audio";
 import { moodOf } from "./shadow-voice";
 import { NavGrid, type NavData } from "./nav";
 import { Doors } from "./doors";
-import { EXIT_MIN, EXIT_FLAGS, LOBBY_ARRIVAL, MAIN_DOORS, atMainDoors, exitVisibility, mainDoorsRule, seesMainDoors } from "./exits";
+import { EXIT_MIN, EXIT_FLAGS, LOBBY_ARRIVAL, MAIN_DOORS, atMainDoors, exitVisibility, seesMainDoors } from "./exits";
 import { createExitView } from "./exit-view";
 import {
   GARAGE,
@@ -369,15 +369,14 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const watchersView = createWatchersView();
   scene.add(watchersView.object);
   // The elusive exits (exits.ts): the garage (answer the payphone, the gate rises, up the ramp) and the main doors (seen from the
-  // atrium railing; the way down leads elsewhere, the way UP from floor 2 opens them). Exits fade as sanity drops. `progress.exits`
-  // (saved) holds what was seen and opened. ?exit=main|garage opens that exit's last step at once (debug).
+  // atrium railing; no rule opens them for now, only the debug). Exits fade as sanity drops. `progress.exits` (saved) holds what
+  // was seen and opened. ?exit=main|garage opens that exit's last step at once (debug).
   const exitView = createExitView();
   scene.add(exitView.object);
   const has = (flag: string) => progress.exits.includes(flag);
   const mark = (flag: string) => {
     if (!progress.exits.includes(flag)) progress.exits.push(flag);
   };
-  let lastFloor = floor;
   let mainSeenFor = 0;
   let garageStage = 0; // 0 the phone rings, 1 answered (the gate is rising), 2 the gate is up
   let garageGateT = 0;
@@ -897,7 +896,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     hiding.reset();
     guardScene?.finish(); // a load is not the opening
     dismissGirl();
-    lastFloor = Math.min(2, Math.max(0, Math.floor((saved.height + 0.6) / FLOOR_HEIGHT)));
     opening = "skip";
     player.set(saved.x, saved.height, -saved.y);
     yaw = saved.yaw;
@@ -1114,7 +1112,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     resetGate(garage);
     setGaps(() => false); // (by the fade: no strip to match)
     showArea("garage");
-    lastFloor = 0;
     const sp = garage.layout.spawn;
     floor = 0;
     player.set(sp.x, 0, -sp.y);
@@ -1238,7 +1235,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (area !== "garage") return;
     showArea("mall");
     sanity.setDrain("garage", 0);
-    lastFloor = floor;
   };
 
   /**
@@ -1332,7 +1328,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     closeNote();
     stopMonitoring();
     floor = toFloor;
-    lastFloor = toFloor;
     player.set(x, toFloor * FLOOR_HEIGHT, -y);
     yaw = toYaw;
     pitch = 0;
@@ -1347,19 +1342,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (fail.reason === "to_garage") {
       scouting.visitedGarage();
       enterGarage();
-      return;
-    }
-    if (fail.reason === "misled") {
-      // the way down never leads to the doors: it leads somewhere else on floors 2 or 3
-      const f = 1 + Math.floor(Math.random() * 2);
-      const spot = nav?.randomSpot(f, player.x, -player.z, 15, 70, Math.random) ?? null;
-      placePlayer(f, spot ? spot[0] : SPAWNS[f].x, spot ? spot[1] : SPAWNS[f].y, Math.random() * Math.PI * 2);
-      return;
-    }
-    if (fail.reason === "main_open") {
-      // the way up made no sense, and the mall opens the doors: the player is in the lobby, the doors glowing
-      mark(EXIT_FLAGS.mainOpen);
-      placePlayer(0, LOBBY_ARRIVAL.x, LOBBY_ARRIVAL.y, headingToYaw(Math.atan2(MAIN_DOORS[0].y - LOBBY_ARRIVAL.y, MAIN_DOORS[0].x - LOBBY_ARRIVAL.x)));
       return;
     }
     // being caught or fainting loses him: the mall takes him, and he is back on his rounds later, elsewhere
@@ -1477,7 +1459,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const jump = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
     if (jump !== undefined) {
       floor = jump;
-      lastFloor = jump;
       hiding.reset();
       guardScene?.finish();
       opening = "skip";
@@ -2047,16 +2028,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       sanity.setDrain("watchers", 0);
       watchersView.update([], now / 1000);
     }
-    // The main doors: seen from the atrium railing, ruled by the stairs, glowing once open, the way out at them.
+    // The main doors: seen from the atrium railing, glowing once open, the way out at them. (No rule opens them for now.)
     if (area === "mall") {
       if (dt > 0 && !fail.locked && !ended) {
-        if (floor !== lastFloor) {
-          // (not while the guard walks the player out: he takes the stairs that lead to the door)
-          const rule = rounds.phase === "escort" ? null : mainDoorsRule(lastFloor, floor, has(EXIT_FLAGS.mainSeen), has(EXIT_FLAGS.mainOpen));
-          lastFloor = floor;
-          if (rule === "elsewhere") fail.trigger("misled");
-          else if (rule === "open") fail.trigger("main_open");
-        }
         if (!has(EXIT_FLAGS.mainSeen)) {
           mainSeenFor = seesMainDoors(floor, player.x, -player.z, yawToHeading(yaw)) ? mainSeenFor + dt : 0;
           if (mainSeenFor > 1) mark(EXIT_FLAGS.mainSeen); // looked at the doors far below for a second

@@ -41,7 +41,6 @@ export const es = {
     ronda: { title: "Hoja de ronda", body: ["TURNO DE NOCHE. Ronda del guarda:", "8:00 Comidas. 8:30 Atrio. 9:00 Escalera del parqueo.", "(A lápiz) El orden cambió otra vez. Yo no lo cambié."] },
     obra: { title: "Cuaderno de obra", body: ["Aquí todo era cafetal. Lo arrancaron en una semana.", "Empezamos a colar sin los permisos. El ingeniero dijo que eso se arreglaba después.", "Los cimientos van más hondos de lo que dice el plano."] },
     peon: { title: "Nota a lápiz", body: ["El día del colado, un peón se quedó abajo.", "Nadie lo dijo en voz alta. El concreto tampoco.", "Desde entonces el edificio no se queda quieto."] },
-    puerta: { title: "Papel doblado", body: ["La puerta grande se ve desde la baranda. Se ve.", "Pero el camino que baja siempre lleva a otro lado.", "A la salida de adelante se llega por atrás: hay que subir cuando todo dice bajar."] },
     parqueo: { title: "Recado", body: ["Si en el parqueo suena el teléfono, contesten.", "No se queden mirando los letreros: esos números no son de aquí.", "Sigan el timbre."] },
     servicio: { title: "Nota de mantenimiento", body: ["Los pasillos grises abren en orden, uno detrás del otro.", "No fuercen ninguno. Esperen a que el edificio los deje pasar.", "La última puerta no se toca."] },
     miradas: { title: "Mensaje en una servilleta", body: ["Si alguien se queda mirando, mírelo de frente.", "Mientras usted lo ve, no se mueve.", "Nunca le dé la espalda para ver si lo siguen."] },
