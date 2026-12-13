@@ -42,6 +42,7 @@ export const es = {
     obra: { title: "Cuaderno de obra", body: ["Aquí todo era cafetal. Lo arrancaron en una semana.", "Empezamos a colar sin los permisos. El ingeniero dijo que eso se arreglaba después.", "Los cimientos van más hondos de lo que dice el plano."] },
     peon: { title: "Nota a lápiz", body: ["El día del colado, un peón se quedó abajo.", "Nadie lo dijo en voz alta. El concreto tampoco.", "Desde entonces el edificio no se queda quieto."] },
     parqueo: { title: "Recado", body: ["Si en el parqueo suena el teléfono, contesten.", "No se queden mirando los letreros: esos números no son de aquí.", "Sigan el timbre."] },
+    puerta: { title: "Papel doblado", body: ["Al fondo del pasillo largo se ve la luz de la calle, en la puerta grande.", "No le quite los ojos de encima. Lo que uno no mira, el edificio lo cambia.", "Si se voltea, aunque sea un segundo, se cierra, y hay que volver a empezar de lejos."] },
     servicio: { title: "Nota de mantenimiento", body: ["Los pasillos grises abren en orden, uno detrás del otro.", "No fuercen ninguno. Esperen a que el edificio los deje pasar.", "La última puerta no se toca."] },
     miradas: { title: "Mensaje en una servilleta", body: ["Si alguien se queda mirando, mírelo de frente.", "Mientras usted lo ve, no se mueve.", "Nunca le dé la espalda para ver si lo siguen."] },
     sombra: {
@@ -78,7 +79,7 @@ export const es = {
   endings: {
     guard: { title: "El centro comercial te deja ir.", text: "Esta vez." },
     garage: { title: "Saliste por la rampa.", text: "El parqueo no te sigue. Todavía." },
-    main: { title: "Las puertas se abren.", text: "Subiste cuando todo decía bajar." },
+    main: { title: "Las puertas se abren.", text: "Nunca le quitaste los ojos de encima." },
   },
   garagePhone: "…¿Aló?… Sí. Ya les abrí la rampa. Suban.",
   restart: "Volver a empezar",

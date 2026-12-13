@@ -23,6 +23,8 @@ export const NOTES: Note[] = [
   { id: "ronda", floor: 0, x: 80, y: 24, yaw: -0.3 },
   { id: "obra", floor: 0, x: 97, y: 60, yaw: 1.1 },
   { id: "peon", floor: 0, x: 60, y: 90, yaw: 2.4 },
+  // the main doors' rule, at the north end of the floor 1 east hall: look up from it, and the doors' light is at the far end
+  { id: "puerta", floor: 0, x: 81, y: 150, yaw: 0.9 },
   { id: "parqueo", floor: 1, x: 14, y: 90, yaw: -1.2 },
   { id: "servicio", floor: 2, x: 48, y: 100, yaw: 0.2 },
   { id: "miradas", floor: 2, x: 109, y: 155, yaw: 1.9 },

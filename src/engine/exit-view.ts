@@ -1,14 +1,15 @@
 import * as THREE from "three";
 import { MAIN_DOORS } from "./exits";
 
-// The main doors when the mall has opened them: the glass doors on the diagonal wall of the entrance lobby let in a cold
-// white-blue glow of the street at night, as bright vertical panels in the doorways, which the player can see across the
-// lobby. They fade with sanity (exits fade as sanity drops). Hidden until the doors are open. Placeholder look.
+// The main doors' street light: the glass doors on the diagonal wall of the entrance lobby let in the warm orange of the
+// street lamps outside, as glowing vertical panels in the doorways, unfogged so it shows from the far end of the floor 1
+// east hall. Faint while the doors are shut, growing while the player holds them in sight, dark for a while after they
+// slam (exits.ts, `MainDoorsWatch.glow`). It fades with sanity (exits fade as sanity drops). Placeholder look.
 
 export interface ExitView {
   object: THREE.Object3D;
-  /** `open` shows the glow; `strength` (0 to 1) is how much of it the player can still make out. */
-  update(open: boolean, strength: number, seconds: number): void;
+  /** `level` (0 to 1) is how bright the street light is; `strength` (0 to 1) how much of it the player can still make out. */
+  update(level: number, strength: number, seconds: number): void;
   dispose(): void;
 }
 
@@ -16,7 +17,7 @@ export function createExitView(): ExitView {
   const root = new THREE.Group();
   root.name = "exit-glow";
   root.visible = false;
-  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 2.0, 2.8), fog: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 1.5, 0.55), fog: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
   const geo = new THREE.PlaneGeometry(2.4, 2.7);
   for (const d of MAIN_DOORS) {
     const m = new THREE.Mesh(geo, mat);
@@ -27,11 +28,13 @@ export function createExitView(): ExitView {
   }
   return {
     object: root,
-    update(open, strength, seconds) {
-      root.visible = open && strength > 0.02;
+    update(level, strength, seconds) {
+      const k = level * strength;
+      root.visible = k > 0.01;
       if (!root.visible) return;
-      const flicker = 0.92 + 0.08 * Math.sin(seconds * 3.1);
-      mat.color.setRGB(1.6 * strength * flicker, 2.0 * strength * flicker, 2.8 * strength * flicker);
+      const flicker = k * (0.94 + 0.06 * Math.sin(seconds * 3.1)); // a sodium lamp's slow waver
+      mat.color.setRGB(2.8 * flicker, 1.5 * flicker, 0.55 * flicker);
+      mat.opacity = 0.3 + 0.65 * Math.min(1, level * 1.5); // faint, the street shows through; open, a solid wash of light
     },
     dispose() {
       geo.dispose();

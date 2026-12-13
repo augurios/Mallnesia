@@ -183,10 +183,12 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "guard_rounds", floor: 1, x: 72, y: 20, yaw: 0, pitch: 0, extra: "&roundsat=72,32,1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=1.5" },
   // the guard met on floor 2 (placed 2.5 m ahead, so the meeting starts by itself); headless runs too few frames for the walk
   { name: "guard_meet", floor: 2, x: 48, y: 100, yaw: 0, pitch: 0, extra: "&roundsat=48,102.5,2&forcerun=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=1.5" },
-  // the garage's way out: the gate shut (light leaking under it) and raised, and the main doors once open (?exit=main)
+  // the garage's way out: the gate shut (light leaking under it) and raised; the main doors' light at the end of the east
+  // hall, held (?exit=main puts the player there with the note read)
   { name: "garage_gate_shut", floor: 1, x: 76, y: 2.2, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=3" },
   { name: "garage_gate_open", floor: 1, x: 76, y: 2.2, yaw: 270, pitch: 0, extra: "&area=garage&garagestage=2&shadow=off&guard=off&noise=off&ambient=3" },
-  { name: "main_doors_open", floor: 1, x: 72, y: 24, yaw: 0, pitch: 0, extra: "&exit=main&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=2&yawfix=1" },
+  { name: "main_doors_far", floor: 1, x: 81, y: 120, yaw: 180, pitch: 0, extra: "&exit=main&forcerun=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "main_doors_idle", floor: 1, x: 80, y: 30, yaw: 180, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "atrium_floor2", floor: 2, x: 48, y: 100, yaw: 270, pitch: 0 },
   // lit up (ambient) to judge shapes, not the night look
   { name: "bridge_from_floor3", floor: 3, x: 48.5, y: 126, yaw: 320, pitch: -28, extra: "&ambient=30&fov=80" },

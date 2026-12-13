@@ -6,7 +6,7 @@ import { createAudio } from "./audio";
 import { moodOf } from "./shadow-voice";
 import { NavGrid, type NavData } from "./nav";
 import { Doors } from "./doors";
-import { EXIT_MIN, EXIT_FLAGS, LOBBY_ARRIVAL, MAIN_DOORS, atMainDoors, exitVisibility, seesMainDoors } from "./exits";
+import { EXIT_MIN, EXIT_FLAGS, MAIN_DOORS, MAIN_NOTE, MAIN_SIGHT, MAIN_WATCH_START, MainDoorsWatch, atMainDoors, exitVisibility, mainDoorsDist } from "./exits";
 import { createExitView } from "./exit-view";
 import {
   GARAGE,
@@ -368,16 +368,24 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const feedWatchers = new FeedWatchers();
   const watchersView = createWatchersView();
   scene.add(watchersView.object);
-  // The elusive exits (exits.ts): the garage (answer the payphone, the gate rises, up the ramp) and the main doors (seen from the
-  // atrium railing; no rule opens them for now, only the debug). Exits fade as sanity drops. `progress.exits` (saved) holds what
-  // was seen and opened. ?exit=main|garage opens that exit's last step at once (debug).
+  // The elusive exits (exits.ts): the garage (answer the payphone, the gate rises, up the ramp) and the main doors (held open
+  // only while watched, from far off; `MainDoorsWatch`). Exits fade as sanity drops. `progress.exits` (saved) holds what was
+  // seen and opened. ?exit=main reads the doors' note and (without ?x) puts the player up the east hall facing them (debug).
   const exitView = createExitView();
   scene.add(exitView.object);
-  const has = (flag: string) => progress.exits.includes(flag);
   const mark = (flag: string) => {
     if (!progress.exits.includes(flag)) progress.exits.push(flag);
   };
-  let mainSeenFor = 0;
+  const mainWatch = new MainDoorsWatch();
+  let mainGlow = 0.07;
+  /** A sound from the doors, put at most 10 m from the player along the way to them so it is heard and points at them. */
+  const doorsSound = (play: (x: number, y: number, z: number) => void) => {
+    const px = player.x;
+    const py = -player.z;
+    const d = MAIN_DOORS.reduce((a, b) => (Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a));
+    const k = Math.min(1, 10 / Math.max(1e-3, Math.hypot(d.x - px, d.y - py)));
+    play(px + (d.x - px) * k, 1.4, -(py + (d.y - py) * k));
+  };
   let garageStage = 0; // 0 the phone rings, 1 answered (the gate is rising), 2 the gate is up
   let garageGateT = 0;
   const endGame = (kind: "guard" | "garage" | "main", delayMs: number) => {
@@ -897,6 +905,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     guardScene?.finish(); // a load is not the opening
     dismissGirl();
     opening = "skip";
+    mainWatch.reset();
     player.set(saved.x, saved.height, -saved.y);
     yaw = saved.yaw;
     pitch = 0;
@@ -1328,6 +1337,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     closeNote();
     stopMonitoring();
     floor = toFloor;
+    mainWatch.reset(); // moved by the mall: whatever was held is gone, with no slam
     player.set(x, toFloor * FLOOR_HEIGHT, -y);
     yaw = toYaw;
     pitch = 0;
@@ -1668,9 +1678,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       const which = exitDebug;
       exitDebug = "";
       if (which === "main") {
-        mark(EXIT_FLAGS.mainSeen);
-        mark(EXIT_FLAGS.mainOpen);
-        placePlayer(0, LOBBY_ARRIVAL.x, LOBBY_ARRIVAL.y, headingToYaw(Math.atan2(MAIN_DOORS[0].y - LOBBY_ARRIVAL.y, MAIN_DOORS[0].x - LOBBY_ARRIVAL.x)));
+        if (!progress.notesRead.includes(MAIN_NOTE)) progress.notesRead.push(MAIN_NOTE);
+        notesView.setRead(progress.notesRead);
+        if (!params.has("x")) placePlayer(0, MAIN_WATCH_START.x, MAIN_WATCH_START.y, headingToYaw(-Math.PI / 2));
       }
     }
     if (monitorStart && warmDone && nav) {
@@ -2028,18 +2038,32 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       sanity.setDrain("watchers", 0);
       watchersView.update([], now / 1000);
     }
-    // The main doors: seen from the atrium railing, glowing once open, the way out at them. (No rule opens them for now.)
+    // The main doors: held open only while the player keeps them in sight, from far off (exits.ts, `MainDoorsWatch`).
     if (area === "mall") {
+      const px = player.x;
+      const py = -player.z;
+      const dist = mainDoorsDist(px, py);
       if (dt > 0 && !fail.locked && !ended) {
-        if (!has(EXIT_FLAGS.mainSeen)) {
-          mainSeenFor = seesMainDoors(floor, player.x, -player.z, yawToHeading(yaw)) ? mainSeenFor + dt : 0;
-          if (mainSeenFor > 1) mark(EXIT_FLAGS.mainSeen); // looked at the doors far below for a second
-        }
         const vis = exitVisibility(sanity.level);
-        if (has(EXIT_FLAGS.mainOpen) && floor === 0 && atMainDoors(player.x, -player.z) && vis >= EXIT_MIN) endGame("main", 1200);
+        frustum.setFromProjectionMatrix(projView);
+        const seen =
+          floor === 0 &&
+          !!nav &&
+          MAIN_DOORS.some((d, i) => frustum.intersectsSphere(guardSphere.set(guardPoint.set(d.x, 1.4, -d.y), 1)) && nav!.sees(0, px, py, MAIN_SIGHT[i].x, MAIN_SIGHT[i].y));
+        // (not while the guard walks the player out, nor while at the security monitors)
+        const live = floor === 0 && progress.notesRead.includes(MAIN_NOTE) && vis >= EXIT_MIN && rounds.phase !== "escort" && !monitoring.active;
+        const event = mainWatch.update(dt, { live, seen, dist, atDoors: atMainDoors(px, py) });
+        if (event === "held") {
+          mark(EXIT_FLAGS.mainSeen);
+          doorsSound((x, y, z) => audio.creak(x, y, z)); // they ease open
+        } else if (event === "lost") doorsSound((x, y, z) => audio.slam(x, y, z)); // the mall shuts them the moment nobody looks
+        else if (event === "reached") endGame("main", 1200);
       }
-      exitView.update(has(EXIT_FLAGS.mainOpen) && floor === 0, exitVisibility(sanity.level), now / 1000);
-    } else exitView.update(false, 0, 0);
+      const target = mainWatch.glow(dist);
+      // dark at once when they slam, a slow swell when they open or come back
+      mainGlow += (target - mainGlow) * Math.min(1, dt * (target < mainGlow ? 14 : 1.2));
+      exitView.update(mainGlow, exitVisibility(sanity.level), now / 1000);
+    } else exitView.update(0, 0, 0);
     // The guard's rounds: scouting, his return, cues, the meeting, the escort (with the mall fighting to keep the
     // player: escort.ts) and the ending.
     if (area === "mall" && nav && !ended) {
