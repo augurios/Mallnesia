@@ -95,6 +95,10 @@ floors.forEach((f, fi) => {
             if (at(above, i, j) === WALK && ak !== "stairzone" && ak !== "stairzone_o" && ak !== "esczone")
               edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "slab", y0: y0 + ceilFor(k), h: FLOOR_H - ceilFor(k) });
           }
+          // Floor 3 has no floor above, but the open side goes on up to the roof: close it from the ceiling to the roof,
+          // or from the atrium you look over the ceiling into the night. (A sealed tower closes its own sides above.)
+          if (floorNo === 3 && !noCeiling && openSide && k !== "stair_landing" && nk !== "stairzone" && nk !== "stair_landing")
+            edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: y0 + ceilFor(k), h: ROOF_Y - y0 - ceilFor(k) });
           // Floor 3's free-standing stair (the center one in Atrium B) has no ceiling either: it opens to the roof too.
           const openAbove = isOpenCeiling(f, fi, i + di, j + dj) || nk === "void" || (floorNo === 3 && (nk === "stair_landing_o" || nk === "stairzone_o"));
           const lintel = () => {
@@ -102,6 +106,16 @@ floors.forEach((f, fi) => {
             if (open && !openAbove)
               edges.push({ dir: d, i, j, mat: "walls", y0: y0 + CEIL_H, h: ROOF_Y - y0 - CEIL_H });
           };
+          // A sealed tower on floor 3 goes on up to its floor 4 landing and its cap at 18.5: close that volume all round.
+          // Toward the atrium, the band from the cap up to the roof (or you look over the cap into the night); beside a
+          // hall, from the hall's ceiling up to the cap, facing into the tower (or from the stairs you look out over the
+          // hall's ceiling); and the edge of the floor 4 landing's slab, facing the stairwell.
+          if (floorNo === 3 && (k === "stairzone" || k === "stair_landing")) {
+            const capY = y0 + FLOOR_H + CEIL_H;
+            if (nc === HOLE) edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: capY, h: ROOF_Y - capY });
+            else if (nc === WALK && !isZone(nk)) edges.push({ dir: d, i, j, mat: "walls", y0: y0 + ceilFor(nk), h: FLOOR_H + CEIL_H - ceilFor(nk) });
+            if (k === "stair_landing" && nk === "stairzone") edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "slab", y0: y0 + ceilFor(k), h: FLOOR_H - ceilFor(k) });
+          }
           if (nc === WALK) {
             // a higher ceiling (the food courts, the cinema concourse) steps down to its neighbours' (the balcony, the halls) in a soffit
             if (ceilFor(k) > ceilFor(nk) && !isZone(nk) && nk !== "void" && nk !== "bridge" && !isOpenCeiling(f, fi, i + di, j + dj))
