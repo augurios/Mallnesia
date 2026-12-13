@@ -52,6 +52,9 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "fcstairs_under", floor: 2, x: 77, y: 34, yaw: 180, pitch: 22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
   { name: "fcstairs_foot", floor: 2, x: 74.5, y: 17.5, yaw: 0, pitch: 12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=10&fov=80" },
   { name: "fcstairs_side", floor: 2, x: 65.5, y: 26, yaw: 270, pitch: 14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=10&fov=80" },
+  // where the flights meet the round landing, from under the second flight (looking north) and under the landing (south)
+  { name: "fcstairs_joint", floor: 2, x: 76.5, y: 25, yaw: 0, pitch: 30, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=25&flash=1&fov=80" },
+  { name: "fcstairs_joint_back", floor: 2, x: 73.5, y: 30.5, yaw: 180, pitch: 30, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=25&flash=1&fov=80" },
   { name: "fcstairs_opening_floor3", floor: 3, x: 62, y: 21, yaw: 315, pitch: -18, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
   { name: "foodcourt_tables", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4 },
   { name: "foodcourt_tables_floor3", floor: 3, x: 66, y: 22, yaw: 180, pitch: 4 },

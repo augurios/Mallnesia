@@ -766,6 +766,7 @@ function ceilingDisc(style: DiscStyle): Piece {
   const piece: Piece = { parts: {}, collider: { hx: R, hz: R, h: CEIL }, radius: R, overhead: true, refine: 0.6, farError: 0.03, coarse: {} };
   part(piece, face, lathe(0, 0, [[R, bottom], [R, top]], 96)); // the fascia
   part(piece, under, flatRing(inner ?? 0, R, bottom, true, 96)); // the underside
+  part(piece, face, flatRing(inner ?? 0, R, top, false, 96)); // the top (seen from the food court stairs' landing)
   // a thin aluminium trim round its top edge, and a shadow line round the foot of the fascia
   fine(piece, "alu", lathe(0, 0, [[R + 0.004, top - 0.018], [R + 0.004, top]], 96));
   fine(piece, "alu", flatRing(R, R + 0.004, top - 0.018, true, 96));

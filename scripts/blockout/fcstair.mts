@@ -173,7 +173,14 @@ export function buildWell() {
   const mid = base + FLOOR_H / 2;
   const top = base + FLOOR_H;
   const first = flight(0, ST.strip, base, ST.depth, mid, base); // up the west lane from the floor 2 food court
-  flight(ST.lane, ST.depth, mid, ST.strip, top, null); // back up the east lane to the floor 3 food court
+  const second = flight(ST.lane, ST.depth, mid, ST.strip, top, null); // back up the east lane to the floor 3 food court
+  // where each flight meets the landing their undersides are at different heights: close the step between them (the
+  // first flight's is lower, seen from under the landing; the second's higher, seen from under that flight)
+  const landUnder = mid - LAND;
+  const h1 = first.low(ST.depth);
+  if (h1 < landUnder) across(under, ST.depth, CURB, ST.lane - CURB, h1, landUnder, 1); // its curbs' ends close the rest
+  const h2 = second.low(ST.depth);
+  if (h2 > landUnder) across(under, ST.depth, ST.lane, 2 * ST.lane, landUnder, h2, -1);
 
   // The round landing over both lanes: straight for 0.5 m past the flights, then a half circle (as the towers').
   const r = ST.lane; // its radius: half its width
