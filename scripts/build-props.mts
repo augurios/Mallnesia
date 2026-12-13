@@ -38,7 +38,10 @@ type Place = { piece: string; floor: number; x: number; y: number; rot?: number;
 /** Where a piece stands, in meters above the ground floor: its floor, plus the cinema stand's stage under it if its
  *  centre is on the stage (src/engine/stage.ts), unless `lift` says otherwise (a railing that runs down the steps). */
 const standAt = (floor: number, x: number, y: number, lift?: number) => +((floor - 1) * FLOOR_H + (lift ?? stageLift(floor - 1, x, y))).toFixed(3);
-type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number };
+/** `deal`: instead of drawing by weight for each bay, the pieces (a name may be listed more than once) are shuffled once
+ *  with the seed and dealt out one per bay, across all the rule's floors, so each turns up once; when they run out, the
+ *  last one listed fills the rest. */
+type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number; deal?: boolean };
 const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { fronts?: Fronts[]; scatter: Scatter[]; place: Place[] };
 const doors = (JSON.parse(readFileSync(`${PLANS}/secret_doors.json`, "utf8")) as { doors: { floor: number; x: number; y: number }[] }).doors;
 
@@ -115,7 +118,7 @@ for (const [name, piece] of Object.entries(pieces)) {
     farTris += far.g.idx.length / 3;
   }
   const { hx, hz, h } = piece.collider;
-  if (!piece.overhead && !piece.decal) add("collider", "barrier", boxGeo(-hx, hx, 0, h, -hz, hz)); // the runtime keeps it for collision and never draws it
+  if (!piece.overhead && !piece.decal && !piece.companion) add("collider", "barrier", boxGeo(-hx, hx, 0, h, -hz, hz)); // the runtime keeps it for collision and never draws it
   // Vertices are shared between neighbouring quads (the generators emit four per quad), then meshopt-compressed
   // like the mall: the runtime reads the positions back as plain floats for the colliders.
   await doc.transform(weld());
@@ -160,6 +163,9 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
     // ...and floor 2 has no ceiling under it
     if (underOpening(floor - 1, x, y, piece.radius)) return drop("under the food court opening");
     if (isZone(kindAt(f, Math.floor(x / CELL), Math.floor(y / CELL))) && !overOpening(floor - 1, x, y)) return drop("over a stair"); // open to the floor above
+    // shop fronts reach the ceiling (the restaurants' fascias): nothing hangs into one
+    const r = piece.radius;
+    if (piece.overhead && fronts.some((b) => b.floor === floor && x > b.x0 - r && x < b.x1 + r && y > b.y0 - r && y < b.y1 + r)) return drop("over a shop front");
     (instances[name] ??= []).push(+x.toFixed(3), standAt(floor, x, y, lift), +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4));
     tally.placed++;
     return true;
@@ -179,7 +185,7 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
   const reach = piece.radius + 0.1;
   if (!beside && fronts.some((b) => b.floor === floor && x > b.x0 - reach && x < b.x1 + reach && y > b.y0 - reach && y < b.y1 + reach)) return drop("against a shop front");
   placed.push({ floor, x, y, radius: piece.radius });
-  (instances[name] ??= []).push(+x.toFixed(3), standAt(floor, x, y, lift), +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4)); // z = -y
+  for (const n of [name, ...(piece.with ?? [])]) (instances[n] ??= []).push(+x.toFixed(3), standAt(floor, x, y, lift), +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4)); // z = -y
   tally.placed++;
   return true;
 }
@@ -242,6 +248,24 @@ function placeFronts(rule: Fronts) {
     if (!p?.front) throw new Error(`props.json: "${name}" is not a shop front piece`);
     if (Math.abs(2 * p.collider.hz - width) > 1e-6) throw new Error(`props.json: the shop fronts of one rule must be the same width ("${name}")`);
   }
+  // which piece the next bay gets: drawn by weight (one draw per bay, placed or not, so one bay never reshuffles the
+  // rest), or dealt from the shuffled pieces
+  let choose: () => string;
+  if (rule.deal) {
+    const deck = rule.pieces.slice();
+    for (let k = deck.length - 1; k > 0; k--) {
+      const j = Math.floor(next() * (k + 1));
+      [deck[k], deck[j]] = [deck[j], deck[k]];
+    }
+    let dealt = 0;
+    choose = () => deck[dealt++] ?? rule.pieces[rule.pieces.length - 1];
+  } else
+    choose = () => {
+      const pick = next();
+      let acc = 0;
+      for (const [q, w] of weights.entries()) if (pick * total < (acc += w)) return rule.pieces[q];
+      return rule.pieces[rule.pieces.length - 1];
+    };
   for (const floor of rule.floors) {
     const f = floors[floor - 1];
     const face = (i: number, j: number, dx: number, dy: number) =>
@@ -257,7 +281,7 @@ function placeFronts(rule: Fronts) {
           const on = s < len && face(i, j, dx, dy);
           if (on && start < 0) start = s;
           if (on || start < 0) continue;
-          bays(floor, rule, dx, dy, line, start, s, width, total, weights, next);
+          bays(floor, rule, dx, dy, line, start, s, width, choose);
           start = -1;
         }
       }
@@ -266,7 +290,7 @@ function placeFronts(rule: Fronts) {
 }
 
 /** The bays along one run of shop wall: cells start..end (exclusive) along the line, the wall on side (dx, dy). */
-function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number, start: number, end: number, width: number, total: number, weights: number[], next: () => number) {
+function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number, start: number, end: number, width: number, choose: () => string) {
   const length = (end - start) * CELL;
   if (length < (rule.minRun ?? 0) - 1e-6) return; // a run shorter than the rule's minRun stays plain wall
   const n = Math.floor(length / width + 1e-6);
@@ -274,13 +298,7 @@ function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number,
   // the wall's plane, and the bay's centre line half a bay depth in front of it
   const edge = dx ? (dx > 0 ? (line + 1) * CELL : line * CELL) : dy > 0 ? (line + 1) * CELL : line * CELL;
   for (let k = 0; k < n; k++) {
-    const pick = next(); // drawn for every bay, placed or not, so one bay never reshuffles the rest
-    let acc = 0;
-    let name = rule.pieces[rule.pieces.length - 1];
-    for (const [q, w] of weights.entries()) if (pick * total < (acc += w)) {
-      name = rule.pieces[q];
-      break;
-    }
+    const name = choose();
     const piece = pieces[name];
     const a0 = from + k * width;
     const a1 = a0 + width;
@@ -298,7 +316,7 @@ function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number,
     fronts.push(dx ? { floor, x0: lo, x1: hi, y0: a0, y1: a1 } : { floor, x0: a0, x1: a1, y0: lo, y1: hi });
     for (let c = Math.floor(a0 / CELL); c < Math.ceil(a1 / CELL); c++) coveredEdges.add(dx ? `${floor}:${line}:${c}:${dx}:${dy}` : `${floor}:${c}:${line}:${dx}:${dy}`);
     const rot = (Math.atan2(-dy, -dx) * 180) / Math.PI;
-    (instances[name] ??= []).push(+x.toFixed(3), standAt(floor, x, y), +(-y).toFixed(3), +((rot * Math.PI) / 180).toFixed(4));
+    for (const n of [name, ...(piece.with ?? [])]) (instances[n] ??= []).push(+x.toFixed(3), standAt(floor, x, y), +(-y).toFixed(3), +((rot * Math.PI) / 180).toFixed(4)); // with the pieces drawn alongside it
     tally.placed++;
   }
 }

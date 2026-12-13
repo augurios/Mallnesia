@@ -67,6 +67,19 @@ const KINDS: Record<string, Kind> = {
   disc_red: "plaster",
   disc_dark: "plaster",
   disc_cove: "plaster",
+  // the food court's restaurants: brand laminates, the kitchens' quarry tiles, the food in the cases
+  rest_yellow: "molded",
+  rest_green: "molded",
+  rest_blue: "molded",
+  rest_purple: "molded",
+  rest_brown: "molded",
+  rest_quarry: "glazed",
+  food_bun: "molded",
+  food_meat: "molded",
+  food_green: "molded",
+  food_red: "molded",
+  food_cream: "molded",
+  food_pink: "molded",
   // the escalators (scripts/blockout/escalators.mts, src/engine/escalators-view.ts)
   esc_step: "escstep", // cleated aluminium steps
   floor_escplate: "escplate", // ribbed aluminium floor plates

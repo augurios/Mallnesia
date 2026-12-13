@@ -58,6 +58,13 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "fcstairs_opening_floor3", floor: 3, x: 62, y: 21, yaw: 315, pitch: -18, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
   { name: "foodcourt_tables", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4 },
   { name: "foodcourt_tables_floor3", floor: 3, x: 66, y: 22, yaw: 180, pitch: 4 },
+  // the food court's restaurants (scripts/kit/restaurants.mts, pieces.mts "the food court's restaurants"), lit up to see them
+  { name: "rest_west_floor2", floor: 2, x: 67, y: 18, yaw: 90, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "rest_east_floor2", floor: 2, x: 79.5, y: 25.5, yaw: 270, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "rest_kiosks_floor2", floor: 2, x: 64.5, y: 28, yaw: 0, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "rest_west_floor3", floor: 3, x: 67, y: 12, yaw: 90, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "rest_close", floor: 2, x: 60.5, y: 16, yaw: 90, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=14&fov=75" },
+  { name: "rest_close_night", floor: 2, x: 60.5, y: 16, yaw: 90, pitch: -6, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=3&fov=75" },
   { name: "sky_foodcourt", floor: 2, x: 62, y: 6, yaw: 180, pitch: 3, extra: "&fov=80" },
   { name: "sky_foodcourt_up", floor: 3, x: 62, y: 6, yaw: 180, pitch: 4, extra: "&fov=80" },
   { name: "ao_hall", floor: 2, x: 80.5, y: 113, yaw: 90, pitch: -28, extra: "&ambient=2.4&fov=90&exposure=3" },
