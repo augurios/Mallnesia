@@ -85,6 +85,20 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   disc_dark: { color: hex("#3d3532"), rough: 0.7 },
   disc_cove: { color: hex("#c2bba9"), rough: 0.9 }, // the recess in the middle of a cove ring, lit in the day
   led_red: { color: hex("#5a0a06"), rough: 0.3, glow: [1, 0.04, 0.02] }, // a standby light, on all night
+  // the food court's restaurants (restaurant_* in scripts/kit/pieces.mts): brand laminates on counters and tiles
+  rest_yellow: { color: hex("#d9a21c"), rough: 0.35 },
+  rest_green: { color: hex("#2f7a3a"), rough: 0.35 },
+  rest_blue: { color: hex("#1f5fa8"), rough: 0.35 },
+  rest_purple: { color: hex("#5a2a85"), rough: 0.35 },
+  rest_brown: { color: hex("#4a2a18"), rough: 0.4 },
+  rest_quarry: { color: hex("#7a3a26"), rough: 0.6 }, // the kitchens' red quarry-tile floor
+  // food behind the glass and on the shelves, days old (it reads by colour; the shapes carry the rest)
+  food_bun: { color: hex("#b77a34"), rough: 0.6 },
+  food_meat: { color: hex("#4a2614"), rough: 0.55 },
+  food_green: { color: hex("#4f7a2a"), rough: 0.5 },
+  food_red: { color: hex("#9e2a1c"), rough: 0.45 },
+  food_cream: { color: hex("#ddd0b0"), rough: 0.5 },
+  food_pink: { color: hex("#d68296"), rough: 0.5 },
   // the escalators (scripts/blockout/escalators.mts)
   esc_clad: { color: hex("#b3b0a8"), rough: 0.55 }, // the trusses' white painted cladding panels
   floor_escplate: { color: hex("#8d9093"), rough: 0.35 }, // the aluminium floor plates (ground)
