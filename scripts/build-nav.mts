@@ -99,6 +99,7 @@ const snap = (fi: number, x: number, y: number): [number, number] | null => {
 const stairs: { id: string; floor: number; pts: [number, number, number][] }[] = [];
 for (const t of TOWERS)
   for (let fi = 0; fi + 1 < floors.length; fi++) {
+    if (t.floor !== undefined && fi !== t.floor - 1) continue; // the food court stairs carry one set only (floor 2 to 3)
     const lane0 = ST.lane / 2;
     const lane1 = ST.lane * 1.5;
     const turn = ST.depth + 0.8; // on the round landing

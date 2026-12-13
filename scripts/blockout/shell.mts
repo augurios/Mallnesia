@@ -4,6 +4,7 @@ import { flatRun } from "./geo.mts";
 import { type Dir, type Edge, wallRuns } from "./walls.mts";
 import { isZone, overDown } from "./towers.mts";
 import { inBridgeCut } from "./bridge.mts";
+import { inWell, WELL_FI } from "./fcstair.mts";
 
 export const OPP: Record<Dir, Dir> = { N: "S", S: "N", E: "W", W: "E" };
 export const DIRS: { d: Dir; di: number; dj: number }[] = [
@@ -59,8 +60,11 @@ floors.forEach((f, fi) => {
         if (k === "esczone" && fi > 0) mat = "";
         stats.walkable[fi]++;
       }
+      // round the opening of the food court stairs (fcstair.mts): floor 2 keeps its floor, floor 3 gets neither (built there)
+      const well = i < NX && inWell(fi, i, j);
+      if (well && fi !== WELL_FI) mat = "";
       const kk = i < NX ? f.kind[j * NX + i] : "";
-      const open = mat !== "" && (isOpenCeiling(f, fi, i, j) || kk === "stairzone" || kk === "stairzone_o" || kk === "bridge" || kk === "esczone" || (kk === "stair_landing_o" && fi === 2));
+      const open = mat !== "" && (well || isOpenCeiling(f, fi, i, j) || kk === "stairzone" || kk === "stairzone_o" || kk === "bridge" || kk === "esczone" || (kk === "stair_landing_o" && fi === 2));
       const ceil = kk === "foodcourt" ? "ceiling_smooth" : "ceilings"; // the food courts' ceiling is smooth (food court photo)
       const ceilH = ceilFor(kk);
       if (mat !== runMat || open !== runOpen || ceil !== runCeil || ceilH !== runCeilH || mat === "") {
@@ -80,6 +84,7 @@ floors.forEach((f, fi) => {
       const nearVoid = (k === "void");
       const open = isOpenCeiling(f, fi, i, j);
       for (const { d, di, dj } of DIRS) {
+        if (inWell(fi, i, j) || inWell(fi, i + di, j + dj)) continue; // fcstair.mts builds the opening's edges
         const nc = at(f, i + di, j + dj);
         const nk = kindAt(f, i + di, j + dj);
         if (c === WALK) {
@@ -188,7 +193,7 @@ floors.forEach((f, fi) => {
       let start = -1;
       for (let i = 0; i <= NX; i++) {
         const kind = i < NX ? f.kind[j * NX + i] : "";
-        const hole = i < NX && (f.cls[j * NX + i] === HOLE || isOpenCeiling(f, fi, i, j) || kind === "stairzone_o" || kind === "stair_landing_o" || kind === "esczone");
+        const hole = i < NX && !inWell(fi, i, j) && (f.cls[j * NX + i] === HOLE || isOpenCeiling(f, fi, i, j) || kind === "stairzone_o" || kind === "stair_landing_o" || kind === "esczone");
         if (hole && start < 0) start = i;
         if (!hole && start >= 0) {
           flatRun("roof", start, i, j, ROOF_Y, false);

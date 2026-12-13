@@ -239,7 +239,7 @@ On floor 3 the halls around the atriums have no dropped ceiling; they open up to
 
 ## Food court stairs moved (decided by Augusto)
 
-The wide curved stairs between floors 2 and 3 in the food court moved 10 m north (y 25 to 31, x 66 to 78 unchanged) and are rotated 180 degrees. Floor 1 keeps the walk-in kiosk where it was (y 15 to 21). The blockout stairs are a solid block, so the rotation has no visible effect yet; it applies when the stairs get a real model (which end is the top landing and which the foot is still to decide).
+The wide curved stairs between floors 2 and 3 in the food court moved 10 m north (y 25 to 31, x 66 to 78 unchanged) and are rotated 180 degrees. Floor 1 keeps the walk-in kiosk where it was (y 15 to 21). The blockout stairs are a solid block, so the rotation has no visible effect yet; it applies when the stairs get a real model (which end is the top landing and which the foot is still to decide). **Superseded:** see "Food court stairs (built)" below.
 
 ## Walkable stairs: towers A and B (decided by Augusto, from the photos)
 
@@ -256,7 +256,7 @@ The stairs in the two towers (`a_stairs` x 51 to 64.5, y 51 to 57; `b_stairs` x 
 - **No floating glass between the flights:** the atrium-edge rails that the floor plan generates at each floor level are not drawn along a stair's open sides (they hung in the middle of the flights). An invisible collision-only barrier (`barrier` mesh) keeps people from stepping into the stair void there; the stairs' own balustrades show the edge.
 - **Rails:** glass along every flight and landing edge, along the west side of the stair on every floor (the ground floor too), and across the floor 3 hall end on the lane with no flight up.
 - **The center stair in Atrium B** (`b_center_stair`, x 60 to 69, y 123 to 132; photo `stairs_center-curved-from-third-floor`) uses the same design, built from the same code. Differences: it stands free in the atrium against the cross-corridor, so you enter from the cross-corridor (the hall end) on every floor, the rest of its 9 m box is atrium again (the 6 m stair is centered in it), its sides are glass rails on every floor, and there is no sealed floor 4 set (floor 3 is the top: its hall end has a rail across the west lane and the landing opens to the roof truss).
-- **Not done yet:** the NW stairs, the intermittent stairs and the food court wide stair are still solid blocks (the escalators are built: see "Escalators" below). The glass elevator shafts next to the towers are dark faces, not modelled shafts.
+- **Not done yet:** the NW stairs and the intermittent stairs are still solid blocks (the food court stairs are built: see "Food court stairs (built)") (the escalators are built: see "Escalators" below). The glass elevator shafts next to the towers are dark faces, not modelled shafts.
 
 ## Floor 2 bridge, rebuilt from the photos (decided by Augusto)
 
@@ -310,3 +310,15 @@ The yellow strip of the sketch, between Atrium A and the cross-corridor, is now 
 - **The strip** is the plan's own again (y 105 to 111; it grew to 9 m for two lanes in the first passes): both pairs share one 4 m lane (y 106 to 110), a metre clear of Atrium A and of the cross-corridor. `atrium_a` ends at y 105. On floors 2 and 3 the rest of the strip is open void with the usual glass rail. On floor 1 it is atrium floor, and you can walk under the high end of each 1->2 escalator.
 - **The auto-save** zone of Atrium A follows the plan box (y 51 to 102): the escalators and their landings do not count as the atrium.
 - **My choices, to check:** the sizes (about 18 degrees, 1 m steps, 21 m trusses from x 54 to 75), up on the north side and down on the atrium side, the lane's place in the strip, and the look (no photo of the real escalators: low stainless decks, frameless glass, black handrails, white truss cladding like the round landings, aluminium plates with yellow combs, a red stop button at each end, small green and red direction lights). How often the mall switches them: one try every 40 to 120 s, about one running at full sanity and three below half.
+
+## Food court stairs (built; decided by Augusto, 2026-12-13)
+
+From `reference/photos/stairs_southern-to-foodcourt.jpg`, taken from the top on floor 3 looking north toward the coin machines. Built in `scripts/blockout/fcstair.mts`; see `docs/engine-architecture.md`, "Food court stairs".
+
+- **Layout (decided): the towers' dog-leg.** Two 3 m lanes running north (`fc_stairs`, x 72 to 78, y 21.5 to 27.5, on floors 2 and 3; it replaces the 12 m x 6 m block). From the floor 2 food court, 15 steps up the west lane to a round landing half a floor up (it sticks out to y 31), then 15 steps back up the east lane to the floor 3 food court. Foot and top are both at the south end. The column at (71, 30.5) stands at the landing's west corner. No other column moves.
+- **The opening in floor 3 (decided: tight round the stairs; it was first a wide oval, x 66 to 80.5, y 23 to 33.5, which Augusto found far too wide):** a D (`fc_opening`, floor 3 polygon) 30 cm clear of the flights and the landing: x 71.7 to 78.3, straight on the south at y 23 (where the floor 3 landing ends at the top of the flights), straight sides to y 28, then a half circle (radius 3.3) to y 31.3. White fascia from floor 2's ceiling up to floor 3's floor, and a glass rail on stainless posts round it, 12 cm back from the edge, open only at the top of the second flight. Floor 3's ceiling and its discs carry on over it. The column at (71, 30.5) stands outside it on both floors (about 1 m from the rail on floor 3), with a TV on floor 3 facing the top of the stairs. The floor 2 ceiling disc and downlights under it are gone (1 disc, 6 downlights).
+- **Look (decided: as the photo):** solid flights. The treads are white porcelain with a black anti-slip strip behind each nose (the same as the cinema stage), with tiled risers. A taupe curb runs along both sides of each flight and round the landing's edge, and the flights' sides are taupe too. Glass panels stand on the curbs, held by short stainless spigot posts, with a round handrail on brackets on the walking side. The landing is tiled like the food court floor. Its underside is white with two downlights (off).
+- **Underneath (decided: open):** on floor 2 you walk under the second flight and the landing (at least 2.05 m of headroom). The first flight is too low to pass. A glass fence closes the floor under its high end, and its taupe sides (a collider) close its low end.
+- **The guard** takes these stairs too (one more stair link in `nav.json`).
+- **My choices, to check:** the opening's 30 cm gap, the 3 m lanes, the curb's size (20 cm wide, 10 cm proud), the taupe color, the TV on the floor 3 column at (71, 30.5), and where the fence stops.
+

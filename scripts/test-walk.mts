@@ -1,7 +1,8 @@
 // Walk test: loads the built GLB and walks a simulated player through it with the same collision and
 // ground code the game runs (src/engine/walk.ts). Run: npm run test:walk   (after npm run blockout)
 //
-//   1. the three stair sets can be climbed from floor 1 to floor 3 (the sealed set's gate holds);
+//   1. the three stair sets can be climbed from floor 1 to floor 3 (the sealed set's gate holds), and the food court
+//      stairs from floor 2 to 3 (you walk under them on floor 2; the fence and the opening's rail hold);
 //   2. nothing lets the player walk off an atrium edge or stair side, or into a solid block;
 //   3. every placed prop (a table set) stops the player, from all four sides.
 // The second is the check that would have caught chunked meshes losing their collision.
@@ -74,25 +75,27 @@ const check = (ok: boolean, what: string, detail = "") => {
 
 // ---- 1. stairs -------------------------------------------------------------------------------------
 type StairBox = { x0: number; y0: number; y1: number };
-const stairs: { id: string; hall: "S" | "N"; vOff: number; sealed: boolean; tops: number }[] = [
+const stairs: { id: string; hall: "S" | "N"; vOff: number; sealed: boolean; tops: number; from?: number }[] = [
   { id: "a_stairs", hall: "S", vOff: 0, sealed: true, tops: 2 },
   { id: "b_stairs", hall: "N", vOff: 0, sealed: true, tops: 2 },
   { id: "b_center_stair", hall: "S", vOff: 1.5, sealed: false, tops: 2 },
+  { id: "fc_stairs", hall: "S", vOff: 0, sealed: false, tops: 1, from: 1 }, // the food court stairs: floor 2 to 3 only
 ];
 for (const s of stairs) {
-  const box = plans[0].boxes.find((b) => b.id === s.id) as StairBox;
+  const box = plans.flatMap((p) => p.boxes).find((b) => b.id === s.id) as StairBox;
+  const from = s.from ?? 0;
   // Tower frame: u from the hall end (0) toward the atrium, v east from the stair's west edge.
   const pt = (u: number, v: number): [number, number] => [box.x0 + s.vOff + v, s.hall === "S" ? box.y0 + u : box.y1 - u];
   // Hall end, up the west lane to the round landing, across, back along the east lane to the hall end.
   const lap = [pt(5.5, 1.5), pt(6.4, 1.5), pt(6.4, 4.5), pt(1.0, 4.5), pt(-1.5, 4.5)];
   const [sx, sy] = pt(-1.5, 1.5);
-  place(sx, sy, 0);
+  place(sx, sy, from * FLOOR_HEIGHT);
   settle();
-  for (let f = 1; f <= s.tops; f++) {
+  for (let f = from + 1; f <= from + s.tops; f++) {
     const results = lap.map(([x, y]) => walkTo(x, y));
     const want = f * FLOOR_HEIGHT;
     check(results.every(Boolean) && Math.abs(player.y - want) < 0.3, `${s.id}: floor ${f} to ${f + 1}`, `ended at y ${player.y.toFixed(2)}, wanted ${want}`);
-    if (f < s.tops) {
+    if (f < from + s.tops) {
       // Back to the foot of the west lane for the next lap.
       walkTo(...pt(-1.5, 1.5));
     }
@@ -103,6 +106,29 @@ for (const s of stairs) {
     settle();
     walkTo(...pt(5.5, 1.5), 10);
     check(player.y < 2 * FLOOR_HEIGHT + 0.7, `${s.id}: the gate to floor 4 holds`, `reached y ${player.y.toFixed(2)}`);
+  }
+  if (s.id === "fc_stairs") {
+    const h = from * FLOOR_HEIGHT;
+    // floor 2: you walk under the landing and the second flight, from the north to the south end
+    place(...pt(10.5, 4.5), h);
+    settle();
+    const under = walkTo(...pt(0.5, 4.5));
+    check(under && Math.abs(player.y - h) < 0.02, "fc_stairs: walk under the landing and the second flight", `ended at y ${player.y.toFixed(2)}`);
+    // ...but not under the first: from the west, at its high end (the fence) and its low end (its taupe side)
+    for (const u of [5, 2.6]) {
+      place(...pt(u, -2), h);
+      settle();
+      walkTo(...pt(u, 1.5), 6);
+      const v = player.x - box.x0 - s.vOff;
+      check(v < 0 && Math.abs(player.y - h) < 0.02, `fc_stairs: kept from under the first flight at u ${u}`, `stopped at v ${v.toFixed(2)}, y ${player.y.toFixed(2)}`);
+    }
+    // floor 3: the opening's rail holds, from the north and from the west
+    for (const [from3, to3] of [[pt(13.5, 3), pt(6, 3)], [pt(5, -7.5), pt(5, 3)]] as const) {
+      place(...from3, h + FLOOR_HEIGHT);
+      settle();
+      walkTo(...to3, 8);
+      check(Math.abs(player.y - h - FLOOR_HEIGHT) < 0.02, `fc_stairs: the opening's rail holds (from ${from3.map((n) => n.toFixed(1)).join(", ")})`, `stopped at (${player.x.toFixed(2)}, ${(-player.z).toFixed(2)}), y ${player.y.toFixed(2)}`);
+    }
   }
   if (s.id === "a_stairs") {
     // The flights down to the future lower level are shut too: walking down the east lane from floor 1 stops at

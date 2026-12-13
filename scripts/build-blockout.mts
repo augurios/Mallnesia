@@ -14,6 +14,7 @@
 //   ao       baked ambient occlusion map (ao.png)    stage    the cinema food stand's stage
 //   pit      the sunken garden by the south tower    rail     glass rails with stainless handrails
 //   escalators  the escalator pairs between the atriums (static parts; the steps move in src/engine)
+//   fcstair  the food court stairs (floors 2 to 3) and the opening round them in floor 3
 import { buildShell } from "./blockout/shell.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { buildTowers, buildElevatorPiers } from "./blockout/towers.mts";
@@ -22,6 +23,7 @@ import { checkSpawns, debugReachability } from "./blockout/check.mts";
 import { buildBridge } from "./blockout/bridge.mts";
 import { buildPit } from "./blockout/pit.mts";
 import { buildStage } from "./blockout/stage.mts";
+import { buildWell } from "./blockout/fcstair.mts";
 import { buildDoors } from "./blockout/doors.mts";
 import { bakeAO } from "./blockout/ao.mts";
 import { writeGlb } from "./blockout/write.mts";
@@ -35,6 +37,7 @@ buildEscalators();
 buildPit();
 buildBridge();
 buildStage();
+buildWell();
 checkSpawns();
 debugReachability();
 const doorNodes = buildDoors();

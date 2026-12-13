@@ -87,12 +87,16 @@ if (existsSync("public/models/nav.json") && existsSync("public/models/props.json
   for (let i = 0; i < 100; i++) {
     const px = 55 + rand() * 20;
     const py = 3 + rand() * 25;
-    const blocked = (x: number, y: number) => nav.sees(1, px, py, x, y) === false; // only places behind walls count as hidden
-    const spot = pickNoiseSpot(nav, tables, 5, 1, px, py, blocked, rand);
+    // As in the game (runtime.ts, unseen): hidden is behind a wall or out of view. The player faces a random way, with a
+    // 120 degree field of view.
+    const facing = rand() * Math.PI * 2;
+    const outOfView = (x: number, y: number) => Math.abs(Math.atan2(Math.sin(Math.atan2(y - py, x - px) - facing), Math.cos(Math.atan2(y - py, x - px) - facing))) > Math.PI / 3;
+    const hidden = (x: number, y: number) => nav.sees(1, px, py, x, y) === false || outOfView(x, y);
+    const spot = pickNoiseSpot(nav, tables, 5, 1, px, py, hidden, rand);
     if (!spot) continue;
     found++;
     const d = Math.hypot(spot.x - px, spot.y - py);
-    if (d < NOISE.MIN_DIST || d > NOISE.MAX_DIST || !nav.walkable(1, spot.x, spot.y) || nav.sees(1, px, py, spot.x, spot.y)) ok = false;
+    if (d < NOISE.MIN_DIST || d > NOISE.MAX_DIST || !nav.walkable(1, spot.x, spot.y) || !hidden(spot.x, spot.y)) ok = false;
     for (let j = 0; j + 3 < tables.length; j += 4) if (Math.round(tables[j + 1] / 5) === 1 && Math.hypot(tables[j] - spot.x, -tables[j + 2] - spot.y) < 1.6) besideTable++;
   }
   check("spots are found when something is hidden", found > 20, `${found}/100`);

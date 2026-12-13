@@ -2,6 +2,7 @@ import { paintTowers } from "./towers.mts";
 import { paintBridge } from "./bridge.mts";
 import { paintPit } from "./pit.mts";
 import { paintEscalators } from "./escalators.mts";
+import { paintWell } from "./fcstair.mts";
 
 /**
  * Everything that changes the floor grid after the plans are rasterized (the stair zones, the bridge arc, the escalators).
@@ -13,4 +14,5 @@ export function paintGrid() {
   paintBridge();
   paintPit();
   paintEscalators();
+  paintWell();
 }

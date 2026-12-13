@@ -19,6 +19,7 @@ import { stageLift } from "../src/engine/stage.ts";
 import { floors, plans, at, kindAt, inPoly } from "./blockout/grid.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { isZone } from "./blockout/towers.mts";
+import { overOpening, underOpening } from "./blockout/fcstair.mts";
 import { makeMaterial } from "./blockout/write.mts";
 import { boxGeo, type Geo } from "./blockout/geo.mts";
 import { PIECES } from "./kit/pieces.mts";
@@ -154,8 +155,11 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
   const f = floors[floor - 1];
   if (piece.overhead || piece.decal) {
     // above head height: only the floor under it has to be open; it may hang over tables and benches
-    if (at(f, Math.floor(x / CELL), Math.floor(y / CELL)) !== WALK) return drop("not over open floor");
-    if (isZone(kindAt(f, Math.floor(x / CELL), Math.floor(y / CELL)))) return drop("over a stair"); // open to the floor above
+    // floor 3's ceiling also spans the opening round the food court stairs (scripts/blockout/fcstair.mts)...
+    if (at(f, Math.floor(x / CELL), Math.floor(y / CELL)) !== WALK && !overOpening(floor - 1, x, y)) return drop("not over open floor");
+    // ...and floor 2 has no ceiling under it
+    if (underOpening(floor - 1, x, y, piece.radius)) return drop("under the food court opening");
+    if (isZone(kindAt(f, Math.floor(x / CELL), Math.floor(y / CELL))) && !overOpening(floor - 1, x, y)) return drop("over a stair"); // open to the floor above
     (instances[name] ??= []).push(+x.toFixed(3), standAt(floor, x, y, lift), +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4));
     tally.placed++;
     return true;

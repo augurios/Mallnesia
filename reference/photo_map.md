@@ -63,4 +63,4 @@ Where each reference photo was taken, as confirmed by Augusto (the "same frame" 
 - **Bank at the lobby's east side:** the first store east of the main entrance is a bank, per the entrance photos.
 - **Elevator hall in W2 N:** the photos show a real elevator bank with a wood kiosk beside it in the W2 N corner; the plan has it as an intermittent elevator.
 - **Atrium roof:** Atrium B has the same truss roof as Atrium A (confirmed).
-- **Food court stairs:** the photo shows a wide curved stair with black strips, not a simple box.
+- **Food court stairs:** the photo shows a dog-leg like the towers' (a flight down to a round landing, a second flight back beside it), with black strips, taupe curbs and glass on stainless posts, in a big curved opening in floor 3. Built from it (`scripts/blockout/fcstair.mts`, 2026-12-13).

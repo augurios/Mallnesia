@@ -599,12 +599,12 @@
    "kind": "shop"
   },
   {
-   "id": "walkin_kiosk",
-   "label": "Wide curved stairs between floors 2 and 3 (replaces the kiosk)",
-   "x0": 66,
+   "id": "fc_stairs",
+   "label": "Food court stairs between floors 2 and 3 (replaces the kiosk; round landing to the north, to y 31)",
+   "x0": 72,
    "x1": 78,
-   "y0": 25,
-   "y1": 31,
+   "y0": 21.5,
+   "y1": 27.5,
    "kind": "stairs"
   },
   {

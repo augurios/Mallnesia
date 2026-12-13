@@ -46,6 +46,13 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "pit_gate", floor: 1, x: a.x0 + 4.5, y: a.y0 - 0.8, yaw: 0, pitch: -22, extra: "&ambient=8&fov=80" },
   { name: "pit_kiosk_spot", floor: 1, x: a.x0 - 3, y: a.y0 + 9, yaw: 160, pitch: 5, extra: "&ambient=8&fov=80" },
   { name: "stairs_center_from_atrium", floor: 1, x: c.x0 + 3, y: c.y0 - 8, yaw: 0, pitch: 18 },
+  // the food court stairs (scripts/blockout/fcstair.mts), lit up to see them; the first is the photo's view (stairs_southern-to-foodcourt)
+  { name: "fcstairs_from_top", floor: 3, x: 76.5, y: 21.8, yaw: 0, pitch: -38, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "fcstairs_from_floor2", floor: 2, x: 64, y: 16, yaw: 320, pitch: 14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "fcstairs_under", floor: 2, x: 77, y: 34, yaw: 180, pitch: 22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "fcstairs_foot", floor: 2, x: 74.5, y: 17.5, yaw: 0, pitch: 12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=10&fov=80" },
+  { name: "fcstairs_side", floor: 2, x: 65.5, y: 26, yaw: 270, pitch: 14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=10&fov=80" },
+  { name: "fcstairs_opening_floor3", floor: 3, x: 62, y: 21, yaw: 315, pitch: -18, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
   { name: "foodcourt_tables", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4 },
   { name: "foodcourt_tables_floor3", floor: 3, x: 66, y: 22, yaw: 180, pitch: 4 },
   { name: "sky_foodcourt", floor: 2, x: 62, y: 6, yaw: 180, pitch: 3, extra: "&fov=80" },

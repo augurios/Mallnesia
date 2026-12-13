@@ -55,7 +55,7 @@ if (existsSync("public/models/nav.json")) {
   const nav = NavGrid.fromData(JSON.parse(readFileSync("public/models/nav.json", "utf8")) as NavData);
   check("every checkpoint is on open floor", CHECKPOINTS.every((c) => nav.walkable(c.floor, c.x, c.y)), CHECKPOINTS.filter((c) => !nav.walkable(c.floor, c.x, c.y)).map((c) => c.id).join(","));
   check("every exit is on open floor (or next to it)", EXITS.every((e) => nav.nearestWalkable(e.floor, e.x, e.y, 2) !== null), EXITS.filter((e) => !nav.nearestWalkable(e.floor, e.x, e.y, 2)).map((e) => e.id).join(","));
-  check("the stairs are in the nav data: three towers, two flights each, and the two escalator pairs", nav.stairs.length === 8, `${nav.stairs.length}`);
+  check("the stairs are in the nav data: three towers, two flights each, the food court stairs and the two escalator pairs", nav.stairs.length === 9, `${nav.stairs.length}`);
   check("every checkpoint has a walk to an exit", CHECKPOINTS.every((c) => EXITS.some((e) => nav.findRoute(c.floor, c.x, c.y, e.floor, e.x, e.y, ROUNDS.FLOOR_H) !== null)));
   const down = nav.findRoute(2, 70, 20, 0, 74.5, 8.8, ROUNDS.FLOOR_H);
   check("from floor 3 to the main doors: down the stairs, one continuous walk", !!down && down.pts[down.pts.length - 1][2] === 0 && down.pts.some((p) => p[2] > 0 && p[2] < 10 && p[2] % 5 !== 0), down ? `${down.length.toFixed(0)} m` : "no route");

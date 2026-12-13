@@ -114,6 +114,16 @@ For things that repeat (now: food court table sets, red padded benches, waste bi
 - **Tried and dropped: cross-piece batching** (`BatchedMesh`, one per material holding every piece's near and far shapes; 2026-12-11). three.js calls fell (food court 136 → 80, long hall 246 → 174, same triangles), but an A/B in the same session with `FINISH=1` (`OUT_DIR=<copy of out/>`) had every view 0.3 to 0.4 ms slower (about 15%), the atrium too. The reason: on WebGL three draws a batch as one sub-draw per visible instance (`multiDrawElements`), and ANGLE on Metal (and D3D11 on Windows) runs those one by one, so 178 downlights that instancing draws in one call become 178 draws. Instancing is the right tool for a kit of few shapes placed many times; revisit only with the WebGPU renderer, which merges a batch's repeated shapes into instanced draws.
 - **Not done:** positions stay float32 (quantizing them needs node transforms, which the instancing ignores).
 
+## Food court stairs
+
+The stairs between the floor 2 and floor 3 food courts (photo `stairs_southern-to-foodcourt`; decided by Augusto 2026-12-13), built in `scripts/blockout/fcstair.mts`. See `docs/floorplans/floor1_notes.md`, "Food court stairs (built)".
+
+- **One frame with the towers:** the stair is the `fc_stairs` entry of `towers.json` (`well: true`, `floor: 2`), so `towerPt`, the guard's stair link (`build-nav.mts`, one set only: floor 2 to 3) and the walk test use it like a tower. `paintTowers` and `buildTowers` skip it; `paintWell` and `buildWell` handle it.
+- **Grid:** on floor 3 the cells inside the opening (the plan polygon `fc_opening`) are holes (`fcwell`), except the second flight's lane (`stairzone_o`, walked down, not fallen from); on floor 2 the floor under the first flight is the zone `fcflight` (in `ZONE_KINDS`: no props, no guard path). Everything else round it is food court.
+- **The shell leaves the rectangle round the opening alone** (`inWell`: no edges on either floor, no ceiling on floor 2, no floor or ceiling on floor 3, no roof), so the opening can be smooth: `buildWell` draws floor 2's ceiling and floor 3's floor between the rectangle and the curve (a quad strip of rays from the opening's centre), floor 3's ceiling over all of it, the white fascia, and the posted glass rail.
+- **Look:** treads `floor_step` (ground), risers `fc_riser`, strips `stage_strip`, undersides `slab`; the taupe curbs, flight sides and landing edge are `stair_band`, **a collider** (the first flight's sides keep people from under it where it is too low for the glass fence). Rails: `postRail` in `rail.mts` (glass on stainless spigot posts, handrail on L brackets).
+- **Props:** overhead pieces are dropped where floor 2 has no ceiling (`underOpening`) and may hang over the opening on floor 3 (`overOpening`). The opening is tight round the stairs (30 cm clear); the food court column beside it, at (71, 30.5), is an ordinary one on each floor.
+
 ## Escalators
 
 The two up/down escalator pairs between Atrium A and Atrium B (each pair a cross, up and down starting at opposite ends, the 2->3 cross stacked above the 1->2 one, decided by Augusto 2026-12-12; layout in `docs/floorplans/floor1_notes.md`, "Escalators").

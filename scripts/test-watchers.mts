@@ -114,7 +114,9 @@ if (existsSync("public/models/nav.json")) {
   const before = w.list.map((x) => Math.hypot(x.x - c.px, x.y - c.py));
   for (let t = 0; t < 120; t += 1 / 30) w.update(1 / 30, c);
   const after = w.list.map((x) => Math.hypot(x.x - c.px, x.y - c.py));
-  check("and they close in, never within the stop distance", after.every((d) => d >= WATCH.STOP_DISTANCE - 0.1) && Math.min(...after) < Math.min(...before), `${Math.min(...before).toFixed(0)} -> ${Math.min(...after).toFixed(1)} m`);
+  // on average (one may already stand at the stop distance after the first 40 s: then it cannot come closer)
+  const mean = (d: number[]) => d.reduce((a, q) => a + q, 0) / d.length;
+  check("and they close in, never within the stop distance", after.every((d) => d >= WATCH.STOP_DISTANCE - 0.1) && mean(after) < mean(before), `mean ${mean(before).toFixed(1)} -> ${mean(after).toFixed(1)} m, closest ${Math.min(...after).toFixed(1)} m`);
   check("still on walkable floor after walking", w.list.every((x) => real.walkable(1, x.x, x.y)));
 }
 

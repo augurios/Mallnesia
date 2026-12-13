@@ -22,12 +22,15 @@ import { glassRail } from "./rail.mts";
 // A third stair, the center one in Atrium B (reference photo stairs_center-curved-from-third-floor), is the
 // same design standing free in the atrium against the cross-corridor: the rest of its 9 m box is atrium
 // again, its sides are glass, there is no sealed floor 4 set, and its top landing opens to the roof.
-type TowerDef = { id: string; hall: "S" | "N"; vOff: number; sealed: boolean; noUp: boolean; down?: boolean; seed: number };
+// The food court stairs (`well`, photo stairs_southern-to-foodcourt) are the same dog-leg in a different place and look:
+// one set only, from floor 2 to 3, standing in an opening of the floor 3 food court. fcstair.mts paints and builds them;
+// they are in TOWERS for the frame (towerPt) and the guard's stair links (build-nav.mts).
+type TowerDef = { id: string; hall: "S" | "N"; vOff: number; sealed: boolean; noUp: boolean; down?: boolean; seed: number; well?: boolean; floor?: number };
 const towerData = JSON.parse(readFileSync(`${PLANS}/towers.json`, "utf8")) as { towers: TowerDef[] };
-export const TOWERS = towerData.towers.map((t) => ({ ...t, box: plans[0].boxes.find((b) => b.id === t.id)! }));
+export const TOWERS = towerData.towers.map((t) => ({ ...t, box: plans.flatMap((p) => p.boxes).find((b) => b.id === t.id)! }));
 export type Tower = (typeof TOWERS)[number];
 export const ST = { lane: 3, strip: 1.5, depth: 6, nose: 3, tread: 0.06, slab: 0.35 };
-export const ZONE_KINDS = new Set(["stairzone", "stair_landing", "stairzone_o", "stair_landing_o", "esczone"]); // _o: free-standing (open) stair; esczone: an escalator pair (escalators.mts)
+export const ZONE_KINDS = new Set(["stairzone", "stair_landing", "stairzone_o", "stair_landing_o", "esczone", "fcflight"]); // _o: free-standing (open) stair; esczone: an escalator pair (escalators.mts); fcflight: the floor under the food court stairs' first flight (fcstair.mts)
 export const isZone = (k: string) => ZONE_KINDS.has(k);
 /** Whether the floor 1 cell (i, j) lies over a tower's flights down (open below: no floor under the flights). */
 export const overDown = (i: number, j: number) =>
@@ -45,6 +48,7 @@ export const towerPt = (t: Tower, u: number, v: number, h: number): V3 => [t.box
 export function paintTowers() {
 floors.forEach((f, fi) => {
   for (const t of TOWERS) {
+    if (t.well) continue; // fcstair.mts
     const j0 = Math.round(t.box.y0 / CELL);
     const j1 = Math.round(t.box.y1 / CELL);
     if (!t.sealed)
@@ -282,6 +286,7 @@ export function garden(t: Tower, P: (u: number, v: number, h: number) => V3, rai
 
 export function buildTowers() {
 for (const t of TOWERS) {
+  if (t.well) continue; // fcstair.mts
   const stairs = geo("stairs");
   const P = (u: number, v: number, h: number) => towerPt(t, u, v, h);
   const box = (u0: number, u1: number, v0: number, v1: number, h0: number, h1: number, target: Geo = stairs) => {

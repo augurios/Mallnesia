@@ -102,6 +102,25 @@ def pit_outline():
     return pts
 
 
+def fc_opening_outline():
+    """The opening in the floor 3 food court round the food court stairs (photo stairs_southern-to-foodcourt: a curved
+    opening with a white fascia and a glass rail). Tight round the stairs (decided by Augusto): a D 30 cm clear of them,
+    straight on the south at the top of the flights (y 23, where the floor 3 landing ends), straight sides along the two
+    lanes (x 72 to 78) as far as the round landing's centre (y 28), then a half circle round the landing (radius 3)."""
+    import math
+    gap = 0.3
+    x0, x1, y0, ys = 72 - gap, 78 + gap, 23, 28
+    cx, r = (x0 + x1) / 2, (x1 - x0) / 2
+    pts = [(x0, y0), (x1, y0)]
+    n = 32
+    for k in range(n + 1):
+        t = math.pi * k / n
+        pts.append((round(cx + r * math.cos(t), 3), round(ys + r * math.sin(t), 3)))
+    return pts
+
+
+FC_OPENING = ("fc_opening", "Opening round the food court stairs (floor 3 only; open to floor 2, glass rail round it)", fc_opening_outline(), "opening")
+
 PIT = ("garden_pit", "Garden pit: sunken garden one floor down, in front of the south tower (floor 1 only; open to below, glass rail round it)", pit_outline(), "pit")
 
 # intermittent elevators and stairs (mechanic: the mall makes them appear and disappear), on every floor.
@@ -137,7 +156,7 @@ BALCONIES = [
 
 COLORS = {"void": "#cfe3ff", "hall": "#f4f4f4", "elevator": "#ff9a9a", "stairs": "#e0c8a0",
           "escalator": "#ffe680", "shop": "#dcdcdc", "bath": "#9be29b", "garage": "#c9c9d8",
-          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "pit": "#8fc79a"}
+          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "pit": "#8fc79a", "opening": "#cfe3ff"}
 WALKABLE = {"office", "cinema_lobby", "cinema_hall", "void", "hall", "bath", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
 
 
@@ -199,9 +218,12 @@ def floor_items(floor):
             if floor > 1:
                 l = l.replace("West block", "Restaurant windows (west)").replace("East block", "Restaurant windows (east)")
         if floor > 1 and i == "walkin_kiosk":
-            l, k = "Wide curved stairs between floors 2 and 3 (replaces the kiosk)", "stairs"
-            b = 78
-            c, d = 25, 31  # moved 10 m north (rotated 180 degrees: facing recorded in the notes)
+            # the food court stairs (photo stairs_southern-to-foodcourt): a dog-leg like the towers', two 3 m lanes running
+            # north, foot (floor 2) and top (floor 3) at the south end, the round landing to the north (it sticks out past
+            # the box to y 31). Built by scripts/blockout/fcstair.mts.
+            i, l, k = "fc_stairs", "Food court stairs between floors 2 and 3 (replaces the kiosk; round landing to the north, to y 31)", "stairs"
+            a, b = 72, 78
+            c, d = 21.5, 27.5
         if floor > 1 and i.startswith("south_shop_"):
             if floor == 2:
                 l, k = "Kiosk", "kiosk"
@@ -238,6 +260,9 @@ def floor_items(floor):
     if floor == 1:
         # drawn over the atrium (the blockout cuts it out of the atrium floor: scripts/blockout/pit.mts)
         items.append((PIT[0], PIT[1], ("poly", PIT[2]), PIT[3]))
+    if floor == 3:
+        # the opening in the floor 3 food court round the food court stairs (scripts/blockout/fcstair.mts)
+        items.append((FC_OPENING[0], FC_OPENING[1], ("poly", FC_OPENING[2]), FC_OPENING[3]))
     if floor > 1:
         # the secret hallway moves on the upper floors
         items = [it for it in items if it[0] != "secret_hall"]
@@ -322,7 +347,7 @@ def check(items, R=0.5):
 LABELS = {"secret_2_room": "open rest.", "atrium_b": "Atrium B", "atrium_a": "Atrium A", "cross_corridor": "cross-corridor", "parking": "garage side",
           "secret_hall": "secret", "big_store": "big store", "west_2n": "W2 N", "west_2s": "W2 S", "west_n": "W1 N",
           "west_s": "W1 S", "hall_north": "north hall", "ne_block": "NE block", "top_left_block": "top-left block",
-          "north_stores": "stores", "north_stores_w": "stores", "north_stores_e": "stores", "walkin_kiosk": "kiosk", 
+          "north_stores": "stores", "north_stores_w": "stores", "north_stores_e": "stores", "walkin_kiosk": "kiosk", "fc_stairs": "stairs", 
           "nw_bath": "bath", "ne_bath": "bath", "se_bath": "bath", "b_center_stair": "center stair",
           "a_escalators": "escalators", "n_hall_up": "wide hall", "east_stores": "east stores", "ne_end_store": "store",
           "south_hall": "south hall", "south_shop_1": "shop", "south_shop_3": "shop",
@@ -360,7 +385,7 @@ def render(floor, items, doors):
 
     # polygons first (south area, balconies), then boxes on top
     for i, l, (t, v), k in items:
-        if t == "poly" and k != "pit":
+        if t == "poly" and k not in ("pit", "opening"):
             dr.polygon([T(*q) for q in v], fill=COLORS[k], outline="black")
     for i, l, (t, v), k in items:
         if t == "box":
@@ -372,6 +397,10 @@ def render(floor, items, doors):
             dr.polygon([T(*q) for q in v], fill=COLORS[k], outline="black")
             px, py = T(64.5, 62)
             dr.text((px - 30, py - 8), "garden pit", fill="black", font=f)
+        if k == "opening":
+            dr.polygon([T(*q) for q in v], fill=COLORS[k], outline="black")
+            px, py = T(73, 31)
+            dr.text((px - 26, py - 8), "opening", fill="black", font=fs)
     # kiosk spots: empty floor kept for future kiosks, dotted outline
     for i, l, (t, v), k in items:
         if "kiosk_spot" in i:
@@ -395,7 +424,7 @@ def render(floor, items, doors):
             txt = "restaurants" if floor > 1 else ("" if i == "east_side_south" else "stores")
         if floor == 2 and i == "n_hall_up":
             txt = "narrow hall"
-        if floor > 1 and i == "walkin_kiosk":
+        if i == "fc_stairs":
             txt = "stairs"
         if floor > 1 and i.startswith("south_shop_"):
             txt = "kiosk" if floor == 2 else "machines"

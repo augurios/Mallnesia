@@ -20,6 +20,10 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   floor_step: { color: hex("#c3c1ba"), rough: 0.25 },
   stage_riser: { color: hex("#c3c1ba"), rough: 0.3 },
   stage_strip: { color: hex("#151516"), rough: 0.85 }, // the black anti-slip strips
+  // the food court stairs (scripts/blockout/fcstair.mts; photo stairs_southern-to-foodcourt): the same white porcelain
+  // treads and black strips as the stage, tiled risers, and a taupe painted band on the curbs and the landing's edge
+  fc_riser: { color: hex("#c3c1ba"), rough: 0.3 },
+  stair_band: { color: hex("#6e645d"), rough: 0.75 },
   ceilings: { color: hex("#9a9890"), rough: 0.9, double: true },
   ceiling_smooth: { color: hex("#a8a397"), rough: 0.9, double: true }, // the food courts: smooth painted ceiling
   slab: { color: hex("#a8a59c"), rough: 0.92 }, // the edge band of a floor structure, plaster like the walls

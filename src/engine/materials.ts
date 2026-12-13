@@ -18,6 +18,8 @@ const KINDS: Record<string, Kind> = {
   floor_granite: "granite",
   floor_step: "steptile",
   stage_riser: "risertile",
+  fc_riser: "steptile", // the food court stairs' risers: the treads' tiles stood on edge, one per riser (no course joints)
+  stair_band: "plaster", // their taupe curbs and landing edge
   pit_tile: "walltile", // the garden pit's walls and terraces: large stone tiles, streaked by the water
   trunk: "rock", // palm trunks
   stage_strip: "darkplastic",
