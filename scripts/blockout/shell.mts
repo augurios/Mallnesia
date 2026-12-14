@@ -1,4 +1,4 @@
-import { CELL, NX, NY, FLOOR_H, CEIL_H, ceilFor, ROOF_Y, RAIL_H, EMPTY, WALK, HOLE } from "./config.mts";
+import { CELL, NX, NY, FLOOR_H, CEIL_H, ceilFor, ROOF_Y, RAIL_H, EMPTY, WALK, HOLE, SOLIDC } from "./config.mts";
 import { type Floor, floors, at, kindAt, outsideMask } from "./grid.mts";
 import { flatRun } from "./geo.mts";
 import { type Dir, type Edge, wallRuns } from "./walls.mts";
@@ -40,6 +40,7 @@ floors.forEach((f, fi) => {
   const floorNo = fi + 1;
   const y0 = fi * FLOOR_H;
   const edges: Edge[] = [];
+  const opens = openEdges(floorNo, f); // where a restaurant unit or a kiosk stands in the wall (fronts.mts)
   const outside = outsideMask(f);
   const isOutside = (i: number, j: number) => i < 0 || j < 0 || i >= NX || j >= NY || outside[j * NX + i] === 1;
 
@@ -161,6 +162,13 @@ floors.forEach((f, fi) => {
           // A tower is one tall room, no slab between floors; on floor 3 it goes on up to the sealed floor 4 (y 15 to 18.5).
           const towerH = floorNo === 3 ? FLOOR_H + CEIL_H : FLOOR_H;
           const wallH = k === "stairzone_o" && floorNo === 3 ? ROOF_Y - y0 : k === "stairzone" || (k === "stair_landing" && floorNo === 3) ? towerH : nearVoid ? FLOOR_H : open ? ROOF_Y - y0 : ceilFor(k);
+          // A restaurant unit or a kiosk stands in this wall, its face on the wall's line: open up to its top, a plain
+          // wall above it (up to the ceiling) and where a run of units leaves a gap.
+          const opened = nc === SOLIDC ? opens.get(`${i}:${j}:${di}:${dj}`) : undefined;
+          if (opened !== undefined) {
+            if (opened < wallH) edges.push({ dir: d, i, j, mat: "walls", y0: y0 + opened, h: wallH - opened });
+            continue;
+          }
           // Along a stair's open sides there is no floating pane of glass at floor level (it would hang in the
           // middle of the flights): the stair has its own balustrades, and an invisible barrier keeps people out.
           // The bridge: a deep white beam under the deck edge. Along its curved edge the beam and the glass are
@@ -175,8 +183,10 @@ floors.forEach((f, fi) => {
             edges.push({ dir: d, i, j, mat: stair ? "barrier" : "rails", y0, h: RAIL_H, hand: !stair });
           }
           else if (k === "garage" && nc === EMPTY) edges.push({ dir: d, i, j, mat: "rails", y0, h: RAIL_H });
-          else if (nc === EMPTY && isOutside(i + di, j + dj)) edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });
-          else if (nk === "restaurant") edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });
+          // the outer wall is glass, except round the floor 2 sub shop and the secret hallways of floors 2 and 3 (plain walls, decided by Augusto, 2026-12-13)
+          else if (nc === EMPTY && isOutside(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open"))) edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });
+          // A restaurant block's walls are plain where no unit stands in them (the units bring their own fronts): glass
+          // there showed the units' unbuilt backs, e.g. from the east bathrooms (Augusto, 2026-12-14).
           // the cinema's concourse and hallways: walls painted the stand's orange (cinema-food-stand photos)
           else edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : "walls", y0, h: wallH });
         } else {
@@ -190,6 +200,15 @@ floors.forEach((f, fi) => {
       }
     }
   }
+  // The upper floors' restaurant blocks are closed toward the outside (a unit stands in them, open only to the food
+  // court): a wall on their outer side, facing out, a floor high, so from the balcony nobody sees into one.
+  if (floorNo > 1)
+    for (let j = 0; j < NY; j++)
+      for (let i = 0; i < NX; i++) {
+        if (f.cls[j * NX + i] !== SOLIDC || f.kind[j * NX + i] !== "restaurant") continue;
+        for (const { d, di, dj } of DIRS)
+          if (at(f, i + di, j + dj) === EMPTY && isOutside(i + di, j + dj)) edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0, h: FLOOR_H });
+      }
   wallRuns(edges);
 
   // Stair towers are open up through the floors. On floor 3 they go on to a sealed floor 4 landing (a slab

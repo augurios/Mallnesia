@@ -26,7 +26,7 @@ export type Plan = { boxes: Box[]; polygons: Poly[] };
 
 export const WALKABLE = new Set(["hall", "office", "foodcourt", "balcony", "bath", "secret", "garage", "cinema_lobby", "cinema_hall", "restaurant_open", "bridge"]);
 export const SOLID = new Set([
-  "shop", "restaurant", "cinema", "kiosk", "elevator", "escalator", "intermittent", "machines", "stairs",
+  "shop", "restaurant", "cinema", "kiosk", "elevator", "escalator", "intermittent", "machines", "stairs", "wall",
 ]);
 
 // Cell classes

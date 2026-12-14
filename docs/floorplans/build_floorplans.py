@@ -71,6 +71,19 @@ BOXES = [
 
 SOUTH_AREA = [(57, 1), (66, 0.5), (72, 4), (82, 16), (84, 18), (84, 36), (51, 36), (51, 30), (57, 30)]
 
+# Floors 2 and 3: the food court's south-east corner holds two restaurant units (decided by Augusto, 2026-12-13). The
+# east block's face (x 84) runs on south to P, and from P a 4.5 m face runs back south-west along the diagonal's line
+# (the direction of (72, 4) -> (82, 16)) to Q; the units stand 2 m deep behind both faces (SE_CORNER). From Q the food
+# court meets the diagonal again at R, square to it; the balcony ends there.
+_DIAG = (10 / 15.6205, 12 / 15.6205)  # along the diagonal, south-west to north-east
+_OUT = (_DIAG[1], -_DIAG[0])  # square to it, out of the food court
+_P = (84, 13.5)
+_Q = (round(_P[0] - 4.5 * _DIAG[0], 2), round(_P[1] - 4.5 * _DIAG[1], 2))
+_R = (round(_Q[0] - 3.14 * _OUT[0], 2), round(_Q[1] - 3.14 * _OUT[1], 2))  # on the diagonal
+_O = (81.66, 9.59)  # where the line R -> Q meets the balcony's outer edge
+SOUTH_AREA_UP = [(57, 1), (66, 0.5), (72, 4), _R, _Q, _P, (84, 36), (51, 36), (51, 30), (57, 30)]
+SE_CORNER = [_Q, _P, (84, 18), (86, 18), (round(_P[0] + 2 * _OUT[0], 2), round(_P[1] + 2 * _OUT[1], 2)), (round(_Q[0] + 2 * _OUT[0], 2), round(_Q[1] + 2 * _OUT[1], 2))]
+
 
 def UV(u, v):
     # 45-degree frame of the diagonal hall: u = x - y (along the hall), v = x + y (across it)
@@ -149,14 +162,14 @@ DOORS_UP = [
 # and a small one at the end of the short hall
 BALCONIES = [
     ("balcony_south", "Balcony along the south and south-east wall",
-     [(57, -3), (66, -3.6), (73, 0), (85.1, 13.4), (82, 16), (72, 4), (66, 0.5), (57, 1)], "balcony"),
+     [(57, -3), (66, -3.6), (73, 0), _O, _R, (72, 4), (66, 0.5), (57, 1)], "balcony"),
     ("balcony_side", "Small balcony at the end of the short hall",
      [UV(-13, 72), UV(-5, 72), UV(-5, 66), UV(-13, 66)], "balcony"),
 ]
 
 COLORS = {"void": "#cfe3ff", "hall": "#f4f4f4", "elevator": "#ff9a9a", "stairs": "#e0c8a0",
           "escalator": "#ffe680", "shop": "#dcdcdc", "bath": "#9be29b", "garage": "#c9c9d8",
-          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "pit": "#8fc79a", "opening": "#cfe3ff"}
+          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "wall": "#9a9a9a", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "pit": "#8fc79a", "opening": "#cfe3ff"}
 WALKABLE = {"office", "cinema_lobby", "cinema_hall", "void", "hall", "bath", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
 
 
@@ -226,7 +239,10 @@ def floor_items(floor):
             c, d = 21.5, 27.5
         if floor > 1 and i.startswith("south_shop_"):
             if floor == 2:
-                l, k = "Kiosk", "kiosk"
+                # a square dessert kiosk, 5 m, in the middle of the block, open floor round it (decided by Augusto, 2026-12-13)
+                items.append((i, "Open floor round the kiosk", ("box", (a, b, c, d)), "hall"))
+                i, l, k = i.replace("south_shop_", "kiosk_"), "Kiosk (square, served from all round)", "kiosk"
+                a, b, c, d = a + 2, b - 2, c + 2, d - 2
             else:
                 l, k = "Candy / toy coin machines", "machines"
         if floor == 2 and i == "west_side_south":
@@ -240,7 +256,7 @@ def floor_items(floor):
         items = north_cinema(items)
     for i, l, p, k in POLYS:
         if i == "south_area" and floor > 1:
-            l, k = "Food court (seating)", "foodcourt"
+            l, k, p = "Food court (seating)", "foodcourt", SOUTH_AREA_UP
         if i == "sw_spur" and floor > 1:
             # no short hall / side exit on upper floors: the restaurant windows run unbroken
             p = [UV(-13, 80), UV(-13, 92), UV(-5, 92), UV(-5, 80)]
@@ -249,12 +265,31 @@ def floor_items(floor):
             k = side_kind
             if floor > 1:
                 l = "Restaurant windows along the diagonal hall" + l[l.index(","):]
+        if i == "sw_diag_hall" and floor > 1:
+            # the food court's restaurant row goes on round the west hall's end and up the diagonal hall to its far end
+            # (decided by Augusto, 2026-12-13): the hall is food court, for the units' height (the food court's ceiling)
+            l, k = "Diagonal hall, lined with restaurant units (food court ceiling)", "foodcourt"
         items.append((i, l, ("poly", p), k))
     if floor > 1:
         for i, l, p, k in BALCONIES:
             if i == "balcony_side":
                 continue
             items.append((i, l, ("poly", p), k))
+        items.append(("se_corner", "Restaurant windows in the food court's south-east corner (one facing west, one facing north-west)", ("poly", SE_CORNER), "restaurant"))
+        # the west hall's south end, from the food court up past the diagonal hall's mouth: food court, like the diagonal
+        items.append(("west_hall_fc", "Food court, the west hall's south end (restaurant units on its west side)", ("box", (45, 51, 30, 55)), "foodcourt"))
+        # its south-west corner holds a closed unit, for rent (decided by Augusto, 2026-12-13): a solid block in the
+        # notch west of it, plain ("wall", so the restaurant row's bays don't run into it), the unit placed by props.json
+        items.append(("west_corner_unit", "Closed restaurant unit (for rent) in the west hall's south-west corner, facing east", ("box", (40, 45, 30, 35)), "wall"))
+        # Floor 2: the east stores' south end is two more restaurant units, facing the east hall (decided by Augusto,
+        # 2026-12-13; floor 3 keeps its stores there); that end of the east hall is food court (its ceiling, so the units
+        # fit). The short hall to the SE bathrooms is plain wall on both sides, both floors (decided by Augusto, 2026-12-13):
+        # a strip of "wall" between it and a restaurant block.
+        if floor == 2:
+            items.append(("east_stores_rest", "Restaurant windows (east), the south end of the east stores, facing the east hall", ("box", (84, 96, 39, 48.5)), "restaurant"))
+            items.append(("east_hall_fc", "Food court, the east hall's south end, in front of those restaurant units", ("box", (78, 84, 36, 48.5)), "foodcourt"))
+            items.append(("east_spur_wall_n", "Plain wall, north side of the short hall to the SE bathrooms", ("box", (84, 96, 39, 39.5)), "wall"))
+        items.append(("east_spur_wall_s", "Plain wall, south side of the short hall to the SE bathrooms", ("box", (84, 96, 32.5, 33)), "wall"))
     for i, l, a, b, c, d, k in INTERMITTENT:
         items.append((i, l, ("box", (a, b, c, d)), k))
     if floor == 1:
@@ -344,7 +379,7 @@ def check(items, R=0.5):
     return comps
 
 
-LABELS = {"secret_2_room": "open rest.", "atrium_b": "Atrium B", "atrium_a": "Atrium A", "cross_corridor": "cross-corridor", "parking": "garage side",
+LABELS = {"secret_2_room": "open rest.", "east_stores_rest": "rest.", "atrium_b": "Atrium B", "atrium_a": "Atrium A", "cross_corridor": "cross-corridor", "parking": "garage side",
           "secret_hall": "secret", "big_store": "big store", "west_2n": "W2 N", "west_2s": "W2 S", "west_n": "W1 N",
           "west_s": "W1 S", "hall_north": "north hall", "ne_block": "NE block", "top_left_block": "top-left block",
           "north_stores": "stores", "north_stores_w": "stores", "north_stores_e": "stores", "walkin_kiosk": "kiosk", "fc_stairs": "stairs", 

@@ -14,11 +14,12 @@ import { Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from "@gltf-transform/extensions";
 import { copyToDocument, weld } from "@gltf-transform/functions";
 import { MeshoptEncoder } from "meshoptimizer";
-import { PLANS, CELL, FLOOR_H, WALK, SOLIDC, NX, NY } from "./blockout/config.mts";
+import { PLANS, CELL, FLOOR_H, WALK, SOLIDC } from "./blockout/config.mts";
 import { stageLift } from "../src/engine/stage.ts";
 import { floors, plans, at, kindAt, inPoly } from "./blockout/grid.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { isZone } from "./blockout/towers.mts";
+import { type Fronts, type Island, type Run, type Extra, FRONTS, ISLANDS, DOORS, frontRuns, runEdge, runBays, bayOverDoor, extraFace, extraEdges, extraBays } from "./blockout/fronts.mts";
 import { overOpening, underOpening } from "./blockout/fcstair.mts";
 import { makeMaterial } from "./blockout/write.mts";
 import { boxGeo, type Geo } from "./blockout/geo.mts";
@@ -34,16 +35,14 @@ const REFINE = 0.3; // longest edge on a kit piece before the wear bake (meters)
 const FAR_ERROR = 0.01;
 
 type Scatter = { piece: string; floors: number[]; area?: string; box?: [number, number, number, number]; spacing: [number, number]; jitter?: number; turn?: number; skip?: number; aisle?: number; seed: number; wall?: boolean; max?: number; kinds?: string[] };
-type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number; beside?: boolean; lift?: number };
+/** `inWall`: it stands on a wall's line, half in it (the engaged columns at the restaurant rows' ends and corners): not
+ *  checked against the floor or the shop fronts beside it, only counted, so the tables keep clear of it. */
+type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number; beside?: boolean; lift?: number; inWall?: boolean };
 /** Where a piece stands, in meters above the ground floor: its floor, plus the cinema stand's stage under it if its
  *  centre is on the stage (src/engine/stage.ts), unless `lift` says otherwise (a railing that runs down the steps). */
 const standAt = (floor: number, x: number, y: number, lift?: number) => +((floor - 1) * FLOOR_H + (lift ?? stageLift(floor - 1, x, y))).toFixed(3);
-/** `deal`: instead of drawing by weight for each bay, the pieces (a name may be listed more than once) are shuffled once
- *  with the seed and dealt out one per bay, across all the rule's floors, so each turns up once; when they run out, the
- *  last one listed fills the rest. */
-type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number; deal?: boolean };
-const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { fronts?: Fronts[]; scatter: Scatter[]; place: Place[] };
-const doors = (JSON.parse(readFileSync(`${PLANS}/secret_doors.json`, "utf8")) as { doors: { floor: number; x: number; y: number }[] }).doors;
+const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { scatter: Scatter[]; place: Place[] }; // fronts and islands: FRONTS, ISLANDS
+const doors = DOORS;
 
 paintGrid(); // the grid the mall is built from, before anything is placed
 
@@ -238,8 +237,6 @@ function placeAlongWalls(rule: Scatter, next: () => number, floor: number, [x0, 
  */
 function placeFronts(rule: Fronts) {
   const next = rng(rule.seed);
-  const shops = new Set(rule.shops ?? ["shop"]);
-  const kinds = new Set(rule.kinds ?? ["hall", "foodcourt"]);
   const weights = rule.weights ?? rule.pieces.map(() => 1);
   const total = weights.reduce((a, b) => a + b, 0);
   const width = 2 * pieces[rule.pieces[0]].collider.hz; // every piece of a rule is one bay wide
@@ -248,11 +245,15 @@ function placeFronts(rule: Fronts) {
     if (!p?.front) throw new Error(`props.json: "${name}" is not a shop front piece`);
     if (Math.abs(2 * p.collider.hz - width) > 1e-6) throw new Error(`props.json: the shop fronts of one rule must be the same width ("${name}")`);
   }
+  if (rule.inset && Math.abs((rule.bay ?? 0) - width) > 1e-6) throw new Error(`props.json: an inset rule's bay must be its pieces' width (${width} m)`);
   // which piece the next bay gets: drawn by weight (one draw per bay, placed or not, so one bay never reshuffles the
   // rest), or dealt from the shuffled pieces
   let choose: () => string;
   if (rule.deal) {
+    // as many cards as bays: the last piece listed (the vacant unit) makes up the difference, shuffled in with the rest
+    const count = rule.floors.reduce((n, floor) => n + frontRuns(floors[floor - 1], rule).reduce((m, run) => m + runBays(run, rule, width).length, 0), 0) + (rule.extra ?? []).filter((e) => rule.floors.includes(e.floor) && !e.piece).reduce((n, e) => n + extraBays(e, width).length, 0);
     const deck = rule.pieces.slice();
+    while (deck.length < count) deck.push(rule.pieces[rule.pieces.length - 1]);
     for (let k = deck.length - 1; k > 0; k--) {
       const j = Math.floor(next() * (k + 1));
       [deck[k], deck[j]] = [deck[j], deck[k]];
@@ -266,53 +267,49 @@ function placeFronts(rule: Fronts) {
       for (const [q, w] of weights.entries()) if (pick * total < (acc += w)) return rule.pieces[q];
       return rule.pieces[rule.pieces.length - 1];
     };
-  for (const floor of rule.floors) {
-    const f = floors[floor - 1];
-    const face = (i: number, j: number, dx: number, dy: number) =>
-      at(f, i, j) === WALK && kinds.has(kindAt(f, i, j)) && !isZone(kindAt(f, i, j)) && at(f, i + dx, j + dy) === SOLIDC && shops.has(kindAt(f, i + dx, j + dy));
-    for (const [dx, dy] of DIRS) {
-      // runs of wall along the line between a hall column (walls facing east or west) or row and the shop beside it
-      const lines = dx ? NX : NY;
-      const len = dx ? NY : NX;
-      for (let line = 0; line < lines; line++) {
-        let start = -1;
-        for (let s = 0; s <= len; s++) {
-          const [i, j] = dx ? [line, s] : [s, line];
-          const on = s < len && face(i, j, dx, dy);
-          if (on && start < 0) start = s;
-          if (on || start < 0) continue;
-          bays(floor, rule, dx, dy, line, start, s, width, choose);
-          start = -1;
-        }
-      }
-    }
-  }
+  // runs of wall along the line between a hall column (walls facing east or west) or row and the shop beside it
+  for (const e of rule.extra ?? []) if (rule.floors.includes(e.floor)) for (const b of extraBays(e, width)) extraBay(b, choose);
+  for (const floor of rule.floors) for (const run of frontRuns(floors[floor - 1], rule)) bays(floor, rule, run, width, choose);
 }
 
-/** The bays along one run of shop wall: cells start..end (exclusive) along the line, the wall on side (dx, dy). */
-function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number, start: number, end: number, width: number, choose: () => string) {
-  const length = (end - start) * CELL;
-  if (length < (rule.minRun ?? 0) - 1e-6) return; // a run shorter than the rule's minRun stays plain wall
-  const n = Math.floor(length / width + 1e-6);
-  const from = start * CELL + (length - n * width) / 2; // along the run, in meters
-  // the wall's plane, and the bay's centre line half a bay depth in front of it
-  const edge = dx ? (dx > 0 ? (line + 1) * CELL : line * CELL) : dy > 0 ? (line + 1) * CELL : line * CELL;
-  for (let k = 0; k < n; k++) {
+/** An inset bay on a face off the grid (the food court's diagonal corner): the unit turned to face the open floor, its
+ *  face on the face's line, and restaurant_apron, which covers the grid's steps in front of it (floor and ceiling). */
+function extraBay(e: Extra, choose: () => string) {
+  const f = floors[e.floor - 1];
+  const { u, n, mid, len } = extraFace(f, e);
+  const name = e.piece ?? choose();
+  const piece = pieces[name];
+  if (!piece) throw new Error(`props.json: extra bay at (${mid}): no piece "${name}"`);
+  const { hx, hz } = piece.collider;
+  if (Math.abs(len - 2 * hz) > 0.02) throw new Error(`props.json: extra bay at (${mid}) is ${len.toFixed(2)} m, its pieces ${2 * hz} m`);
+  const [x, y] = [mid[0] - n[0] * hx, mid[1] - n[1] * hx];
+  const corners = [-1, 1].flatMap((s) => [-1, 1].map((t) => [x + s * n[0] * hx + t * u[0] * hz, y + s * n[1] * hx + t * u[1] * hz]));
+  fronts.push({ floor: e.floor, x0: Math.min(...corners.map((c) => c[0])), x1: Math.max(...corners.map((c) => c[0])), y0: Math.min(...corners.map((c) => c[1])), y1: Math.max(...corners.map((c) => c[1])) });
+  for (const key of extraEdges(f, e)) coveredEdges.add(`${e.floor}:${key}`);
+  const yaw = +Math.atan2(n[1], n[0]).toFixed(4);
+  for (const nm of [name, ...(piece.with ?? []), "restaurant_apron"]) (instances[nm] ??= []).push(+x.toFixed(3), standAt(e.floor, x, y), +(-y).toFixed(3), yaw);
+  (counts[`${name} floor ${e.floor}`] ??= { placed: 0, dropped: {} }).placed++;
+}
+
+/** The bays along one run of shop wall (scripts/blockout/fronts.mts lays them out, so the blockout opens the same ones). */
+function bays(floor: number, rule: Fronts, run: Run, width: number, choose: () => string) {
+  const { dx, dy, line } = run;
+  const edge = runEdge(run); // the wall's plane
+  for (const [a0, a1] of runBays(run, rule, width)) {
     const name = choose();
     const piece = pieces[name];
-    const a0 = from + k * width;
-    const a1 = a0 + width;
-    const across = edge - (dx || dy) * (piece.collider.hx + 0.005);
+    // the bay's centre line half a bay depth in front of the wall, or behind it for an inset rule (its face on the wall's line)
+    const depth = 2 * piece.collider.hx + 0.005;
+    const out = rule.inset ? -1 : 1; // which way the bay stands from the wall: toward the open floor, or into the block
+    const across = edge - out * (dx || dy) * (piece.collider.hx + (rule.inset ? 0 : 0.005));
     const [x, y] = dx ? [across, (a0 + a1) / 2] : [(a0 + a1) / 2, across];
     const tally = (counts[`${name} floor ${floor}`] ??= { placed: 0, dropped: {} });
-    // a secret door in this stretch of wall, or in the hall wall just past its end
-    if (doors.some((d) => d.floor === floor && (dx ? Math.abs(d.x - edge) < 2 && d.y > a0 - 1.5 && d.y < a1 + 1.5 : Math.abs(d.y - edge) < 2 && d.x > a0 - 1.5 && d.x < a1 + 1.5))) {
+    if (bayOverDoor(floor, run, a0, a1)) {
       tally.dropped["over a secret door"] = (tally.dropped["over a secret door"] ?? 0) + 1;
       continue;
     }
-    const depth = 2 * piece.collider.hx + 0.005;
-    const lo = Math.min(edge, edge - (dx || dy) * depth);
-    const hi = Math.max(edge, edge - (dx || dy) * depth);
+    const lo = Math.min(edge, edge - out * (dx || dy) * depth);
+    const hi = Math.max(edge, edge - out * (dx || dy) * depth);
     fronts.push(dx ? { floor, x0: lo, x1: hi, y0: a0, y1: a1 } : { floor, x0: a0, x1: a1, y0: lo, y1: hi });
     for (let c = Math.floor(a0 / CELL); c < Math.ceil(a1 / CELL); c++) coveredEdges.add(dx ? `${floor}:${line}:${c}:${dx}:${dy}` : `${floor}:${c}:${line}:${dx}:${dy}`);
     const rot = (Math.atan2(-dy, -dx) * 180) / Math.PI;
@@ -321,9 +318,48 @@ function bays(floor: number, rule: Fronts, dx: number, dy: number, line: number,
   }
 }
 
-for (const rule of data.fronts ?? []) placeFronts(rule);
+/** An island (the dessert kiosks): its piece on the block's centre, and on each of its four sides the pieces its `island`
+ *  lists, turned to face out, `reach` from the centre. Its box is a shop front: nothing stands against it. */
+function placeIsland(isl: Island) {
+  const piece = pieces[isl.piece];
+  if (!piece?.island) throw new Error(`props.json: "${isl.piece}" is not an island piece`);
+  if (Math.abs(piece.collider.h - isl.top) > 0.01) throw new Error(`props.json: island "${isl.piece}": top must be its height (${piece.collider.h} m)`);
+  const [x0, y0, x1, y1] = isl.box;
+  if (Math.abs(x1 - x0 - 2 * piece.collider.hx) > 0.01 || Math.abs(y1 - y0 - 2 * piece.collider.hz) > 0.01) throw new Error(`props.json: island "${isl.piece}": its box is not the piece's size`);
+  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const put = (name: string, x: number, y: number, rotDeg: number) => (instances[name] ??= []).push(+x.toFixed(3), standAt(isl.floor, x, y), +(-y).toFixed(3), +((rotDeg * Math.PI) / 180).toFixed(4));
+  put(isl.piece, cx, cy, 0);
+  const { sides, reach } = piece.island;
+  for (const [k, [nx, ny]] of DIRS.entries()) for (const side of sides[k % sides.length]) put(side, cx + nx * reach, cy + ny * reach, (Math.atan2(ny, nx) * 180) / Math.PI);
+  fronts.push({ floor: isl.floor, x0, x1, y0, y1 });
+  const f = floors[isl.floor - 1];
+  for (let j = Math.round(y0 / CELL) - 1; j <= Math.round(y1 / CELL); j++)
+    for (let i = Math.round(x0 / CELL) - 1; i <= Math.round(x1 / CELL); i++)
+      for (const [dx, dy] of DIRS) if (at(f, i, j) === WALK && at(f, i + dx, j + dy) === SOLIDC && inBox(i + dx, j + dy, isl.box)) coveredEdges.add(`${isl.floor}:${i}:${j}:${dx}:${dy}`);
+  const tally = (counts[`${isl.piece} floor ${isl.floor}`] ??= { placed: 0, dropped: {} });
+  tally.placed++;
+}
+const inBox = (i: number, j: number, [x0, y0, x1, y1]: [number, number, number, number]) => (i + 0.5) * CELL > x0 && (i + 0.5) * CELL < x1 && (j + 0.5) * CELL > y0 && (j + 0.5) * CELL < y1;
+
+for (const rule of FRONTS) placeFronts(rule);
+for (const isl of ISLANDS) placeIsland(isl);
 // single pieces next (the food court columns), so the scattered ones keep clear of them
-for (const p of data.place) tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9, undefined, p.beside, p.lift);
+for (const p of data.place) {
+  if (!p.inWall) {
+    tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9, undefined, p.beside, p.lift);
+    continue;
+  }
+  const piece = pieces[p.piece];
+  if (!piece) throw new Error(`props.json: unknown piece "${p.piece}"`);
+  const f = floors[p.floor - 1];
+  // it must face open floor: a probe just past its front, along its facing
+  const a = ((p.rot ?? 0) * Math.PI) / 180;
+  const reach = piece.radius + 0.1;
+  if (at(f, Math.floor((p.x + Math.cos(a) * reach) / CELL), Math.floor((p.y + Math.sin(a) * reach) / CELL)) !== WALK) throw new Error(`props.json: in-wall ${p.piece} at (${p.x}, ${p.y}) floor ${p.floor} does not face open floor`);
+  (counts[`${p.piece} floor ${p.floor}`] ??= { placed: 0, dropped: {} }).placed++;
+  placed.push({ floor: p.floor, x: p.x, y: p.y, radius: piece.radius });
+  (instances[p.piece] ??= []).push(+p.x.toFixed(3), standAt(p.floor, p.x, p.y), +(-p.y).toFixed(3), +a.toFixed(4));
+}
 
 for (const rule of data.scatter) {
   const next = rng(rule.seed);
