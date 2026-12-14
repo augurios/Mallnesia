@@ -35,7 +35,9 @@ const REFINE = 0.3; // longest edge on a kit piece before the wear bake (meters)
 const FAR_ERROR = 0.01;
 
 type Scatter = { piece: string; floors: number[]; area?: string; box?: [number, number, number, number]; spacing: [number, number]; jitter?: number; turn?: number; skip?: number; aisle?: number; seed: number; wall?: boolean; max?: number; kinds?: string[] };
-type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number; beside?: boolean; lift?: number };
+/** `inWall`: it stands on a wall's line, half in it (the engaged columns at the restaurant rows' ends and corners): not
+ *  checked against the floor or the shop fronts beside it, only counted, so the tables keep clear of it. */
+type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number; beside?: boolean; lift?: number; inWall?: boolean };
 /** Where a piece stands, in meters above the ground floor: its floor, plus the cinema stand's stage under it if its
  *  centre is on the stage (src/engine/stage.ts), unless `lift` says otherwise (a railing that runs down the steps). */
 const standAt = (floor: number, x: number, y: number, lift?: number) => +((floor - 1) * FLOOR_H + (lift ?? stageLift(floor - 1, x, y))).toFixed(3);
@@ -342,7 +344,22 @@ const inBox = (i: number, j: number, [x0, y0, x1, y1]: [number, number, number, 
 for (const rule of FRONTS) placeFronts(rule);
 for (const isl of ISLANDS) placeIsland(isl);
 // single pieces next (the food court columns), so the scattered ones keep clear of them
-for (const p of data.place) tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9, undefined, p.beside, p.lift);
+for (const p of data.place) {
+  if (!p.inWall) {
+    tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9, undefined, p.beside, p.lift);
+    continue;
+  }
+  const piece = pieces[p.piece];
+  if (!piece) throw new Error(`props.json: unknown piece "${p.piece}"`);
+  const f = floors[p.floor - 1];
+  // it must face open floor: a probe just past its front, along its facing
+  const a = ((p.rot ?? 0) * Math.PI) / 180;
+  const reach = piece.radius + 0.1;
+  if (at(f, Math.floor((p.x + Math.cos(a) * reach) / CELL), Math.floor((p.y + Math.sin(a) * reach) / CELL)) !== WALK) throw new Error(`props.json: in-wall ${p.piece} at (${p.x}, ${p.y}) floor ${p.floor} does not face open floor`);
+  (counts[`${p.piece} floor ${p.floor}`] ??= { placed: 0, dropped: {} }).placed++;
+  placed.push({ floor: p.floor, x: p.x, y: p.y, radius: piece.radius });
+  (instances[p.piece] ??= []).push(+p.x.toFixed(3), standAt(p.floor, p.x, p.y), +(-p.y).toFixed(3), +a.toFixed(4));
+}
 
 for (const rule of data.scatter) {
   const next = rng(rule.seed);

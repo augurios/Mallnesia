@@ -12,7 +12,7 @@ import { STAGE, STAGE_H, STAGE_FOOT } from "../../src/engine/stage.ts";
 import { band, boltHead, cap, cord, loft, oriented, plate, placed, rectPath, roundedLoop, softBox, sweep, tubePath, turned as lathe, warped } from "./soft.mts";
 import { importedGeo } from "./imported.mts";
 import { POSTERS } from "./posters.mts";
-import { BRANDS, type Brand, type Kitchen, fasciaSvg, signSvg, menuSvg, counterSvg, vacantFasciaSvg, vacantPaperSvg, SIGN_PX, PAPER_PX, FASCIA_PX } from "./restaurants.mts";
+import { BRANDS, type Brand, type Kitchen, fasciaSvg, signSvg, menuSvg, counterSvg, vacantFasciaSvg, vacantPaperSvg, sodaSvg, SIGN_PX, PAPER_PX, FASCIA_PX, PROMOS } from "./restaurants.mts";
 import { MEMO, MEMO_SIZE } from "./memo.mts";
 
 export interface Piece {
@@ -594,19 +594,24 @@ const companion = (): Piece => ({ parts: {}, collider: { hx: RS.hx, hz: RS.hz, h
 function restaurantShell(): Piece {
   const piece = companion();
   const { hx, hz, top, soffit, wall } = RS;
+  // Nothing may reach the bay's end line (z = ±hz): where a run of units stops at a wall that turns away (the sub
+  // shop's north wall), that wall is on this line, and anything on it flickered against it (Augusto, 2026-12-14).
+  const lim = hz - 0.001;
   for (const s of [-1, 1]) {
     const [z0, z1] = [s * (hz - 0.004), s * (hz - 0.004 - wall)].sort((a, c) => a - c);
     const inner = s > 0 ? z0 : z1; // the face toward the unit
+    const [w0, w1] = [Math.max(-lim, z0 - 0.006), Math.min(lim, z1 + 0.006)]; // the trim: proud of the partition on the unit's side only
     part(piece, "steel", softBox(-hx, hx - 0.03, 0, 0.1, z0 + 0.004, z1 - 0.004, { r: 0.004, e: 0.004, steps: 1, corner: 1 })); // the plinth, set back
     part(piece, "shop_paint", softBox(-hx, hx, 0.1, soffit, z0, z1, { r: 0.008, e: 0.008, steps: 2, corner: 2 }));
     // a dado bead at counter height, the steel corner guard on the front edge screwed through, and its foot
-    fine(piece, "shop_paint", softBox(-hx + 0.02, hx - 0.04, 1.18, 1.21, z0 - 0.006, z1 + 0.006, { r: 0.008, e: 0.007, steps: 2, corner: 2 }));
-    part(piece, "brushed", softBox(hx - 0.035, hx + 0.008, 0.1, 2.0, z0 - 0.005, z1 + 0.005, { r: 0.005, e: 0.004, steps: 2, corner: 2 }));
+    fine(piece, "shop_paint", softBox(-hx + 0.02, hx - 0.04, 1.18, 1.21, w0, w1, { r: 0.008, e: 0.007, steps: 2, corner: 2 }));
+    part(piece, "brushed", softBox(hx - 0.035, hx + 0.008, 0.1, 2.0, Math.max(-lim, z0 - 0.005), Math.min(lim, z1 + 0.005), { r: 0.005, e: 0.004, steps: 2, corner: 2 }));
     for (let y = 0.25; y < 2.0; y += 0.35) fine(piece, "steel", oriented(boltHead(0.004, false), [0, 0, -s], [hx - 0.015, y, inner - s * 0.005]));
-    fine(piece, "steel", softBox(hx - 0.04, hx + 0.012, 0.1, 0.13, z0 - 0.008, z1 + 0.008, { r: 0.004, e: 0.003, steps: 1, corner: 1 }));
+    fine(piece, "steel", softBox(hx - 0.04, hx + 0.012, 0.1, 0.13, Math.max(-lim, z0 - 0.008), Math.min(lim, z1 + 0.008), { r: 0.004, e: 0.003, steps: 1, corner: 1 }));
   }
-  // the fascia: a painted box over the whole bay up to the ceiling, a cornice along its top, an aluminium bead at its foot
-  part(piece, "shop_paint", softBox(-hx, hx, soffit, top, -hz, hz, { r: 0.01, e: 0.01, steps: 2, corner: 2 }));
+  // the fascia: a painted box over the whole bay up to the ceiling, open at its ends (they are always hidden: by the
+  // next unit's, or inside the wall the run stops at), a cornice along its top, an aluminium bead at its foot
+  part(piece, "shop_paint", run([[-hx, soffit], [hx - 0.01, soffit], [hx, soffit + 0.01], [hx, top - 0.01], [hx - 0.01, top], [-hx, top]], -hz, hz, [0, (soffit + top) / 2]));
   const f = hx;
   part(piece, "shop_paint", run([[f, top - 0.08], [f + 0.012, top - 0.075], [f + 0.02, top - 0.06], [f + 0.03, top - 0.04], [f + 0.034, top - 0.02], [f + 0.034, top - 0.008], [f, top - 0.004]], -hz, hz, [hx - 0.05, top - 0.04]));
   part(piece, "alu", run(cord(f, soffit + 0.02, 0.014), -hz, hz, [hx - 0.02, soffit + 0.02]));
@@ -962,12 +967,15 @@ function restaurantKitchen(): Piece {
   const iz = RS_IZ;
   // the kitchen floor: red quarry tiles (their joints are the shader's), a rubber mat where the staff stand; it runs
   // out to the unit's face and under the partitions (the block it stands in has no floor of its own)
-  part(piece, "rest_quarry", softBox(-hx, hx, 0, 0.012, -RS.hz, RS.hz, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  part(piece, "rest_quarry", softBox(-hx, hx, 0, 0.012, -RS.hz + 0.001, RS.hz - 0.001, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
   part(piece, "tv_plastic", softBox(-hx + 0.8, c0 - 0.06, 0.012, 0.026, -1.7, 1.2, { r: 0.03, e: 0.006, steps: 1, corner: 2 }));
   // the back wall: subway tiles, offset row by row, from the back counter up to the soffit
   let row = 0;
   for (let y = bH; y < soffit - 0.01; y += 0.15, row++) if (row !== ACCENT_ROW) tileRow(piece, "mos_white", y, Math.min(y + 0.15, soffit), row);
   for (const [y0, y1] of [[bH, bH + 0.3], [bH + 0.45, soffit]]) addTo((piece.coarse!.mos_white ??= new Geo()), tile(-hx, 0.008, 0, y0, y1, -iz, iz));
+  // the grout bed behind the tiles, floor to soffit: the joints between tiles (and the accent row, while the far
+  // version is up) showed the night outside through the wall (Augusto, 2026-12-14)
+  part(piece, "slab", tile(-hx - 0.003, 0.002, 0, 0, soffit, -iz, iz));
   // the menu boards: lightboxes hung from the soffit over the front counter, facing the food court (the hoods and the
   // tall equipment stay behind them), each on two threaded rods
   const { y: my, h: mh, w: mw, x: mx } = MENU;
@@ -1285,15 +1293,50 @@ function walkinLine(b: Brand): Piece {
   return piece;
 }
 
-/** The register, where the line turns north (the L): 4.1 m of counter, its +z end (south) at the line's end. The till
- *  on its stalk and the card reader where the line ends, a basket of chips, a cookie case, a tip jar, napkins. */
+/** A soda fountain tower on a counter (the walk-in's corner), in a unit's frame from z0 to z1, 2.5 m tall: a drip
+ *  tray with its grille, a stainless tower whose front is the flavours' panel (unlit), six valves with their levers
+ *  and the ice chute between them, a header box on top. */
+function sodaTower(piece: Piece, z0: number, z1: number) {
+  const { c0, c1, cH } = RS;
+  const [xb, xf, top] = [c0 + 0.02, c0 + 0.42, cH + 1.32]; // the tower's back, its front, its top
+  part(piece, "brushed", softBox(xb, c1 - 0.03, cH, cH + 0.05, z0, z1, { r: 0.012, e: 0.008, steps: 2, corner: 2 })); // the drip tray
+  for (let z = z0 + 0.06; z < z1 - 0.04; z += 0.045) fine(piece, "steel", softBox(xf + 0.02, c1 - 0.06, cH + 0.049, cH + 0.053, z - 0.007, z + 0.007, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  part(piece, "brushed", softBox(xb, xf, cH + 0.05, top, z0, z1, { r: 0.02, e: 0.015, steps: 2, corner: 2 }));
+  fine(piece, "steel", softBox(xb + 0.02, xf - 0.02, cH + 0.5, cH + 0.505, z0 - 0.002, z1 + 0.002, { r: 0.002, e: 0.001, steps: 1, corner: 1 })); // a panel joint round it
+  // the panel, in a black bezel
+  const [py0, py1] = [cH + 0.62, top - 0.06];
+  part(piece, "mos_black", softBox(xf - 0.005, xf + 0.012, py0 - 0.03, py1 + 0.03, z0 + 0.03, z1 - 0.03, { r: 0.01, e: 0.006, steps: 2, corner: 2 }));
+  picture(piece, "pic_soda", sodaSvg(), xf + 0.0125, [{ y0: py0, y1: py1, z0: z0 + 0.05, z1: z1 - 0.05 }]);
+  for (const sy of [-1, 1]) for (const sz of [-1, 1]) fine(piece, "chrome", oriented(boltHead(0.005, false), [1, 0, 0], [xf + 0.012, (py0 + py1) / 2 + sy * ((py1 - py0) / 2 + 0.015), (z0 + z1) / 2 + sz * ((z1 - z0) / 2 - 0.045)]));
+  // the valves (three each side of the ice chute): a block, its nozzle, its lever
+  const step = (z1 - z0) / 8;
+  for (let k = 1; k <= 7; k++) {
+    const z = z0 + k * step;
+    if (k === 4) {
+      part(piece, "brushed", softBox(xf, xf + 0.11, cH + 0.36, cH + 0.6, z - 0.07, z + 0.07, { r: 0.015, e: 0.01, steps: 2, corner: 2 })); // the ice chute
+      part(piece, "tv_plastic", softBox(xf + 0.09, xf + 0.12, cH + 0.24, cH + 0.36, z - 0.05, z + 0.05, { r: 0.01, e: 0.006, steps: 2, corner: 2 })); // its paddle
+      continue;
+    }
+    part(piece, "tv_plastic", softBox(xf, xf + 0.08, cH + 0.44, cH + 0.56, z - 0.045, z + 0.045, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+    fine(piece, "chrome", lathe(xf + 0.05, z, [[0, cH + 0.44], [0.016, cH + 0.44], [0.012, cH + 0.4], [0, cH + 0.4]], 10)); // the nozzle
+    fine(piece, "chrome", tubePath([[xf + 0.075, cH + 0.43, z], [xf + 0.1, cH + 0.34, z], [xf + 0.095, cH + 0.3, z]], 0.006, 0.006, 6, 3)); // the lever
+  }
+  // the header box on top, its strip
+  part(piece, "mos_black", softBox(xb, xf + 0.03, top, top + 0.16, z0, z1, { r: 0.02, e: 0.012, steps: 2, corner: 2 }));
+  fine(piece, "food_red", softBox(xf + 0.03, xf + 0.034, top + 0.05, top + 0.11, z0 + 0.1, z1 - 0.1, { r: 0.003, e: 0.002, steps: 1, corner: 1 }));
+  fine(piece, "led_red", oriented(lathe(0, 0, [[0, 0], [0.0025, 0], [0.0025, 0.0015], [0, 0.0022]], 8), [1, 0, 0], [xf + 0.034, top + 0.08, z1 - 0.06])); // standby
+}
+
+/** The register, where the line turns north (the L): 4.1 m of counter, its +z end (south) at the line's end. A tall
+ *  soda tower in the corner, the till on its stalk and the card reader where the line ends, a tip jar, a basket of chips,
+ *  a cookie case. */
 function walkinTill(b: Brand): Piece {
   const { c0, cH } = RS;
   const H = WL.leg / 2;
-  const piece: Piece = { parts: {}, collider: { hx: 0.45, hz: H, h: 1.4 }, radius: 0.35, front: true, refine: 0.6, farError: 0.05, coarse: {} };
+  const piece: Piece = { parts: {}, collider: { hx: 0.45, hz: H, h: 2.5 }, radius: 0.35, front: true, refine: 0.6, farError: 0.05, coarse: {} };
   counterBody(piece, b, -H, H, 2.05, 61);
   // the till, a card reader on a cord, the cash drawer's front under the top (staff side)
-  const tz = 0.6;
+  const tz = 0.35;
   part(piece, "steel", lathe(c0 + 0.25, tz, [[0, cH], [0.08, cH], [0.08, cH + 0.01], [0.015, cH + 0.02], [0.015, cH + 0.2], [0, cH + 0.2]], 12));
   part(piece, "tv_plastic", softBox(c0 + 0.22, c0 + 0.28, cH + 0.15, cH + 0.37, tz - 0.17, tz + 0.17, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
   part(piece, "display", softBox(c0 + 0.277, c0 + 0.283, cH + 0.165, cH + 0.355, tz - 0.155, tz + 0.155, { r: 0.004, e: 0.0015, steps: 1, corner: 1 }));
@@ -1302,21 +1345,20 @@ function walkinTill(b: Brand): Piece {
   fine(piece, "mos_black", tubePath([[c0 + 0.5, cH + 0.01, tz - 0.31], [c0 + 0.35, cH + 0.005, tz - 0.25], [c0 + 0.27, cH + 0.01, tz - 0.12]], 0.004, 0.004, 5, 3));
   part(piece, "tv_plastic", softBox(c0 - 0.02, c0 + 0.03, cH - 0.24, cH - 0.06, tz - 0.22, tz + 0.22, { r: 0.008, e: 0.006, steps: 2, corner: 2 })); // the cash drawer's front
   fine(piece, "brushed", softBox(c0 - 0.03, c0 - 0.018, cH - 0.17, cH - 0.15, tz - 0.06, tz + 0.06, { r: 0.004, e: 0.003, steps: 1, corner: 1 }));
-  // the tip jar and the napkins by the till; a wire basket of chip bags toward the line
-  fine(piece, "shop_glass", lathe(c0 + 0.5, tz + 0.3, [[0, cH], [0.055, cH], [0.06, cH + 0.16], [0.05, cH + 0.17], [0, cH + 0.17]], 12));
-  fine(piece, "food_cream", softBox(c0 + 0.47, c0 + 0.53, cH + 0.005, cH + 0.03, tz + 0.27, tz + 0.33, { r: 0.008, e: 0.004, steps: 1, corner: 1 })); // a few coins' worth of paper
-  part(piece, "brushed", softBox(c0 + 0.3, c0 + 0.48, cH, cH + 0.2, -0.15, 0.03, { r: 0.015, e: 0.008, steps: 2, corner: 2 }));
-  fine(piece, "sign", softBox(c0 + 0.478, c0 + 0.488, cH + 0.12, cH + 0.19, -0.13, 0.01, { r: 0.002, e: 0.001, steps: 1, corner: 1 }));
-  const bz = 1.45;
-  part(piece, "steel", softBox(c0 + 0.1, c0 + 0.55, cH, cH + 0.012, bz - 0.3, bz + 0.3, { r: 0.01, e: 0.004, steps: 1, corner: 2 }));
-  for (const [x, z] of [[c0 + 0.1, bz - 0.3], [c0 + 0.55, bz - 0.3], [c0 + 0.1, bz + 0.3], [c0 + 0.55, bz + 0.3]]) fine(piece, "chrome", tubePath([[x, cH + 0.012, z], [x, cH + 0.16, z]], 0.004, 0.004, 5, 1));
+  // the tip jar between the till and the soda tower; a wire basket of chip bags on the till's other side
+  fine(piece, "shop_glass", lathe(c0 + 0.5, tz + 0.31, [[0, cH], [0.055, cH], [0.06, cH + 0.16], [0.05, cH + 0.17], [0, cH + 0.17]], 12));
+  fine(piece, "food_cream", softBox(c0 + 0.47, c0 + 0.53, cH + 0.005, cH + 0.03, tz + 0.28, tz + 0.34, { r: 0.008, e: 0.004, steps: 1, corner: 1 })); // a few coins' worth of paper
+  const bz = -0.36;
+  part(piece, "steel", softBox(c0 + 0.1, c0 + 0.55, cH, cH + 0.012, bz - 0.2, bz + 0.2, { r: 0.01, e: 0.004, steps: 1, corner: 2 }));
+  for (const [x, z] of [[c0 + 0.1, bz - 0.2], [c0 + 0.55, bz - 0.2], [c0 + 0.1, bz + 0.2], [c0 + 0.55, bz + 0.2]]) fine(piece, "chrome", tubePath([[x, cH + 0.012, z], [x, cH + 0.16, z]], 0.004, 0.004, 5, 1));
   const ch = rng(67);
-  for (let k = 0; k < 9; k++) {
-    const [x, z] = [c0 + 0.17 + (k % 3) * 0.14, bz - 0.2 + Math.floor(k / 3) * 0.2];
+  for (let k = 0; k < 6; k++) {
+    const [x, z] = [c0 + 0.17 + (k % 3) * 0.14, bz - 0.1 + Math.floor(k / 3) * 0.2];
     part(piece, ["food_red", "rest_yellow", "rest_blue", "food_green"][k % 4], softBox(x - 0.06, x + 0.06, cH + 0.012, cH + 0.14 + ch() * 0.04, z - 0.08, z + 0.08, { r: 0.03, e: 0.025, steps: 2, corner: 2, crown: 0.02 })); // a bag of chips
   }
-  // the cookies, in a case at the far end
-  displayCase(piece, -1.9, -0.35, "pastry");
+  // the soda tower in the L's corner (tall: from the tables it hides the secret door behind it), the cookies at the far end
+  sodaTower(piece, 0.8, 2.0);
+  displayCase(piece, -1.95, -0.7, "pastry");
   shiftX(piece, -0.55); // from the staff shelf (c0 - 0.2) to the top's nose (c1 + 0.05)
   return piece;
 }
@@ -1431,6 +1473,32 @@ function walkinSign(b: Brand): Piece {
   part(piece, "alu", softBox(0.006, 0.1, cy - fh / 2 - 0.03, cy + fh / 2 + 0.03, -fw / 2 - 0.03, fw / 2 + 0.03, { r: 0.03, e: 0.015, steps: 2, corner: 3 }));
   picture(piece, "pic_sign", signSvg(b), 0.1015, [{ y0: cy - fh / 2, y1: cy + fh / 2, z0: -fw / 2, z1: fw / 2 }]);
   for (const z of [-fw / 2 - 0.016, fw / 2 + 0.016]) for (const y of [cy - fh / 2 - 0.016, cy + fh / 2 + 0.016]) fine(piece, "chrome", oriented(boltHead(0.005, false), [1, 0, 0], [0.1, y, z]));
+  return piece;
+}
+
+/** The shop's posters (restaurants.mts PROMOS) in snap frames on its walls: a black backing board, an aluminium profile
+ *  round the print (its front strips clamp it), a clear sheet over it, a screw in each corner. Back on the wall at -x,
+ *  front at +x; the first name is the viewer's left. */
+const PP = { w: 0.6, h: 0.85, gap: 1.0, cy: 1.65, bw: 0.03 };
+function walkinPosters(names: string[]): Piece {
+  const { w, h, gap, cy, bw } = PP;
+  const hx = 0.015;
+  const piece: Piece = { parts: {}, collider: { hx, hz: (gap * (names.length - 1)) / 2 + w / 2 + bw, h: cy + h / 2 + bw }, radius: 0.1, wall: true, coarse: {} };
+  const n: V3 = [1, 0, 0];
+  names.forEach((name, k) => {
+    const zc = ((names.length - 1) / 2 - k) * gap;
+    const [ow, oh] = [w / 2 + bw, h / 2 + bw];
+    part(piece, "mos_black", softBox(-hx, -hx + 0.006, cy - oh + 0.004, cy + oh - 0.004, zc - ow + 0.004, zc + ow - 0.004, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+    for (const s of [-1, 1]) {
+      const [ya, yb] = s > 0 ? [cy + h / 2, cy + oh] : [cy - oh, cy - h / 2];
+      part(piece, "alu", softBox(-hx + 0.004, hx, ya, yb, zc - ow, zc + ow, { r: 0.008, e: 0.006, steps: 2, corner: 2 }));
+      const [za, zb] = s > 0 ? [zc + w / 2, zc + ow] : [zc - ow, zc - w / 2];
+      part(piece, "alu", softBox(-hx + 0.004, hx, cy - h / 2, cy + h / 2, za, zb, { r: 0.008, e: 0.006, steps: 2, corner: 2 }));
+    }
+    for (const sy of [-1, 1]) for (const sz of [-1, 1]) fine(piece, "chrome", oriented(boltHead(0.004, false), n, [hx, cy + sy * (oh - bw / 2), zc + sz * (ow - bw / 2)]));
+    picture(piece, `pic_promo_${name}`, PROMOS[name](), -hx + 0.008, [{ y0: cy - h / 2, y1: cy + h / 2, z0: zc - w / 2, z1: zc + w / 2 }]);
+    part(piece, "shop_glass", softBox(-hx + 0.009, -hx + 0.011, cy - h / 2, cy + h / 2, zc - w / 2, zc + w / 2, { r: 0.001, e: 0.0008, steps: 1, corner: 1 }));
+  });
   return piece;
 }
 
@@ -1610,6 +1678,62 @@ function foodcourtColumn(tv: boolean): Piece {
     const [rx, rz] = [Math.cos(ra) * R, Math.sin(ra) * R];
     part(piece, "shop_paint", placed(softBox(R - 0.005, R + 0.016, cy - 0.35, ceil - 0.11, -0.018, 0.018, { r: 0.005, e: 0.004, steps: 1, corner: 2 }), -ra, 0, 0, 0));
     part(piece, "mount", tubePath([[R + 0.1, cy - 0.05, 0.3], [R + 0.08, cy - 0.3, 0.3], [rx + 0.04, cy - 0.42, rz + 0.02], [rx + 0.012, cy - 0.35, rz + 0.008]], 0.005, 0.005, 6, 10));
+  }
+  return piece;
+}
+
+// ---- wall columns -------------------------------------------------------------------------------------------
+
+// Engaged columns where a row of restaurant units leaves bare wall, so the food court's walls do not read as boxes
+// (asked by Augusto, 2026-12-14): a half column on the plain stretch at a run's end, its origin on the wall's line,
+// and at the blocks' outside corners a half column in place of the corner (Augusto: not a column in front of it): the
+// corner cut back square to its bisector, the half column standing on the cut, its middle where the corner was (a
+// square corner) or a little past it (the diagonal hall's obtuse corner). The blockout's corner walls are left
+// inside it. The same cladding as the round columns, slimmer: grey painted panels with cover beads, a brushed kick
+// band, the plaster cove into the 4.2 m ceiling, and on a flat wall a steel angle where it meets the wall. It fills
+// `open` radians round +x; a corner's runs a little past half, so its edges tuck into the walls.
+const WC = { r: 0.48, ceil: 4.2 };
+/** A lathe over part of a turn only: `profile` (r, y) swept from angle a0 to a1 (from +x towards +z). */
+function arcLathe(profile: [number, number][], a0: number, a1: number, segs: number): Geo {
+  const rings = profile.map(([r, y]) => Array.from({ length: segs + 1 }, (_, k): V3 => {
+    const a = a0 + ((a1 - a0) * k) / segs;
+    return [Math.cos(a) * r, y, Math.sin(a) * r];
+  }));
+  return loft(rings, false, [0, profile[Math.floor(profile.length / 2)][1], 0]);
+}
+function wallColumn(open: number, R = WC.r, angles = true): Piece {
+  const { ceil } = WC;
+  const [a0, a1] = [-open / 2, open / 2];
+  const segs = Math.ceil((open / (Math.PI * 2)) * 48);
+  const piece: Piece = { parts: {}, collider: { hx: R - 0.05, hz: R - 0.05, h: ceil }, radius: R, refine: 0.5, farError: 0.02, coarse: {} };
+  // the brushed steel kick band, its rolled top edge and its screws
+  part(piece, "brushed", arcLathe([[R - 0.01, 0], [R + 0.012, 0], [R + 0.014, 0.004], [R + 0.014, 0.142], [R + 0.011, 0.148], [R - 0.01, 0.15]], a0, a1, segs));
+  for (let a = a0 + 0.3; a < a1 - 0.2; a += Math.PI / 4)
+    fine(piece, "chrome", oriented(boltHead(0.0045, false), [Math.cos(a), 0, Math.sin(a)], [Math.cos(a) * (R + 0.014), 0.075, Math.sin(a) * (R + 0.014)]));
+  // the shaft, and the plaster cove flaring into the ceiling (two lofts, as on the round columns)
+  part(piece, "shop_paint", arcLathe([[R, 0.148], [R, 1.4], [R, 2.7], [R, ceil - 0.12]], a0, a1, segs));
+  part(piece, "shop_paint", arcLathe([[R, ceil - 0.12], [R + 0.006, ceil - 0.09], [R + 0.02, ceil - 0.05], [R + 0.045, ceil - 0.015], [R + 0.07, ceil + 0.02]], a0, a1, segs));
+  // the cladding's joints: thin cover beads from the band to the cove, a quarter turn apart
+  for (let a = -Math.PI / 4 - Math.floor((open / 2 - Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2); a < a1 - 0.25; a += Math.PI / 2)
+    if (a > a0 + 0.25) fine(piece, "shop_paint", placed(softBox(R - 0.004, R + 0.0035, 0.15, ceil - 0.11, -0.011, 0.011, { r: 0.003, e: 0.002, steps: 1, corner: 1 }), -a, 0, 0, 0));
+  // where it meets a flat wall: a steel angle up each edge, screwed to the wall, and the band's end caps
+  if (angles) for (const s of [-1, 1]) {
+    const a = s * open / 2;
+    const [c, n] = [Math.cos(a), Math.sin(a)]; // along the wall, outward from the axis
+    const [tx, tz] = [n * s, -c * s]; // the wall's face normal at this edge (toward the open floor)
+    // the angle's leg on the wall: 4 cm wide, beside the column, from the band to the cove
+    const leg = (d0: number, d1: number, o0: number, o1: number, y0: number, y1: number) => {
+      const pts = (d: number, o: number): [number, number] => [c * (R + d) + tx * o, n * (R + d) + tz * o];
+      const [p0, p1] = [pts(d0, o0), pts(d1, o1)];
+      const [cx, cz] = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+      const along = Math.hypot(c * (d1 - d0), n * (d1 - d0)) / 2 || 0.002;
+      const out = Math.abs(o1 - o0) / 2 || 0.002;
+      const rot = Math.atan2(n, c);
+      return placed(softBox(-along, along, y0, y1, -out, out, { r: 0.0015, e: 0.001, steps: 1, corner: 1 }), -rot, cx, 0, cz);
+    };
+    part(piece, "brushed", leg(0, 0.04, 0, 0.003, 0.15, ceil - 0.12));
+    for (let y = 0.45; y < ceil - 0.3; y += 0.6) fine(piece, "chrome", oriented(boltHead(0.0035, false), [tx, 0, tz], [c * (R + 0.025) + tx * 0.003, y, n * (R + 0.025) + tz * 0.003]));
+    part(piece, "brushed", leg(-0.01, 0.014, 0, 0.004, 0, 0.15)); // the band's end, against the wall
   }
   return piece;
 }
@@ -2273,6 +2397,9 @@ export const PIECES: Record<string, () => Piece> = {
   elevator_landing: elevatorLanding,
   foodcourt_column: () => foodcourtColumn(false),
   foodcourt_column_tv: () => foodcourtColumn(true),
+  column_half: () => wallColumn(Math.PI),
+  column_corner: () => wallColumn(Math.PI + 0.1, 0.35, false), // a square corner: 0.5 m of each wall (R * sqrt 2)
+  column_corner_obtuse: () => wallColumn(Math.PI + 0.1, 0.48, false), // the 135 degree corner: 0.52 m of each wall
   cinema_counter_popcorn: () => cinemaCounter("popcorn"),
   cinema_counter_drinks: () => cinemaCounter("drinks"),
   cinema_counter_end: cinemaCounterEnd,
@@ -2311,5 +2438,7 @@ export const PIECES: Record<string, () => Piece> = {
   walkin_back: () => walkinBack(walkinBrand()),
   walkin_cooler: walkinCooler,
   walkin_sign: () => walkinSign(walkinBrand()),
+  walkin_posters_n: () => walkinPosters(["nuevo", "del_dia", "combo"]),
+  walkin_poster_s: () => walkinPosters(["pan"]),
   ...Object.fromEntries((Object.keys(GEAR) as Kitchen[]).map((k) => [`restaurant_gear_${k}`, () => restaurantGear(k)])),
 };

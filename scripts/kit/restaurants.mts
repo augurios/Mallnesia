@@ -394,3 +394,87 @@ export function vacantPaperSvg(): string {
   for (const [x, y, a] of [[10, 0, -20], [w - 120, 0, 18], [10, h - 40, 15], [w - 120, h - 40, -15]]) p += `<rect x="${x}" y="${y}" width="110" height="36" fill="#e8d9a0" fill-opacity="0.75" transform="rotate(${a} ${x + 55} ${y + 18})"/>`;
   return svg(w, h, p + grime(w, h, "vacantp", 1));
 }
+
+// ---- the walk-in sub shop's prints (scripts/kit/pieces.mts, walkin_*) ----------------------------------------------
+
+const subBrand = () => BRANDS.find((b) => b.id === "submarino")!;
+/** A sub, drawn from the side: the bread, a frill of lettuce, tomato, cheese and meat, the top with its cuts. */
+const subArt = (x: number, y: number, w: number) => {
+  const h = w * 0.3;
+  return `<rect x="${x}" y="${y + h * 0.45}" width="${w}" height="${h * 0.5}" rx="${h * 0.25}" fill="#d49a4e"/>` +
+    `<path d="M${x + w * 0.03} ${y + h * 0.5} ${Array.from({ length: 14 }, (_, k) => `Q${x + w * (0.03 + (k + 0.5) * 0.067)} ${y + h * (k % 2 ? 0.62 : 0.36)} ${x + w * (0.03 + (k + 1) * 0.067)} ${y + h * 0.5}`).join(" ")}" stroke="#6db33f" stroke-width="${h * 0.12}" fill="none"/>` +
+    Array.from({ length: 5 }, (_, k) => `<ellipse cx="${x + w * (0.14 + k * 0.18)}" cy="${y + h * 0.47}" rx="${w * 0.07}" ry="${h * 0.08}" fill="#d0281e"/>`).join("") +
+    `<rect x="${x + w * 0.05}" y="${y + h * 0.36}" width="${w * 0.9}" height="${h * 0.08}" fill="#f2c230"/><rect x="${x + w * 0.04}" y="${y + h * 0.27}" width="${w * 0.92}" height="${h * 0.1}" rx="${h * 0.04}" fill="#c9786a"/>` +
+    `<path d="M${x} ${y + h * 0.3} Q${x + w * 0.5} ${y - h * 0.25} ${x + w} ${y + h * 0.3} Z" fill="#e0a85c"/>` +
+    Array.from({ length: 4 }, (_, k) => `<path d="M${x + w * (0.2 + k * 0.18)} ${y + h * 0.05} l${w * 0.08} ${-h * 0.06}" stroke="#f4d39a" stroke-width="${h * 0.04}" stroke-linecap="round"/>`).join("");
+};
+
+/** The soda tower's front panel: six flavours (none of them a real brand), the shop's strip at its foot. */
+export const SODA_PX: [number, number] = [600, 360];
+export function sodaSvg(): string {
+  const [w, h] = SODA_PX;
+  const b = subBrand();
+  let p = `<rect width="${w}" height="${h}" fill="#15171c"/><text x="${w / 2}" y="54" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="46" letter-spacing="8" fill="#f4f1ea">REFRESCOS</text>`;
+  const flavours: [string, string][] = [["COLA", "#5a1d12"], ["NARANJA", "#f07a1a"], ["UVA", "#6a2d98"], ["LIMÓN", "#9fc43a"], ["GINGER", "#d9b44a"], ["TÉ FRÍO", "#8a4b1e"]];
+  flavours.forEach(([name, c], k) => {
+    const x = 20 + k * 95;
+    p += `<rect x="${x}" y="80" width="85" height="200" rx="10" fill="${c}"/><circle cx="${x + 42}" cy="150" r="26" fill="#ffffff" fill-opacity="0.25"/><circle cx="${x + 34}" cy="140" r="8" fill="#ffffff" fill-opacity="0.5"/>`;
+    p += `<text x="${x + 42}" y="262" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="${name.length > 6 ? 15 : 18}" fill="#ffffff">${esc(name)}</text>`;
+  });
+  p += `<rect y="${h - 62}" width="${w}" height="62" fill="${b.main}"/><text x="${w / 2}" y="${h - 22}" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="30" letter-spacing="4" fill="${b.accent}">HIELO · RELLENO GRATIS</text>`;
+  return svg(w, h, p + grime(w, h, "soda", 0.9), 0.8);
+}
+
+/** The shop's promotional posters, in snap frames on its walls (portrait, 600 x 850). */
+export const PROMO_PX: [number, number] = [600, 850];
+export const PROMOS: Record<string, () => string> = {
+  // a new sub
+  nuevo: () => {
+    const [w, h] = PROMO_PX;
+    const b = subBrand();
+    let p = `<rect width="${w}" height="${h}" fill="${b.main}"/><circle cx="${w / 2}" cy="430" r="250" fill="${b.accent}" fill-opacity="0.18"/>`;
+    p += `<rect x="40" y="40" width="210" height="70" rx="12" fill="#d0281e"/><text x="145" y="90" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="44" fill="#ffffff">¡NUEVO!</text>`;
+    p += `<text x="${w / 2}" y="210" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="70" fill="${b.ink}">POLLO BBQ</text><text x="${w / 2}" y="262" text-anchor="middle" font-family="${SANS}" font-weight="700" font-size="26" letter-spacing="2" fill="${b.accent}">AHUMADO, CON CEBOLLA CRUJIENTE</text>`;
+    p += subArt(60, 360, 480);
+    p += `<text x="${w / 2}" y="640" text-anchor="middle" font-family="${SANS}" font-weight="700" font-size="34" fill="${b.ink}">15 cm</text><text x="${w / 2}" y="730" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="96" fill="${b.accent}">₡3.450</text>`;
+    p += `<text x="${w / 2}" y="810" text-anchor="middle" font-family="${SANS}" font-weight="600" font-size="20" fill="${b.ink}" fill-opacity="0.7">Por tiempo limitado. Imagen de referencia.</text>`;
+    return svg(w, h, p + grime(w, h, "promo1", 1), 0.75);
+  },
+  // the sub of the day, a week of them
+  del_dia: () => {
+    const [w, h] = PROMO_PX;
+    const b = subBrand();
+    let p = `<rect width="${w}" height="${h}" fill="#fdf6e3"/><rect width="${w}" height="170" fill="${b.accent}"/>`;
+    p += `<text x="${w / 2}" y="80" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="58" fill="${b.main}">EL SUB</text><text x="${w / 2}" y="145" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="58" fill="${b.main}">DEL DÍA</text>`;
+    const week: [string, string][] = [["LUNES", "Jamón y queso"], ["MARTES", "Atún"], ["MIÉRCOLES", "Albóndigas"], ["JUEVES", "Pollo teriyaki"], ["VIERNES", "El Submarino"], ["SÁBADO", "Pavo"], ["DOMINGO", "Vegetariano"]];
+    week.forEach(([d, s], k) => {
+      const y = 230 + k * 76;
+      p += `<text x="50" y="${y}" font-family="${SANS}" font-weight="900" font-size="30" fill="${b.main}">${d}</text><text x="${w - 50}" y="${y}" text-anchor="end" font-family="${SANS}" font-weight="600" font-size="30" fill="#2a2a2a">${esc(s)}</text><line x1="50" y1="${y + 20}" x2="${w - 50}" y2="${y + 20}" stroke="${b.main}" stroke-opacity="0.2" stroke-width="2"/>`;
+    });
+    p += `<rect y="${h - 110}" width="${w}" height="110" fill="${b.main}"/><text x="${w / 2}" y="${h - 42}" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="54" fill="${b.accent}">15 cm ₡2.450</text>`;
+    return svg(w, h, p + grime(w, h, "promo2", 1), 0.75);
+  },
+  // the combo
+  combo: () => {
+    const [w, h] = PROMO_PX;
+    const b = subBrand();
+    let p = `<rect width="${w}" height="${h}" fill="${b.accent}"/><path d="M0 560 Q300 470 600 560 L600 850 L0 850 Z" fill="${b.main}"/>`;
+    p += `<text x="${w / 2}" y="120" text-anchor="middle" font-family="${SANS}" font-weight="900" font-style="italic" font-size="80" fill="${b.main}">¡HACELO</text><text x="${w / 2}" y="210" text-anchor="middle" font-family="${SANS}" font-weight="900" font-style="italic" font-size="96" fill="#ffffff">COMBO!</text>`;
+    p += subArt(40, 300, 330);
+    p += `<path d="M420 280 L520 280 L505 470 L435 470 Z" fill="#d0281e"/><rect x="415" y="262" width="110" height="22" rx="6" fill="#f4f1ea"/><path d="M470 262 L490 200" stroke="#f4f1ea" stroke-width="8"/>`; // a cup with its straw
+    p += `${Array.from({ length: 6 }, (_, k) => `<rect x="${345 + k * 11}" y="${370 + (k % 2) * 14}" width="8" height="90" fill="#f2c230"/>`).join("")}<path d="M330 420 L420 420 L405 520 L345 520 Z" fill="#c4231c"/>`; // the fries in their box
+    p += `<text x="${w / 2}" y="640" text-anchor="middle" font-family="${SANS}" font-weight="700" font-size="34" fill="${b.ink}">papas + refresco</text><text x="${w / 2}" y="750" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="104" fill="${b.accent}">+₡1.650</text>`;
+    return svg(w, h, p + grime(w, h, "promo3", 1), 0.75);
+  },
+  // the bread, baked here
+  pan: () => {
+    const [w, h] = PROMO_PX;
+    const b = subBrand();
+    let p = `<rect width="${w}" height="${h}" fill="#3a2316"/><circle cx="${w / 2}" cy="400" r="230" fill="#f4a259" fill-opacity="0.15"/>`;
+    for (let k = 0; k < 4; k++) p += `<rect x="${90 + (k % 2) * 30}" y="${270 + k * 70}" width="${420 - (k % 2) * 60}" height="56" rx="28" fill="${k % 2 ? "#c98a3a" : "#e0a85c"}"/>${Array.from({ length: 4 }, (_, j) => `<path d="M${150 + j * 80 + (k % 2) * 20} ${282 + k * 70} l40 30" stroke="#f4d39a" stroke-width="6" stroke-linecap="round"/>`).join("")}`;
+    p += `<text x="${w / 2}" y="140" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="700" font-size="62" fill="#fdf6e3">Pan horneado</text><text x="${w / 2}" y="200" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="700" font-size="44" fill="${b.accent}">aquí, todos los días</text>`;
+    p += `<text x="${w / 2}" y="660" text-anchor="middle" font-family="${SANS}" font-weight="700" font-size="30" letter-spacing="3" fill="#fdf6e3">BLANCO · INTEGRAL · ORÉGANO</text><text x="${w / 2}" y="710" text-anchor="middle" font-family="${SANS}" font-weight="700" font-size="30" letter-spacing="3" fill="#fdf6e3">QUESO · AJO</text>`;
+    p += `<text x="${w / 2}" y="800" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="40" letter-spacing="6" fill="${b.accent}">EL SUBMARINO</text>`;
+    return svg(w, h, p + grime(w, h, "promo4", 1), 0.75);
+  },
+};
