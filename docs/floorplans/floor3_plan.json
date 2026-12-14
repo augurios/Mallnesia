@@ -164,7 +164,7 @@
   },
   {
    "id": "sw_diag_hall",
-   "label": "Diagonal hall (45 degrees) from the outer west hall to the inner west hall",
+   "label": "Diagonal hall, lined with restaurant units (food court ceiling)",
    "points": [
     [
      27,
@@ -183,7 +183,7 @@
      47
     ]
    ],
-   "kind": "hall"
+   "kind": "foodcourt"
   },
   {
    "id": "sw_stores_w",
@@ -859,6 +859,24 @@
    "y0": 171,
    "y1": 177,
    "kind": "cinema_hall"
+  },
+  {
+   "id": "west_hall_fc",
+   "label": "Food court, the west hall's south end (restaurant units on its west side)",
+   "x0": 45,
+   "x1": 51,
+   "y0": 30,
+   "y1": 55,
+   "kind": "foodcourt"
+  },
+  {
+   "id": "east_spur_wall_s",
+   "label": "Plain wall, south side of the short hall to the SE bathrooms",
+   "x0": 84,
+   "x1": 96,
+   "y0": 32.5,
+   "y1": 33,
+   "kind": "wall"
   },
   {
    "id": "int_elevator_w2n",

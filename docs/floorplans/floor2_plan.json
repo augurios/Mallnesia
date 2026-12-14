@@ -102,7 +102,7 @@
   },
   {
    "id": "sw_diag_hall",
-   "label": "Diagonal hall (45 degrees) from the outer west hall to the inner west hall",
+   "label": "Diagonal hall, lined with restaurant units (food court ceiling)",
    "points": [
     [
      27,
@@ -121,7 +121,7 @@
      47
     ]
    ],
-   "kind": "hall"
+   "kind": "foodcourt"
   },
   {
    "id": "sw_stores_w",
@@ -767,6 +767,51 @@
    "y0": 180,
    "y1": 183,
    "kind": "hall"
+  },
+  {
+   "id": "west_hall_fc",
+   "label": "Food court, the west hall's south end (restaurant units on its west side)",
+   "x0": 45,
+   "x1": 51,
+   "y0": 30,
+   "y1": 55,
+   "kind": "foodcourt"
+  },
+  {
+   "id": "east_stores_rest",
+   "label": "Restaurant windows (east), the south end of the east stores, facing the east hall",
+   "x0": 84,
+   "x1": 96,
+   "y0": 39,
+   "y1": 48.5,
+   "kind": "restaurant"
+  },
+  {
+   "id": "east_hall_fc",
+   "label": "Food court, the east hall's south end, in front of those restaurant units",
+   "x0": 78,
+   "x1": 84,
+   "y0": 36,
+   "y1": 48.5,
+   "kind": "foodcourt"
+  },
+  {
+   "id": "east_spur_wall_n",
+   "label": "Plain wall, north side of the short hall to the SE bathrooms",
+   "x0": 84,
+   "x1": 96,
+   "y0": 39,
+   "y1": 39.5,
+   "kind": "wall"
+  },
+  {
+   "id": "east_spur_wall_s",
+   "label": "Plain wall, south side of the short hall to the SE bathrooms",
+   "x0": 84,
+   "x1": 96,
+   "y0": 32.5,
+   "y1": 33,
+   "kind": "wall"
   },
   {
    "id": "int_elevator_w2n",

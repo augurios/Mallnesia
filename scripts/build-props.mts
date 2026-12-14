@@ -19,7 +19,7 @@ import { stageLift } from "../src/engine/stage.ts";
 import { floors, plans, at, kindAt, inPoly } from "./blockout/grid.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { isZone } from "./blockout/towers.mts";
-import { type Fronts, type Island, type Run, type Extra, FRONTS, ISLANDS, DOORS, frontRuns, runEdge, runBays, bayOverDoor, extraFace, extraEdges } from "./blockout/fronts.mts";
+import { type Fronts, type Island, type Run, type Extra, FRONTS, ISLANDS, DOORS, frontRuns, runEdge, runBays, bayOverDoor, extraFace, extraEdges, extraBays } from "./blockout/fronts.mts";
 import { overOpening, underOpening } from "./blockout/fcstair.mts";
 import { makeMaterial } from "./blockout/write.mts";
 import { boxGeo, type Geo } from "./blockout/geo.mts";
@@ -249,7 +249,7 @@ function placeFronts(rule: Fronts) {
   let choose: () => string;
   if (rule.deal) {
     // as many cards as bays: the last piece listed (the vacant unit) makes up the difference, shuffled in with the rest
-    const count = rule.floors.reduce((n, floor) => n + frontRuns(floors[floor - 1], rule).reduce((m, run) => m + runBays(run, rule, width).length, 0), 0) + (rule.extra ?? []).filter((e) => rule.floors.includes(e.floor)).length;
+    const count = rule.floors.reduce((n, floor) => n + frontRuns(floors[floor - 1], rule).reduce((m, run) => m + runBays(run, rule, width).length, 0), 0) + (rule.extra ?? []).filter((e) => rule.floors.includes(e.floor)).reduce((n, e) => n + extraBays(e, width).length, 0);
     const deck = rule.pieces.slice();
     while (deck.length < count) deck.push(rule.pieces[rule.pieces.length - 1]);
     for (let k = deck.length - 1; k > 0; k--) {
@@ -266,7 +266,7 @@ function placeFronts(rule: Fronts) {
       return rule.pieces[rule.pieces.length - 1];
     };
   // runs of wall along the line between a hall column (walls facing east or west) or row and the shop beside it
-  for (const e of rule.extra ?? []) if (rule.floors.includes(e.floor)) extraBay(e, choose);
+  for (const e of rule.extra ?? []) if (rule.floors.includes(e.floor)) for (const b of extraBays(e, width)) extraBay(b, choose);
   for (const floor of rule.floors) for (const run of frontRuns(floors[floor - 1], rule)) bays(floor, rule, run, width, choose);
 }
 

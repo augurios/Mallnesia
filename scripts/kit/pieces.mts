@@ -1147,15 +1147,18 @@ function kioskSide(b: Brand, k: number): Piece {
         for (const dz of [-0.2, 0.2]) fine(piece, "display", oriented(lathe(0, 0, [[0, 0], [0.018, 0], [0.018, 0.012], [0, 0.014]], 10), [1, 0, 0], [c0 + 0.5, cH + 0.05, z + dz]));
       }
   } else displayCase(piece, -0.6, 1.45, food);
-  // the menu boards, hung from the canopy over the counter
-  const { y: my, h: mh, w: mw, x: mx } = MENU;
+  // the menu boards, hung from the canopy over the counter: smaller than a unit's (the same picture, at its aspect), so
+  // a side's row ends short of the next side's boards at the corner (their backs stand 1.68 m from the kiosk's middle)
+  const { y: my, x: mx } = MENU;
+  const [mw, step] = [1.04, 1.08];
+  const mh = (MENU.h * mw) / MENU.w;
   for (let m = 0; m < 3; m++) {
-    const z = 1.4 - 1.4 * m;
+    const z = step - step * m;
     part(piece, "tv_plastic", softBox(mx - 0.09, mx, my - 0.025, my + mh + 0.025, z - mw / 2 - 0.025, z + mw / 2 + 0.025, { r: 0.015, e: 0.01, steps: 2, corner: 2 }));
     for (const rz of [z - mw / 2 + 0.15, z + mw / 2 - 0.15]) fine(piece, "steel", lathe(mx - 0.045, rz, [[0.005, my + mh + 0.025], [0.005, soffit]], 6));
     fine(piece, "led_red", oriented(lathe(0, 0, [[0, 0], [0.0025, 0], [0.0025, 0.0015], [0, 0.0022]], 8), [1, 0, 0], [mx, my - 0.012, z + mw / 2 - 0.03]));
   }
-  picture(piece, "pic_menu", menuSvg(b), mx + 0.0015, [0, 1, 2].map((m) => ({ y0: my, y1: my + mh, z0: 1.4 - 1.4 * m - mw / 2, z1: 1.4 - 1.4 * m + mw / 2, uv: [m / 3, 0, (m + 1) / 3, 1] as [number, number, number, number] })));
+  picture(piece, "pic_menu", menuSvg(b), mx + 0.0015, [0, 1, 2].map((m) => ({ y0: my, y1: my + mh, z0: step - step * m - mw / 2, z1: step - step * m + mw / 2, uv: [m / 3, 0, (m + 1) / 3, 1] as [number, number, number, number] })));
   // the canopy's face: an aluminium bead at its foot, the foot of the brand's fascia picture (its pattern) at its own
   // aspect, the sign; downlights in its soffit
   part(piece, "alu", run(cord(hx, soffit + 0.02, 0.014), -H, H, [hx - 0.02, soffit + 0.02]));

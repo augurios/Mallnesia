@@ -155,6 +155,67 @@ export const BRANDS: Brand[] = [
     menu: [["YOGURT", [["Pequeño", 1650], ["Mediano", 2250], ["Grande", 2850], ["Litro", 5950]]], ["TOPPINGS", [["Frutas", 450], ["Granola", 350], ["Chocolate", 450], ["Gomitas", 350]]], ["BATIDOS", [["Batido de yogurt", 2450], ["Smoothie", 2250], ["Parfait", 2650], ["Agua", 650]]]],
     slogan: "¡Ligero y rico!",
   },
+  // the second round, for the row up the diagonal hall (2026-12-13)
+  {
+    id: "marazul", name: "MAR AZUL", tag: "MARISCOS · CEVICHES", kitchen: "soda", icon: "wave",
+    main: "#0e4f7a", accent: "#f2c14e", ink: "#f7f1df", light: "#eef6fb", type: "italic", pattern: "waves", body: "rest_blue", tile: "rest_blue",
+    menu: [["CEVICHES", [["Ceviche de pescado", 3450], ["Ceviche mixto", 3950], ["Ceviche de camarón", 4250], ["Coctel de camarón", 4650]]], ["PLATOS", [["Arroz con camarones", 4450], ["Filete al ajillo", 4950], ["Pescado entero frito", 5950], ["Sopa de mariscos", 5250]]], ["EXTRAS", [["Patacones", 1450], ["Ensalada", 950], ["Limonada", 1150], ["Natural de piña", 1050]]]],
+    slogan: "Del Pacífico a su mesa",
+  },
+  {
+    id: "arepera", name: "LA AREPERA", tag: "AREPAS · EMPANADAS", kitchen: "soda", icon: "sun",
+    main: "#f2c230", accent: "#1f3f8f", ink: "#9e1b1b", light: "#fff7da", type: "bold", pattern: "stripes", body: "rest_yellow", tile: "rest_blue",
+    menu: [["AREPAS", [["Reina pepiada", 2950], ["Carne mechada", 3150], ["Pollo y queso", 2950], ["Dominó", 2650]]], ["EMPANADAS", [["De queso", 1250], ["De carne", 1350], ["De pollo", 1350], ["Combo x3", 3450]]], ["BEBIDAS", [["Papelón con limón", 1250], ["Jugo de mora", 1150], ["Café negro", 850], ["Refresco", 1050]]]],
+    slogan: "Rellenas de verdad",
+  },
+  {
+    id: "wok", name: "WOK FUEGO", tag: "COMIDA ASIÁTICA AL WOK", kitchen: "chinese", icon: "lantern",
+    main: "#1a1a1a", accent: "#e23a2a", ink: "#ffcf3a", light: "#fff3e0", type: "bold", pattern: "plain", body: "mos_black", tile: "mos_red",
+    menu: [["AL WOK", [["Tallarines con pollo", 3650], ["Tallarines con res", 3950], ["Arroz frito especial", 3450], ["Vegetales salteados", 2950]]], ["BOWLS", [["Bowl teriyaki", 3850], ["Bowl picante", 3850], ["Bowl de camarón", 4450], ["Bowl mixto", 4250]]], ["EXTRAS", [["Rollitos x3", 1450], ["Sopa agripicante", 1950], ["Té de jazmín", 950], ["Refresco", 1050]]]],
+    slogan: "Directo del fuego",
+  },
+  {
+    id: "rancho", name: "RANCHO BBQ", tag: "COSTILLAS · AHUMADOS", kitchen: "grill", icon: "flame",
+    main: "#5b3a1e", accent: "#d9a441", ink: "#f6e3bf", light: "#f8efdc", type: "serif", pattern: "check", body: "rest_brown", tile: "rest_brown",
+    menu: [["AHUMADOS", [["Costillas media", 5950], ["Costillas entera", 9950], ["Cerdo desmechado", 4650], ["Pechuga ahumada", 4450]]], ["SÁNDWICHES", [["Desmechado BBQ", 3650], ["Brisket", 4250], ["Pollo BBQ", 3450], ["Doble rancho", 4950]]], ["ACOMPAÑAMIENTOS", [["Frijoles BBQ", 1150], ["Elote asado", 1050], ["Papas rústicas", 1450], ["Té frío", 1150]]]],
+    slogan: "Ahumado lento",
+  },
+  {
+    id: "churros", name: "CHURROS DOÑA FLOR", tag: "CHURROS · CHOCOLATE", kitchen: "coffee", icon: "cup",
+    main: "#7b1e3a", accent: "#f2b36d", ink: "#fbe8d0", light: "#fdf3e6", type: "serif", pattern: "dots", body: "kick", tile: "food_pink",
+    menu: [["CHURROS", [["Churros x6", 1650], ["Churros x12", 2950], ["Rellenos de cajeta", 1950], ["Rellenos de chocolate", 1950]]], ["PARA MOJAR", [["Chocolate espeso", 1450], ["Dulce de leche", 650], ["Leche condensada", 550], ["Canela y azúcar", 350]]], ["BEBIDAS", [["Café con leche", 1150], ["Capuchino", 1650], ["Chocolate frío", 1550], ["Agua", 650]]]],
+    slogan: "Calientitos, como siempre",
+  },
+  {
+    id: "pasta", name: "PASTA FRESCA", tag: "PASTAS · LASAÑAS", kitchen: "pizza", icon: "wheat",
+    main: "#f4efe2", accent: "#2f7a3b", ink: "#b5281f", light: "#fbf8ef", type: "serif", pattern: "check", body: "rest_green", tile: "rest_green",
+    menu: [["PASTAS", [["Spaghetti boloñesa", 3650], ["Fettuccine Alfredo", 3850], ["Penne arrabbiata", 3450], ["Ravioles de queso", 3950]]], ["AL HORNO", [["Lasaña de carne", 4250], ["Lasaña de pollo", 4150], ["Canelones", 3950], ["Macarrones gratinados", 3450]]], ["EXTRAS", [["Pan de ajo", 1250], ["Ensalada César", 2250], ["Tiramisú", 1950], ["Té frío", 1150]]]],
+    slogan: "Hecha hoy",
+  },
+  {
+    id: "verde", name: "BOWL VERDE", tag: "ENSALADAS · BOWLS", kitchen: "batidos", icon: "palm",
+    main: "#2e6b4f", accent: "#c7e05a", ink: "#f3f8e8", light: "#f3f8e8", type: "bold", pattern: "plain", body: "rest_green", tile: "rest_green",
+    menu: [["ENSALADAS", [["César con pollo", 3650], ["Griega", 3250], ["De atún", 3450], ["Verde de la casa", 2950]]], ["BOWLS", [["Quinoa y aguacate", 3950], ["Pollo teriyaki", 3850], ["Salmón", 4950], ["Vegano", 3650]]], ["BEBIDAS", [["Jugo verde", 1650], ["Agua de pipa", 1250], ["Kombucha", 1850], ["Té frío", 1150]]]],
+    slogan: "Fresco y ligero",
+  },
+  {
+    id: "alitas", name: "ALITAS 506", tag: "ALITAS · DEDOS DE POLLO", kitchen: "chicken", icon: "drumstick",
+    main: "#d8401c", accent: "#1e1e1e", ink: "#fff1d6", light: "#fff4e4", type: "italic", pattern: "stripes", body: "kick", tile: "mos_orange",
+    menu: [["ALITAS", [["Alitas x6", 3250], ["Alitas x12", 5950], ["Alitas x24", 10900], ["Boneless x10", 4450]]], ["SALSAS EXTRA", [["BBQ", 450], ["Búfalo", 450], ["Miel mostaza", 450], ["Chile panameño", 450]]], ["COMBOS", [["6 alitas + papas", 4250], ["Dedos de pollo + papas", 3950], ["Combo para dos", 8950], ["Refresco", 1050]]]],
+    slogan: "Picantes de verdad",
+  },
+  {
+    id: "donas", name: "DONA FELIZ", tag: "DONAS · CAFÉ", kitchen: "coffee", icon: "cone",
+    main: "#f7b6c8", accent: "#6b3a1e", ink: "#5a2a14", light: "#fff2f6", type: "bold", pattern: "dots", body: "rest_purple", tile: "food_pink",
+    menu: [["DONAS", [["Glaseada", 850], ["Chocolate", 950], ["Rellena de crema", 1150], ["Media docena", 4950]]], ["ESPECIALES", [["Dona de la casa", 1350], ["Dona con sprinkles", 1050], ["Docena surtida", 8950], ["Mini donas x10", 2250]]], ["CAFÉ", [["Café americano", 1050], ["Latte", 1650], ["Frappé", 2250], ["Chocolate", 1350]]]],
+    slogan: "Un antojo redondito",
+  },
+  {
+    id: "pupusas", name: "PUPUSAS LA CEIBA", tag: "PUPUSAS · TAMALES", kitchen: "soda", icon: "wheel",
+    main: "#2f5d2a", accent: "#e8b13a", ink: "#fbf1d6", light: "#fbf5e4", type: "serif", pattern: "carreta", body: "rest_green", tile: "rest_yellow",
+    menu: [["PUPUSAS", [["Revuelta", 1250], ["Queso con loroco", 1350], ["Frijol con queso", 1150], ["Chicharrón", 1250]]], ["TÍPICOS", [["Tamal de cerdo", 1650], ["Tamal de pollo", 1550], ["Enchiladas x2", 1950], ["Plátano con crema", 1650]]], ["BEBIDAS", [["Horchata", 1150], ["Tamarindo", 1050], ["Café chorreado", 850], ["Agua dulce", 850]]]],
+    slogan: "Hechas a mano",
+  },
 ];
 
 const SANS = "Helvetica Neue, Helvetica, Arial, sans-serif";

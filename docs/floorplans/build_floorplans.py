@@ -169,7 +169,7 @@ BALCONIES = [
 
 COLORS = {"void": "#cfe3ff", "hall": "#f4f4f4", "elevator": "#ff9a9a", "stairs": "#e0c8a0",
           "escalator": "#ffe680", "shop": "#dcdcdc", "bath": "#9be29b", "garage": "#c9c9d8",
-          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "pit": "#8fc79a", "opening": "#cfe3ff"}
+          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "wall": "#9a9a9a", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "pit": "#8fc79a", "opening": "#cfe3ff"}
 WALKABLE = {"office", "cinema_lobby", "cinema_hall", "void", "hall", "bath", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
 
 
@@ -265,6 +265,10 @@ def floor_items(floor):
             k = side_kind
             if floor > 1:
                 l = "Restaurant windows along the diagonal hall" + l[l.index(","):]
+        if i == "sw_diag_hall" and floor > 1:
+            # the food court's restaurant row goes on round the west hall's end and up the diagonal hall to its far end
+            # (decided by Augusto, 2026-12-13): the hall is food court, for the units' height (the food court's ceiling)
+            l, k = "Diagonal hall, lined with restaurant units (food court ceiling)", "foodcourt"
         items.append((i, l, ("poly", p), k))
     if floor > 1:
         for i, l, p, k in BALCONIES:
@@ -272,6 +276,17 @@ def floor_items(floor):
                 continue
             items.append((i, l, ("poly", p), k))
         items.append(("se_corner", "Restaurant windows in the food court's south-east corner (one facing west, one facing north-west)", ("poly", SE_CORNER), "restaurant"))
+        # the west hall's south end, from the food court up past the diagonal hall's mouth: food court, like the diagonal
+        items.append(("west_hall_fc", "Food court, the west hall's south end (restaurant units on its west side)", ("box", (45, 51, 30, 55)), "foodcourt"))
+        # Floor 2: the east stores' south end is two more restaurant units, facing the east hall (decided by Augusto,
+        # 2026-12-13; floor 3 keeps its stores there); that end of the east hall is food court (its ceiling, so the units
+        # fit). The short hall to the SE bathrooms is plain wall on both sides, both floors (decided by Augusto, 2026-12-13):
+        # a strip of "wall" between it and a restaurant block.
+        if floor == 2:
+            items.append(("east_stores_rest", "Restaurant windows (east), the south end of the east stores, facing the east hall", ("box", (84, 96, 39, 48.5)), "restaurant"))
+            items.append(("east_hall_fc", "Food court, the east hall's south end, in front of those restaurant units", ("box", (78, 84, 36, 48.5)), "foodcourt"))
+            items.append(("east_spur_wall_n", "Plain wall, north side of the short hall to the SE bathrooms", ("box", (84, 96, 39, 39.5)), "wall"))
+        items.append(("east_spur_wall_s", "Plain wall, south side of the short hall to the SE bathrooms", ("box", (84, 96, 32.5, 33)), "wall"))
     for i, l, a, b, c, d, k in INTERMITTENT:
         items.append((i, l, ("box", (a, b, c, d)), k))
     if floor == 1:
@@ -361,7 +376,7 @@ def check(items, R=0.5):
     return comps
 
 
-LABELS = {"secret_2_room": "open rest.", "atrium_b": "Atrium B", "atrium_a": "Atrium A", "cross_corridor": "cross-corridor", "parking": "garage side",
+LABELS = {"secret_2_room": "open rest.", "east_stores_rest": "rest.", "atrium_b": "Atrium B", "atrium_a": "Atrium A", "cross_corridor": "cross-corridor", "parking": "garage side",
           "secret_hall": "secret", "big_store": "big store", "west_2n": "W2 N", "west_2s": "W2 S", "west_n": "W1 N",
           "west_s": "W1 S", "hall_north": "north hall", "ne_block": "NE block", "top_left_block": "top-left block",
           "north_stores": "stores", "north_stores_w": "stores", "north_stores_e": "stores", "walkin_kiosk": "kiosk", "fc_stairs": "stairs", 

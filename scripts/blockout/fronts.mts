@@ -15,8 +15,9 @@ import { isZone } from "./towers.mts";
  *  with the seed and dealt out one per bay, across all the rule's floors, so each turns up once; when they run out, the
  *  last one listed fills the rest. */
 export type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number; deal?: boolean; inset?: boolean; bay?: number; extra?: Extra[] };
-/** An inset rule's bay on a face that is not along the grid (the food court's diagonal corner): the face's two ends,
- *  `bay` apart; the unit faces the open floor. */
+/** An inset rule's bays on a face that is not along the grid (the food court's diagonal corner, the diagonal hall): the
+ *  face's two ends. As many bays as fit stand along it, centred, in order from its first end; the units face the open
+ *  floor, and the rest of the face is plain wall. */
 export type Extra = { floor: number; face: [[number, number], [number, number]] };
 export type Island = { piece: string; floor: number; box: [number, number, number, number]; top: number };
 
@@ -108,6 +109,17 @@ export function extraEdges(f: Floor, e: Extra): string[] {
   return out;
 }
 
+/** The bays along an extra face, each as an extra of its own (one bay long), centred on the face. */
+export function extraBays(e: Extra, bay: number): Extra[] {
+  const [[ax, ay], [bx, by]] = e.face;
+  const len = Math.hypot(bx - ax, by - ay);
+  const [ux, uy] = [(bx - ax) / len, (by - ay) / len];
+  const n = Math.floor(len / bay + 1e-3);
+  const spare = (len - n * bay) / 2;
+  const at = (s: number): [number, number] => [+(ax + ux * s).toFixed(3), +(ay + uy * s).toFixed(3)];
+  return Array.from({ length: n }, (_, k) => ({ floor: e.floor, face: [at(spare + k * bay), at(spare + (k + 1) * bay)] }));
+}
+
 /** For the blockout, per open cell's edge ("i:j:dx:dy", toward the solid cell): how high it stays open (m above the
  *  floor; Infinity: all the way up), or 0 for a plain wall: an inset rule's blocks are walled wherever no unit stands. */
 export function openEdges(floor: number, f: Floor): Map<string, number> {
@@ -124,7 +136,11 @@ export function openEdges(floor: number, f: Floor): Map<string, number> {
         out.set(`${i}:${j}:${run.dx}:${run.dy}`, open.has(s) ? Infinity : 0);
       }
     }
-    for (const e of rule.extra ?? []) if (e.floor === floor) for (const key of extraEdges(f, e)) out.set(key, Infinity);
+    for (const e of rule.extra ?? []) {
+      if (e.floor !== floor) continue;
+      for (const key of extraEdges(f, e)) if (!out.has(key)) out.set(key, 0);
+      for (const b of extraBays(e, rule.bay)) for (const key of extraEdges(f, b)) out.set(key, Infinity);
+    }
   }
   for (const isl of ISLANDS) {
     if (isl.floor !== floor) continue;
