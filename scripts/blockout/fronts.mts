@@ -17,8 +17,9 @@ import { isZone } from "./towers.mts";
 export type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number; deal?: boolean; inset?: boolean; bay?: number; extra?: Extra[] };
 /** An inset rule's bays on a face that is not along the grid (the food court's diagonal corner, the diagonal hall): the
  *  face's two ends. As many bays as fit stand along it, centred, in order from its first end; the units face the open
- *  floor, and the rest of the face is plain wall. */
-export type Extra = { floor: number; face: [[number, number], [number, number]] };
+ *  floor, and the rest of the face is plain wall. `piece`: this piece in each of its bays, instead of one dealt (the
+ *  closed unit in the west hall's corner). */
+export type Extra = { floor: number; face: [[number, number], [number, number]]; piece?: string };
 export type Island = { piece: string; floor: number; box: [number, number, number, number]; top: number };
 
 const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { fronts?: Fronts[]; islands?: Island[] };
@@ -117,7 +118,7 @@ export function extraBays(e: Extra, bay: number): Extra[] {
   const n = Math.floor(len / bay + 1e-3);
   const spare = (len - n * bay) / 2;
   const at = (s: number): [number, number] => [+(ax + ux * s).toFixed(3), +(ay + uy * s).toFixed(3)];
-  return Array.from({ length: n }, (_, k) => ({ floor: e.floor, face: [at(spare + k * bay), at(spare + (k + 1) * bay)] }));
+  return Array.from({ length: n }, (_, k) => ({ floor: e.floor, face: [at(spare + k * bay), at(spare + (k + 1) * bay)], piece: e.piece }));
 }
 
 /** For the blockout, per open cell's edge ("i:j:dx:dy", toward the solid cell): how high it stays open (m above the

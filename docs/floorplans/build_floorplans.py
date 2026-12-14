@@ -278,6 +278,9 @@ def floor_items(floor):
         items.append(("se_corner", "Restaurant windows in the food court's south-east corner (one facing west, one facing north-west)", ("poly", SE_CORNER), "restaurant"))
         # the west hall's south end, from the food court up past the diagonal hall's mouth: food court, like the diagonal
         items.append(("west_hall_fc", "Food court, the west hall's south end (restaurant units on its west side)", ("box", (45, 51, 30, 55)), "foodcourt"))
+        # its south-west corner holds a closed unit, for rent (decided by Augusto, 2026-12-13): a solid block in the
+        # notch west of it, plain ("wall", so the restaurant row's bays don't run into it), the unit placed by props.json
+        items.append(("west_corner_unit", "Closed restaurant unit (for rent) in the west hall's south-west corner, facing east", ("box", (40, 45, 30, 35)), "wall"))
         # Floor 2: the east stores' south end is two more restaurant units, facing the east hall (decided by Augusto,
         # 2026-12-13; floor 3 keeps its stores there); that end of the east hall is food court (its ceiling, so the units
         # fit). The short hall to the SE bathrooms is plain wall on both sides, both floors (decided by Augusto, 2026-12-13):

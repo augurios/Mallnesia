@@ -870,6 +870,15 @@
    "kind": "foodcourt"
   },
   {
+   "id": "west_corner_unit",
+   "label": "Closed restaurant unit (for rent) in the west hall's south-west corner, facing east",
+   "x0": 40,
+   "x1": 45,
+   "y0": 30,
+   "y1": 35,
+   "kind": "wall"
+  },
+  {
    "id": "east_spur_wall_s",
    "label": "Plain wall, south side of the short hall to the SE bathrooms",
    "x0": 84,

@@ -76,6 +76,8 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "diag_lane_floor3", floor: 3, x: 47.5, y: 52, yaw: 120, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
   { name: "diag_lane_back", floor: 2, x: 30.5, y: 67, yaw: 228, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
   { name: "west_hall_end", floor: 2, x: 48, y: 50, yaw: 180, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "west_corner_floor2", floor: 2, x: 52.8, y: 37.8, yaw: 135, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "west_corner_floor3", floor: 3, x: 52.8, y: 37.8, yaw: 135, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
   { name: "spur_walls", floor: 2, x: 80, y: 36, yaw: 270, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
   { name: "kiosk_from_hall", floor: 2, x: 58, y: 49, yaw: 200, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
   { name: "rest_west_floor3", floor: 3, x: 67, y: 12, yaw: 90, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },

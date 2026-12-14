@@ -249,7 +249,7 @@ function placeFronts(rule: Fronts) {
   let choose: () => string;
   if (rule.deal) {
     // as many cards as bays: the last piece listed (the vacant unit) makes up the difference, shuffled in with the rest
-    const count = rule.floors.reduce((n, floor) => n + frontRuns(floors[floor - 1], rule).reduce((m, run) => m + runBays(run, rule, width).length, 0), 0) + (rule.extra ?? []).filter((e) => rule.floors.includes(e.floor)).reduce((n, e) => n + extraBays(e, width).length, 0);
+    const count = rule.floors.reduce((n, floor) => n + frontRuns(floors[floor - 1], rule).reduce((m, run) => m + runBays(run, rule, width).length, 0), 0) + (rule.extra ?? []).filter((e) => rule.floors.includes(e.floor) && !e.piece).reduce((n, e) => n + extraBays(e, width).length, 0);
     const deck = rule.pieces.slice();
     while (deck.length < count) deck.push(rule.pieces[rule.pieces.length - 1]);
     for (let k = deck.length - 1; k > 0; k--) {
@@ -275,8 +275,9 @@ function placeFronts(rule: Fronts) {
 function extraBay(e: Extra, choose: () => string) {
   const f = floors[e.floor - 1];
   const { u, n, mid, len } = extraFace(f, e);
-  const name = choose();
+  const name = e.piece ?? choose();
   const piece = pieces[name];
+  if (!piece) throw new Error(`props.json: extra bay at (${mid}): no piece "${name}"`);
   const { hx, hz } = piece.collider;
   if (Math.abs(len - 2 * hz) > 0.02) throw new Error(`props.json: extra bay at (${mid}) is ${len.toFixed(2)} m, its pieces ${2 * hz} m`);
   const [x, y] = [mid[0] - n[0] * hx, mid[1] - n[1] * hx];
