@@ -70,12 +70,16 @@
      4
     ],
     [
-     82,
-     16
+     78.71,
+     12.05
+    ],
+    [
+     81.12,
+     10.04
     ],
     [
      84,
-     18
+     13.5
     ],
     [
      84,
@@ -205,12 +209,12 @@
      0
     ],
     [
-     85.1,
-     13.4
+     81.66,
+     9.59
     ],
     [
-     82,
-     16
+     78.71,
+     12.05
     ],
     [
      72,
@@ -226,6 +230,37 @@
     ]
    ],
    "kind": "balcony"
+  },
+  {
+   "id": "se_corner",
+   "label": "Restaurant windows in the food court's south-east corner (one facing west, one facing north-west)",
+   "points": [
+    [
+     81.12,
+     10.04
+    ],
+    [
+     84,
+     13.5
+    ],
+    [
+     84,
+     18
+    ],
+    [
+     86,
+     18
+    ],
+    [
+     85.54,
+     12.22
+    ],
+    [
+     82.66,
+     8.76
+    ]
+   ],
+   "kind": "restaurant"
   }
  ],
  "boxes": [
@@ -267,11 +302,20 @@
   },
   {
    "id": "south_shop_1",
-   "label": "Kiosk",
+   "label": "Open floor round the kiosk",
    "x0": 51,
    "x1": 60,
    "y0": 36,
    "y1": 45,
+   "kind": "hall"
+  },
+  {
+   "id": "kiosk_1",
+   "label": "Kiosk (square, served from all round)",
+   "x0": 53,
+   "x1": 58,
+   "y0": 38,
+   "y1": 43,
    "kind": "kiosk"
   },
   {
@@ -285,11 +329,20 @@
   },
   {
    "id": "south_shop_3",
-   "label": "Kiosk",
+   "label": "Open floor round the kiosk",
    "x0": 69,
    "x1": 78,
    "y0": 36,
    "y1": 45,
+   "kind": "hall"
+  },
+  {
+   "id": "kiosk_3",
+   "label": "Kiosk (square, served from all round)",
+   "x0": 71,
+   "x1": 76,
+   "y0": 38,
+   "y1": 43,
    "kind": "kiosk"
   },
   {

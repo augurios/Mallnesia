@@ -12,7 +12,7 @@ import { STAGE, STAGE_H, STAGE_FOOT } from "../../src/engine/stage.ts";
 import { band, boltHead, cap, cord, loft, oriented, plate, placed, rectPath, roundedLoop, softBox, sweep, tubePath, turned as lathe, warped } from "./soft.mts";
 import { importedGeo } from "./imported.mts";
 import { POSTERS } from "./posters.mts";
-import { BRANDS, type Brand, type Kitchen, fasciaSvg, signSvg, menuSvg, counterSvg, vacantFasciaSvg, vacantPaperSvg, SIGN_PX, PAPER_PX } from "./restaurants.mts";
+import { BRANDS, type Brand, type Kitchen, fasciaSvg, signSvg, menuSvg, counterSvg, vacantFasciaSvg, vacantPaperSvg, SIGN_PX, PAPER_PX, FASCIA_PX } from "./restaurants.mts";
 import { MEMO, MEMO_SIZE } from "./memo.mts";
 
 export interface Piece {
@@ -50,6 +50,10 @@ export interface Piece {
   with?: string[];
   /** Drawn only with another piece (its `with`): never placed on its own, no collider (the other piece has it). */
   companion?: boolean;
+  /** Stands on a whole solid block, served from all four sides (an "islands" entry in props.json): on each side the
+   *  pieces of `sides` are drawn (side k gets sides[k % sides.length]), turned to face out (their +x), `reach` meters
+   *  from its centre. */
+  island?: { sides: string[][]; reach: number };
 }
 
 const part = (piece: Piece, material: string, g: Geo) => {
@@ -551,15 +555,15 @@ function shopfrontShutter(): Piece {
 
 // ---- the food court's restaurants -----------------------------------------------------------------------
 
-// One restaurant per bay along the food courts' restaurant blocks and kiosks (docs/floorplans/props.json: a "fronts"
-// rule that deals every brand out once): a unit 4.5 m wide standing 2 m out from the block's wall, as the counters
-// stand in reference/photos/foodcourt_second-floor.jpg. A painted fascia up to the food court's 4.2 m ceiling with the
+// One restaurant per bay along the food courts' restaurant blocks (docs/floorplans/props.json: an inset "fronts" rule
+// that deals every brand out once): a unit 4.5 m wide and 2 m deep standing in the block, its face on the block's wall
+// line (the blockout leaves the wall open there, scripts/blockout/fronts.mts). A painted fascia up to the food court's 4.2 m ceiling with the
 // brand's band and its sign (a lightbox standing off it, off for the night); a front counter wrapped in the brand's
 // graphic under a granite top, three menu boards (lightboxes, off) hung over it; behind it the kitchen: quarry tiles,
 // a subway-tiled back wall, a stainless back counter and the equipment the brand cooks with (GEAR). No shutter: the counters
 // stand open at night, as food court counters do. The mall's partitions close each unit off from the next. The brands,
 // their artwork and their menus are in ./restaurants.mts. Back at local -x (the block's wall), the food court at +x.
-const RS = { hx: 1.0, hz: 2.25, top: 4.17, soffit: 2.9, c0: 0.3, c1: 0.95, cH: 1.0, wall: 0.045, bH: 0.94 };
+const RS = { hx: 1.0, hz: 2.25, top: 4.199, soffit: 2.9, c0: 0.3, c1: 0.95, cH: 1.0, wall: 0.045, bH: 0.94 };
 const RS_IZ = RS.hz - 0.004 - RS.wall; // the partitions' inner faces
 
 /** A picture part: quads of one SVG facing +x at x, each with its sub-rectangle of the picture (u0, v0, u1, v1; 0,0
@@ -616,14 +620,14 @@ const fasciaPicture = (piece: Piece, doc: string) => picture(piece, "pic_fascia"
 
 /** The brand's sign: an aluminium lightbox standing off the fascia, its acrylic face the picture, screws at its corners
  *  and the conduit that feeds it running up into the ceiling. */
-function unitSign(piece: Piece, b: Brand) {
-  const { hx, top, soffit } = RS;
-  const fw = 3.2;
+function unitSign(piece: Piece, b: Brand, fw = 3.2, top = RS.top) {
+  const { hx, soffit } = RS;
   const fh = (fw * SIGN_PX[1]) / SIGN_PX[0];
   const cy = (soffit + 0.04 + top - 0.085) / 2;
   part(piece, "alu", softBox(hx, hx + 0.11, cy - fh / 2 - 0.035, cy + fh / 2 + 0.035, -fw / 2 - 0.035, fw / 2 + 0.035, { r: 0.04, e: 0.02, steps: 2, corner: 3 }));
   picture(piece, "pic_sign", signSvg(b), hx + 0.1115, [{ y0: cy - fh / 2, y1: cy + fh / 2, z0: -fw / 2, z1: fw / 2 }]);
   for (const z of [-fw / 2 - 0.018, fw / 2 + 0.018]) for (const y of [cy - fh / 2 - 0.018, cy + fh / 2 + 0.018]) fine(piece, "chrome", oriented(boltHead(0.005, false), [1, 0, 0], [hx + 0.11, y, z]));
+  if (top - cy - fh / 2 < 0.2) return; // no room above it for the conduit (a kiosk's low fascia)
   fine(piece, "alu", tubePath([[hx + 0.05, cy + fh / 2 + 0.03, fw / 2 - 0.25], [hx + 0.05, top, fw / 2 - 0.25]], 0.011, 0.011, 8, 1));
   for (const y of [cy + fh / 2 + 0.06, top - 0.1]) fine(piece, "steel", softBox(hx + 0.03, hx + 0.07, y - 0.01, y + 0.01, fw / 2 - 0.28, fw / 2 - 0.22, { r: 0.003, e: 0.002, steps: 1, corner: 1 })); // its straps
 }
@@ -956,8 +960,9 @@ function restaurantKitchen(): Piece {
   const piece = companion();
   const { hx, soffit, c0, c1, cH, bH } = RS;
   const iz = RS_IZ;
-  // the kitchen floor: red quarry tiles (their joints are the shader's), a rubber mat where the staff stand
-  part(piece, "rest_quarry", softBox(-hx, c0, 0, 0.012, -iz, iz, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  // the kitchen floor: red quarry tiles (their joints are the shader's), a rubber mat where the staff stand; it runs
+  // out to the unit's face and under the partitions (the block it stands in has no floor of its own)
+  part(piece, "rest_quarry", softBox(-hx, hx, 0, 0.012, -RS.hz, RS.hz, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
   part(piece, "tv_plastic", softBox(-hx + 0.8, c0 - 0.06, 0.012, 0.026, -1.7, 1.2, { r: 0.03, e: 0.006, steps: 1, corner: 2 }));
   // the back wall: subway tiles, offset row by row, from the back counter up to the soffit
   let row = 0;
@@ -1049,10 +1054,18 @@ function restaurantGear(kitchen: Kitchen): Piece {
 /** A brand's unit: its own parts (the pictures on the fascia, the sign, the menu boards and the counter; the sign's box;
  *  the counter's body in its laminate; the row of tiles in its colour), with the shared ones drawn alongside. */
 function restaurant(b: Brand): Piece {
-  const { hx, hz, top, c0, c1, cH, bH } = RS;
+  const { hx, hz, top } = RS;
   const piece: Piece = { parts: {}, collider: { hx, hz, h: top }, radius: hz, wall: true, front: true, refine: 0.6, farError: 0.05, coarse: {}, with: ["restaurant_shell", "restaurant_kitchen", `restaurant_gear_${b.kitchen}`] };
   fasciaPicture(piece, fasciaSvg(b));
   unitSign(piece, b);
+  brandCounter(piece, b);
+  return piece;
+}
+
+/** The brand's parts below the fascia (a unit's and a kiosk side's): the counter's body in its laminate and its picture,
+ *  the row of tiles in its colour, the menu boards' pictures. */
+function brandCounter(piece: Piece, b: Brand) {
+  const { hx, c0, c1, cH, bH } = RS;
   const ez = RS_IZ - 0.002;
   part(piece, b.body, softBox(c0, c1, 0.1, cH - 0.04, -ez, ez, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
   picture(piece, "pic_counter", counterSvg(b), c1 + 0.002, [{ y0: 0.12, y1: cH - 0.06, z0: -ez + 0.03, z1: ez - 0.03 }]);
@@ -1060,6 +1073,111 @@ function restaurant(b: Brand): Piece {
   addTo((piece.coarse![b.tile] ??= new Geo()), tile(-hx, 0.008, 0, bH + 0.3, bH + 0.45, -RS_IZ, RS_IZ));
   const { y: my, h: mh, w: mw } = MENU;
   picture(piece, "pic_menu", menuSvg(b), MENU.x + 0.0015, [0, 1, 2].map((k) => ({ y0: my, y1: my + mh, z0: 1.4 - 1.4 * k - mw / 2, z1: 1.4 - 1.4 * k + mw / 2, uv: [k / 3, 0, (k + 1) / 3, 1] as [number, number, number, number] })));
+}
+
+/** Drawn with a unit on a face off the grid (the food court's diagonal corner, build-props' extra bays): the grid's
+ *  steps leave bits of floor and ceiling missing in front of the face, so a black granite sill and a lip of the
+ *  ceiling run 40 cm out in front of it. */
+function restaurantApron(): Piece {
+  const { hx, hz, top } = RS;
+  const piece = companion();
+  part(piece, "granite", softBox(hx - 0.02, hx + 0.4, 0, 0.006, -hz, hz, { r: 0.004, e: 0.002, steps: 1, corner: 1 }));
+  part(piece, "shop_paint", softBox(hx - 0.02, hx + 0.4, top - 0.012, top - 0.002, -hz, hz, { r: 0.003, e: 0.002, steps: 1, corner: 1 }));
+  return piece;
+}
+
+// ---- the floor 2 food court's dessert kiosks -------------------------------------------------------------
+
+// Two square kiosks, 5 m, in the middle of the two blocks south of the floor 2 south hall, open floor all round them
+// (docs/floorplans: a "kiosk" box in a "hall" one), one dessert brand each, served from every side (docs/floorplans/
+// props.json "islands"). No core: a ring of counters (the brand's laminate and its picture, a granite top, corner
+// counters with a rounded nose) round an open staff floor, posts at the corners holding a canopy up to the halls' 3.5 m
+// ceiling, with the brand's band, a sign and downlights on each side, and three menu boards hung over each counter.
+// Each side is built in a unit's frame (front at +x = RS.hx, so the brand's pictures, the cases and the menus fit as on
+// a unit) and turned into place.
+const KS = { half: 2.5, top: 3.5 };
+/** The brands that have a kiosk (and no unit): the ice cream and the crêpes. */
+const KIOSK_BRANDS = ["polar", "luna"];
+
+/** One side of a kiosk, in a unit's frame: its counter from z -1.75 to 1.75 and the corner at its +z end (turned four
+ *  times, each side brings one corner), what stands on it (k: which side), the menus over it, the canopy's face. */
+function kioskSide(b: Brand, k: number): Piece {
+  const { hx, soffit, c0, c1, cH } = RS;
+  const { half: H, top } = KS;
+  const piece = companion();
+  const [z0, z1] = [-1.75, 1.75];
+  const zc = H - 0.05; // the corner's outer face, along z
+  part(piece, "steel", softBox(c0 + 0.04, c1 - 0.06, 0, 0.1, z0, z1, { r: 0.006, e: 0.005, steps: 1, corner: 1 }));
+  part(piece, b.body, softBox(c0, c1, 0.1, cH - 0.04, z0, z1, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
+  picture(piece, "pic_counter", counterSvg(b), c1 + 0.002, [{ y0: 0.12, y1: cH - 0.06, z0: z0 + 0.03, z1: z1 - 0.03 }]);
+  part(piece, "granite", softBox(c0 - 0.05, c1 + 0.05, cH - 0.04, cH, z0, z1, { r: 0.02, e: 0.018, steps: 3, corner: 2 }));
+  fine(piece, "brushed", softBox(c1 - 0.02, c1 + 0.012, 0.1, 0.12, z0, z1, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+  // the corner: a counter with a rounded nose, a post at its outer corner up to the canopy
+  part(piece, "steel", softBox(c0 + 0.04, c1 - 0.06, 0, 0.1, z1, zc - 0.06, { r: 0.006, e: 0.005, steps: 1, corner: 1 }));
+  part(piece, b.body, softBox(c0, c1, 0.1, cH - 0.04, z1, zc, { r: 0.14, e: 0.03, steps: 2, corner: 4 }));
+  part(piece, "granite", softBox(c0 - 0.05, c1 + 0.05, cH - 0.04, cH, z1, zc + 0.05, { r: 0.16, e: 0.018, steps: 3, corner: 4 }));
+  part(piece, "brushed", softBox(c1 - 0.1, c1 - 0.02, cH, soffit, zc - 0.13, zc - 0.05, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+  // the staff side: a shelf under the top, with cups and napkin packs
+  part(piece, "steel", softBox(c0 - 0.28, c0, 0.42, 0.44, z0 + 0.05, z1 - 0.05, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+  for (let z = z0 + 0.3; z < z1 - 0.2; z += 0.55) part(piece, "sign", lathe(c0 - 0.14, z, [[0, 0.44], [0.04, 0.44], [0.05, 0.7], [0, 0.7]], 12));
+  // on the counter
+  const food: Food = b.kitchen === "helados" ? "tubs" : "pastry";
+  if (k === 0) displayCase(piece, -1.4, 1.4, food);
+  else if (k === 1) {
+    displayCase(piece, -1.45, 0.55, b.kitchen === "helados" ? "tubs" : "fruit");
+    part(piece, "brushed", softBox(c0 + 0.3, c0 + 0.48, cH, cH + 0.2, 1.0, 1.18, { r: 0.015, e: 0.008, steps: 2, corner: 2 })); // napkins
+    fine(piece, "sign", softBox(c0 + 0.478, c0 + 0.488, cH + 0.12, cH + 0.19, 1.02, 1.16, { r: 0.002, e: 0.001, steps: 1, corner: 1 }));
+  } else if (k === 2) {
+    // the till, on a stalk; the trays; and the hot plates (crêpes) or a cone dispenser (ice cream)
+    const tz = -1.2;
+    part(piece, "steel", lathe(c0 + 0.25, tz, [[0, cH], [0.08, cH], [0.08, cH + 0.01], [0.015, cH + 0.02], [0.015, cH + 0.2], [0, cH + 0.2]], 12));
+    part(piece, "tv_plastic", softBox(c0 + 0.22, c0 + 0.28, cH + 0.15, cH + 0.37, tz - 0.17, tz + 0.17, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+    part(piece, "display", softBox(c0 + 0.277, c0 + 0.283, cH + 0.165, cH + 0.355, tz - 0.155, tz + 0.155, { r: 0.004, e: 0.0015, steps: 1, corner: 1 }));
+    for (let t = 0; t < 4; t++) part(piece, "kick", softBox(c0 + 0.08, c0 + 0.44, cH + t * 0.016, cH + t * 0.016 + 0.014, -0.75, -0.29, { r: 0.03, e: 0.006, steps: 1, corner: 2 }));
+    if (b.kitchen === "helados")
+      for (let s = 0; s < 3; s++) {
+        const z = 0.3 + s * 0.35;
+        part(piece, "brushed", lathe(c0 + 0.3, z, [[0, cH], [0.07, cH], [0.07, cH + 0.03], [0.045, cH + 0.05], [0.045, cH + 0.42], [0, cH + 0.42]], 14)); // a tube of cones
+        fine(piece, "food_bun", lathe(c0 + 0.3, z, [[0, cH + 0.42], [0.04, cH + 0.42], [0.04, cH + 0.47], [0, cH + 0.47]], 10));
+      }
+    else
+      for (const z of [0.4, 1.0]) {
+        part(piece, "steel", softBox(c0 + 0.02, c0 + 0.5, cH, cH + 0.1, z - 0.26, z + 0.26, { r: 0.012, e: 0.008, steps: 2, corner: 2 })); // a crêpe maker
+        part(piece, "mos_black", lathe(c0 + 0.26, z, [[0, cH + 0.1], [0.2, cH + 0.1], [0.2, cH + 0.11], [0, cH + 0.11]], 20)); // its hot plate
+        for (const dz of [-0.2, 0.2]) fine(piece, "display", oriented(lathe(0, 0, [[0, 0], [0.018, 0], [0.018, 0.012], [0, 0.014]], 10), [1, 0, 0], [c0 + 0.5, cH + 0.05, z + dz]));
+      }
+  } else displayCase(piece, -0.6, 1.45, food);
+  // the menu boards, hung from the canopy over the counter
+  const { y: my, h: mh, w: mw, x: mx } = MENU;
+  for (let m = 0; m < 3; m++) {
+    const z = 1.4 - 1.4 * m;
+    part(piece, "tv_plastic", softBox(mx - 0.09, mx, my - 0.025, my + mh + 0.025, z - mw / 2 - 0.025, z + mw / 2 + 0.025, { r: 0.015, e: 0.01, steps: 2, corner: 2 }));
+    for (const rz of [z - mw / 2 + 0.15, z + mw / 2 - 0.15]) fine(piece, "steel", lathe(mx - 0.045, rz, [[0.005, my + mh + 0.025], [0.005, soffit]], 6));
+    fine(piece, "led_red", oriented(lathe(0, 0, [[0, 0], [0.0025, 0], [0.0025, 0.0015], [0, 0.0022]], 8), [1, 0, 0], [mx, my - 0.012, z + mw / 2 - 0.03]));
+  }
+  picture(piece, "pic_menu", menuSvg(b), mx + 0.0015, [0, 1, 2].map((m) => ({ y0: my, y1: my + mh, z0: 1.4 - 1.4 * m - mw / 2, z1: 1.4 - 1.4 * m + mw / 2, uv: [m / 3, 0, (m + 1) / 3, 1] as [number, number, number, number] })));
+  // the canopy's face: an aluminium bead at its foot, the foot of the brand's fascia picture (its pattern) at its own
+  // aspect, the sign; downlights in its soffit
+  part(piece, "alu", run(cord(hx, soffit + 0.02, 0.014), -H, H, [hx - 0.02, soffit + 0.02]));
+  const [y0, y1] = [soffit + 0.04, top - 0.012];
+  const v0 = 1 - ((y1 - y0) / (2 * H)) * (FASCIA_PX[0] / FASCIA_PX[1]);
+  picture(piece, "pic_fascia", fasciaSvg(b), hx + 0.002, [{ y0, y1, z0: -H, z1: H, uv: [0, v0, 1, 1] }]);
+  unitSign(piece, b, 1.85, top);
+  for (const z of [-1.2, 1.2]) downlight(piece, hx - 0.35, soffit - 0.002, z);
+  return piece;
+}
+
+/** A dessert kiosk: the floor, the canopy over it all and the collider; its sides (kiosk_case_<brand> and
+ *  kiosk_till_<brand>, two of each, turned to face out) are drawn round it by the "islands" entry that places it. */
+function kiosk(b: Brand): Piece {
+  const { hx, soffit } = RS;
+  const { half: H, top } = KS;
+  const [c, t] = [`kiosk_case_${b.id}`, `kiosk_till_${b.id}`];
+  const piece: Piece = { parts: {}, collider: { hx: H, hz: H, h: top }, radius: H, front: true, refine: 0.6, farError: 0.05, coarse: {}, island: { sides: [[c], [t], [c], [t]], reach: H - hx } };
+  part(piece, "rest_quarry", softBox(-H, H, 0, 0.012, -H, H, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  part(piece, "tv_plastic", softBox(-1.2, 1.2, 0.012, 0.026, -1.2, 1.2, { r: 0.03, e: 0.006, steps: 1, corner: 2 })); // the staff's mat
+  part(piece, "shop_paint", softBox(-H, H, soffit, top, -H, H, { r: 0.01, e: 0.01, steps: 2, corner: 2 })); // the canopy
+  downlight(piece, 0, soffit - 0.002, 0);
   return piece;
 }
 
@@ -1073,7 +1191,8 @@ function restaurantVacant(): Piece {
   piece.parts.shutter = fittedShutter(RS_IZ - 0.05, soffit, at);
   const [pw, ph] = [0.42, (0.42 * PAPER_PX[1]) / PAPER_PX[0]];
   picture(piece, "pic_paper", vacantPaperSvg(), at + 0.05, [{ y0: 1.2, y1: 1.2 + ph, z0: 0.35, z1: 0.35 + pw }]);
-  // the floor in front of the shutter: the food court's, and the padlocks that hold the shutter down
+  // in front of the shutter, out to the wall's line: a black granite sill, and the padlocks that hold the shutter down
+  part(piece, "granite", softBox(at - 0.02, hx, 0, 0.012, -hz + 0.004, hz - 0.004, { r: 0.004, e: 0.003, steps: 1, corner: 1 }));
   for (const z of [-1.6, 1.6]) {
     const x = at + 0.07;
     fine(piece, "steel", softBox(x - 0.03, x + 0.05, 0, 0.012, z - 0.045, z + 0.045, { r: 0.01, e: 0.004, steps: 1, corner: 2 }));
@@ -1949,9 +2068,11 @@ export const PIECES: Record<string, () => Piece> = {
   tray_stand: trayStand,
   shopfront_glass: shopfrontGlass,
   shopfront_shutter: shopfrontShutter,
-  ...Object.fromEntries(BRANDS.map((b) => [`restaurant_${b.id}`, () => restaurant(b)])),
+  ...Object.fromEntries(BRANDS.filter((b) => !KIOSK_BRANDS.includes(b.id)).map((b) => [`restaurant_${b.id}`, () => restaurant(b)])),
+  ...Object.fromEntries(BRANDS.filter((b) => KIOSK_BRANDS.includes(b.id)).flatMap((b) => [[`kiosk_${b.id}`, () => kiosk(b)], [`kiosk_case_${b.id}`, () => kioskSide(b, 0)], [`kiosk_till_${b.id}`, () => kioskSide(b, 2)]])),
   restaurant_vacant: restaurantVacant,
   restaurant_shell: restaurantShell,
   restaurant_kitchen: restaurantKitchen,
+  restaurant_apron: restaurantApron,
   ...Object.fromEntries((Object.keys(GEAR) as Kitchen[]).map((k) => [`restaurant_gear_${k}`, () => restaurantGear(k)])),
 };
