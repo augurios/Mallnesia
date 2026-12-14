@@ -2,8 +2,9 @@
 // their borders, a maze where every cell can be reached and that a body can really walk, railed light wells, and an
 // arrival with a wall behind and a way on in front.
 // Run: npm run test:offices
-import { ARRIVAL, OFFICES, OfficeWorld, chunkAt, edgeKind, officeChunk, wellOf } from "../src/engine/offices-gen.ts";
+import { ARRIVAL, EXIT_DOOR, OFFICES, OfficeWorld, atExitDoor, chunkAt, edgeKind, exitFaces, lineClear, officeChunk, pickExit, wellOf, type ExitSpot } from "../src/engine/offices-gen.ts";
 import { resolveGarage } from "../src/engine/garage-gen.ts";
+import { rng } from "../src/engine/rng.ts";
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -159,6 +160,93 @@ check("it is in chunk (0, 0)", chunkAt(ARRIVAL.x, ARRIVAL.y).join() === "0,0");
   let bx = ARRIVAL.x;
   for (let k = 0; k < 40; k++) [bx] = resolveGarage(boxes, bx - 0.05, ARRIVAL.y, 0.35); // walk back 2 m in small steps
   check("walking back from it stops at the wall", bx > 0.4, bx.toFixed(2));
+}
+
+// the exit door
+{
+  const world = new OfficeWorld(SEED);
+  let chunksWith = 0;
+  let blocked = 0;
+  let onFront = 0;
+  for (let cy = -5; cy <= 5; cy++)
+    for (let cx = -5; cx <= 5; cx++) {
+      const c = world.chunk(cx, cy);
+      const faces = exitFaces(c);
+      if (faces.length) chunksWith++;
+      const fronts = c.fronts.map((f) => [f.ax + f.dx * 4, f.ay + f.dy * 4, f.nx, f.ny]);
+      for (const f of faces) {
+        // the spot 0.6 m out from the door's middle is open floor a body can stand on
+        const bx = f.x + f.nx * 0.6;
+        const by = f.y + f.ny * 0.6;
+        const [rx, ry] = resolveGarage(world.boxesNear(bx, by), bx, by, 0.35);
+        if (Math.hypot(rx - bx, ry - by) > 0.26) blocked++;
+        if (fronts.some(([x, y, nx, ny]) => Math.hypot(x - f.x, y - f.y) < 0.05 && nx === f.nx && ny === f.ny)) onFront++;
+      }
+    }
+  check("most chunks have a wall face that can take the exit door", chunksWith >= 0.9 * 121, `${chunksWith} of 121`);
+  check("the door's spot has open floor in front of it", blocked === 0, `${blocked} blocked`);
+  check("it never sits on an office front", onFront === 0, `${onFront}`);
+
+  let wrong = 0;
+  for (let k = 1; k <= 50; k++) {
+    const e = pickExit(world, rng(k), 0, 0, EXIT_DOOR.MIN, EXIT_DOOR.MAX);
+    const d = e ? Math.max(Math.abs(e.cx), Math.abs(e.cy)) : -1;
+    if (d < EXIT_DOOR.MIN || d > EXIT_DOOR.MAX) wrong++;
+  }
+  check("placed 2 to 3 chunks from the arrival (50 draws)", wrong === 0, `${wrong} wrong`);
+  const near = pickExit(world, rng(7), 0, 0, 0, 0);
+  check("the debug placement is in the arrival's chunk", !!near && near.cx === 0 && near.cy === 0);
+
+  const e: ExitSpot = { x: 10, y: 4, nx: 1, ny: 0, cx: 0, cy: 0 };
+  const west = Math.PI; // facing into a door whose face looks east
+  check("walking into the doorway counts", atExitDoor(e, 10.36, 4.2, west) && atExitDoor(e, 10.4, 4, west + 0.6));
+  check("not from 1 m away, nor beside it", !atExitDoor(e, 11, 4, west) && !atExitDoor(e, 10.4, 4.8, west) && !atExitDoor(e, 9.6, 4, west));
+  check("nor walking past it along the wall", !atExitDoor(e, 10.4, 4, Math.PI / 2) && !atExitDoor(e, 10.4, 4, 0));
+
+  check("sight is blocked by a wall between", !lineClear([{ x0: 4, x1: 4.2, y0: -5, y1: 5 }], 0, 0, 8, 0));
+  check("and clear past it", lineClear([{ x0: 4, x1: 4.2, y0: 1, y1: 5 }], 0, 0, 8, 0) && lineClear([], 0, 0, 8, 3));
+
+  // a body can walk from the arrival to the doors: a flood fill on a 0.5 m grid over 7 x 7 chunks
+  const S = 0.5;
+  const lo = -3 * CHUNK;
+  const n = Math.round((7 * CHUNK) / S);
+  const boxCache = new Map<string, ReturnType<OfficeWorld["boxesNear"]>>();
+  const free = (x: number, y: number) => {
+    const [cx, cy] = chunkAt(x, y);
+    let b = boxCache.get(`${cx},${cy}`);
+    if (!b) boxCache.set(`${cx},${cy}`, (b = world.boxesNear(x, y)));
+    const [fx, fy] = resolveGarage(b, x, y, 0.35);
+    return Math.abs(fx - x) < 1e-9 && Math.abs(fy - y) < 1e-9;
+  };
+  const ix = (v: number) => Math.round((v - lo) / S);
+  const seen = new Uint8Array(n * n);
+  const q: [number, number][] = [[ix(ARRIVAL.x), ix(ARRIVAL.y)]];
+  seen[q[0][1] * n + q[0][0]] = 1;
+  while (q.length) {
+    const [i, j] = q.pop()!;
+    for (const [a, b] of [
+      [i + 1, j],
+      [i - 1, j],
+      [i, j + 1],
+      [i, j - 1],
+    ]) {
+      if (a < 1 || b < 1 || a >= n - 1 || b >= n - 1 || seen[b * n + a]) continue;
+      if (!free(lo + a * S, lo + b * S)) continue;
+      seen[b * n + a] = 1;
+      q.push([a, b]);
+    }
+  }
+  let unreachable = 0;
+  for (let k = 1; k <= 30; k++) {
+    const d = pickExit(world, rng(100 + k), 0, 0, EXIT_DOOR.MIN, EXIT_DOOR.MAX)!;
+    // the nearest grid point in front of the door
+    const px = d.x + d.nx * 0.75;
+    const py = d.y + d.ny * 0.75;
+    let ok = false;
+    for (let a = -1; a <= 1 && !ok; a++) for (let b = -1; b <= 1 && !ok; b++) ok = !!seen[(ix(py) + b) * n + ix(px) + a];
+    if (!ok) unreachable++;
+  }
+  check("a body can walk from the arrival to the door (30 draws)", unreachable === 0, `${unreachable} unreachable`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall good");

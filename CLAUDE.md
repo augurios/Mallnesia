@@ -90,7 +90,7 @@ Backstory (revealed gradually through notes): the land was a coffee plantation, 
 - **The office level (decided, 2026-12-13):** the real mall's office tower is not built whole; it is a **separate procedural level**, an endless maze of office corridors (the idea of the backrooms reference's "The Lobby": a deterministic infinite maze in chunks, rebuilt in our own code), in the look of the real tower's atrium: white walls, teal railings, round balcony pods, office fronts. **One walkable floor with light wells** (voids where identical floors repeat above and below; railings stop a fall). Layout seed fixed by default, like the garage. First pass: **no threat and no ringing mechanic**.
   - **Ways in:** walking through a **false wall** (looks like plaster, no collision) at the east end of the floor 3 north hall, where the hall used to open straight into the secret hallway; and the **elevators**: a wrong-floor ride has a chance to deliver the player here (needs rideable elevators first).
   - **Way out:** one **exit door** at a random spot each visit, which the player can eventually find (the mall keeps it within reach); it returns the player **where they came in** (out of the false wall, or out of the elevator).
-  - Built so far: the maze (see `docs/engine-architecture.md`; debug key L, `?area=offices`). The exit door, the false wall and the elevator entrance are their own cards.
+  - Built so far: the maze and the exit door (a SALIDA door 2 to 3 chunks from the arrival; it moves to an unseen wall near the player once they stray more than 4 chunks from it). See `docs/engine-architecture.md`; debug key L, `?area=offices`. The false wall and the elevator entrance are their own cards.
 
 ## Threats
 

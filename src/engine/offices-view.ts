@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { OFFICES, chunkAt, doorGap, edgeKind, segBoxes, type OfficeChunk, type OfficeLight, type OfficeWorld, type Rect, type Seg, type Well } from "./offices-gen";
+import { EXIT_DOOR, OFFICES, chunkAt, doorGap, edgeKind, segBoxes, type ExitSpot, type OfficeChunk, type OfficeLight, type OfficeWorld, type Rect, type Seg, type Well } from "./offices-gen";
 
 // Draws the office level (offices-gen.ts) around the player, chunk by chunk: white painted walls with a dark skirting,
 // office fronts (frosted glass and a door, decor only), beige terrazzo floor, a ceiling of acoustic tiles, and in the light
@@ -302,6 +302,8 @@ export interface OfficesView {
   stream(x: number, y: number, budget?: number): void;
   /** Flicker of the panels; `seconds` is any steadily increasing clock. */
   update(seconds: number): void;
+  /** Puts the exit door (frame onto darkness, lit SALIDA sign) on a wall face, or hides it. */
+  setExit(spot: ExitSpot | null): void;
   /** How many chunks are built now (stats, tests). */
   readonly loaded: number;
   dispose(): void;
@@ -404,6 +406,53 @@ export function createOfficesView(world: OfficeWorld): OfficesView {
     chunks.delete(key);
   };
 
+  // the exit door: built once, moved to wherever the mall puts it. Local frame: x along the wall, y up, z out of the face.
+  const exitDoor = new THREE.Group();
+  exitDoor.name = "offices-exit";
+  exitDoor.visible = false;
+  const exitOwn: { dispose(): void }[] = [];
+  {
+    const { W, H } = EXIT_DOOR;
+    const dark = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.04, H - 0.02), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+    dark.position.set(0, (H - 0.02) / 2, 0.012);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x3c4146, roughness: 0.5, metalness: 0.5 });
+    const jamb = new THREE.BoxGeometry(0.07, H + 0.07, 0.1);
+    const head = new THREE.BoxGeometry(W + 0.14, 0.07, 0.1);
+    const left = new THREE.Mesh(jamb, frameMat);
+    left.position.set(-W / 2 - 0.035, (H + 0.07) / 2, 0.05);
+    const right = new THREE.Mesh(jamb, frameMat);
+    right.position.set(W / 2 + 0.035, (H + 0.07) / 2, 0.05);
+    const top = new THREE.Mesh(head, frameMat);
+    top.position.set(0, H + 0.035, 0.05);
+    // the sign: white SALIDA on green, lit (unfogged, bright enough to bloom), so it shows down a corridor
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 160;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#0e7a3c";
+    g.fillRect(0, 0, 512, 160);
+    g.strokeStyle = "#e9f5ec";
+    g.lineWidth = 8;
+    g.strokeRect(10, 10, 492, 140);
+    g.fillStyle = "#f2fbf4";
+    g.font = "bold 96px sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("SALIDA", 256, 86);
+    const signTex = new THREE.CanvasTexture(c);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signMat = new THREE.MeshBasicMaterial({ map: signTex, color: new THREE.Color(1.7, 1.7, 1.7), fog: false });
+    const signBox = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.225, 0.06), [frameMat, frameMat, frameMat, frameMat, signMat, frameMat]);
+    signBox.position.set(0, H + 0.3, 0.06);
+    const glowMat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: 0x2bd36a, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), glowMat);
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.set(0, 0.014, 0.9);
+    exitDoor.add(dark, left, right, top, signBox, glow);
+    exitOwn.push(dark.geometry, dark.material as THREE.Material, frameMat, jamb, head, signTex, signMat, signBox.geometry, glowMat, glow.geometry);
+  }
+  group.add(exitDoor);
+
   const flickerLevel = (t: number, phase: number) => {
     const a = Math.sin(t * 23 + phase) * Math.sin(t * 7.3 + phase * 1.7);
     const blink = Math.sin(t * 0.9 + phase) > 0.93 ? 0.05 : 1;
@@ -430,6 +479,12 @@ export function createOfficesView(world: OfficeWorld): OfficesView {
       }
       if (changed) relight();
     },
+    setExit(spot) {
+      exitDoor.visible = !!spot;
+      if (!spot) return;
+      exitDoor.position.set(spot.x, 0, -spot.y);
+      exitDoor.rotation.y = Math.atan2(spot.nx, -spot.ny); // local +z (out of the face) onto the plan normal (x, -y)
+    },
     update(seconds) {
       for (const f of flicker) {
         const k = flickerLevel(seconds, f.phase);
@@ -442,6 +497,7 @@ export function createOfficesView(world: OfficeWorld): OfficesView {
     },
     dispose() {
       for (const key of [...chunks.keys()]) drop(key);
+      exitOwn.forEach((d) => d.dispose());
       [mainMat, floorMat, ceilMat, panelGeo, poolGeo].forEach((d) => d.dispose());
       group.traverse((o) => {
         if (o instanceof THREE.InstancedMesh) (o.material as THREE.Material).dispose();

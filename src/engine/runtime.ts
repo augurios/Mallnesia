@@ -38,7 +38,8 @@ import {
   type GarageLayout,
 } from "./garage-gen";
 import { createGarageView, type GarageView } from "./garage-view";
-import { ARRIVAL as OFFICE_ARRIVAL, OFFICES, OfficeWorld, chunkAt, type Rect } from "./offices-gen";
+import { ARRIVAL as OFFICE_ARRIVAL, EXIT_DOOR, OFFICES, OfficeWorld, atExitDoor, chunkAt, lineClear, pickExit, type ExitSpot, type Rect } from "./offices-gen";
+import { rng } from "./rng";
 import { createOfficesView, type OfficesView } from "./offices-view";
 import { CAMERAS, Monitoring, SECURITY, consoleInReach } from "./security";
 import { createSecurityView } from "./security-view";
@@ -561,6 +562,17 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   /** The collision boxes around the player in the offices, kept until they move to another chunk. */
   let officeBoxes: { key: string; boxes: Rect[] } = { key: "", boxes: [] };
   let startInOffices = params.get("area") === "offices";
+  // The way out of the offices: one exit door, placed at random each visit 2 to 3 chunks from the arrival (?exitseed=<n>
+  // fixes the draw, ?exitnear=1 puts it in the arrival's chunk: debug). It moves when the player strays too far from it.
+  let officeExit: ExitSpot | null = null;
+  const exitSeedParam = parseInt(params.get("exitseed") ?? "", 10);
+  const exitRand = Number.isFinite(exitSeedParam) ? rng(exitSeedParam) : Math.random;
+  const placeOfficeExit = () => {
+    if (!offices) return;
+    const near = params.get("exitnear") === "1";
+    officeExit = pickExit(offices.world, exitRand, 0, 0, near ? 0 : EXIT_DOOR.MIN, near ? 0 : EXIT_DOOR.MAX);
+    offices.view.setExit(officeExit);
+  };
   // The black of a fail (caught, fainted): a plain overlay, so it works on every quality preset, under the HUD text (z-index 5).
   const blackout = document.createElement("div");
   blackout.style.cssText = "position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:2";
@@ -802,6 +814,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           return null;
         }
       })();
+      placeOfficeExit(); // (in place before the warm-up, so its shaders are compiled with the rest)
       await guardIn;
       await securityIn;
       await girlIn;
@@ -1283,6 +1296,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     shadow?.reset(60);
     officesFrom = from;
     offices.view.stream(OFFICE_ARRIVAL.x, OFFICE_ARRIVAL.y); // (already built at load, unless the player wandered far last time)
+    placeOfficeExit(); // a new place every visit
     showArea("offices");
     floor = 0;
     player.set(OFFICE_ARRIVAL.x, 0, -OFFICE_ARRIVAL.y);
@@ -1839,6 +1853,24 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (area === "offices" && offices) {
       offices.view.stream(player.x, -player.z, 1);
       offices.view.update(now / 1000);
+      if (dt > 0 && !fail.locked && !pose) {
+        const px = player.x;
+        const py = -player.z;
+        const [pcx, pcy] = chunkAt(px, py);
+        if (officeExit && atExitDoor(officeExit, px, py, yawToHeading(yaw))) fail.trigger("from_offices"); // into the dark doorway: out
+        else if (!officeExit || Math.max(Math.abs(officeExit.cx - pcx), Math.abs(officeExit.cy - pcy)) > EXIT_DOOR.STRAY) {
+          // strayed too far: the mall moves the door to a wall 2 chunks from them that they cannot see (so it can always be found)
+          const walls = offices.world.sightNear(px, py, EXIT_DOOR.MOVE + 1);
+          frustum.setFromProjectionMatrix(projView);
+          const unseen = (e: ExitSpot) =>
+            !frustum.intersectsSphere(guardSphere.set(guardPoint.set(e.x, 1.2, -e.y), 1.6)) || !lineClear(walls, px, py, e.x + e.nx * 0.3, e.y + e.ny * 0.3);
+          const moved = pickExit(offices.world, exitRand, pcx, pcy, EXIT_DOOR.MOVE, EXIT_DOOR.MOVE, unseen, 12);
+          if (moved) {
+            officeExit = moved;
+            offices.view.setExit(moved);
+          }
+        }
+      }
     }
     if (rampPrep && area !== "garage") dropPrep(); // left the garage some other way (the strip, a fail's respawn)
     if (area === "garage" && garage) {

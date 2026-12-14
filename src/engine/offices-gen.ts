@@ -84,6 +84,8 @@ export interface Front {
   /** Meters along the face. */
   glass: [number, number];
   door: [number, number];
+  /** Which face of which wall it is on (`faceKey`). */
+  face: string;
 }
 export interface Well {
   /** The cell the well is in, and its void. */
@@ -99,6 +101,8 @@ export interface OfficeChunk {
   segs: Seg[];
   /** What the player collides with: wall pieces (with the doorway gaps) and the railed voids. */
   boxes: Rect[];
+  /** What blocks sight: the wall pieces only (a railed void is seen across). */
+  sight: Rect[];
   wells: Well[];
   lights: OfficeLight[];
   fronts: Front[];
@@ -242,7 +246,8 @@ export function officeChunk(seed: number, cx: number, cy: number): OfficeChunk {
       const hk = edgeKind(seed, "x", gx, gy);
       if (hk !== "open") segs.push({ axis: "x", x0: gx * CELL, y0: gy * CELL, x1: (gx + 1) * CELL, y1: gy * CELL, kind: hk, gap: hk === "door" ? doorGap(seed, "x", gx, gy) : undefined });
     }
-  const boxes = segs.flatMap(segBoxes);
+  const sight = segs.flatMap(segBoxes);
+  const boxes = [...sight];
   const wells: Well[] = [];
   const lights: OfficeLight[] = [];
   for (let j = 0; j < GRID; j++)
@@ -273,10 +278,117 @@ export function officeChunk(seed: number, cx: number, cy: number): OfficeChunk {
       const flip = unit(seed, 55, gx * 2 + (side > 0 ? 1 : 0), gy + (s.axis === "x" ? 7919 : 0)) < 0.5; // door left or right of the glass
       const glass: [number, number] = flip ? [3.3, 7.1] : [0.9, 4.7];
       const door: [number, number] = flip ? [1.4, 2.5] : [5.5, 6.6];
-      fronts.push({ ax: s.x0 + nx * off, ay: s.y0 + ny * off, dx, dy, nx, ny, glass, door });
+      fronts.push({ ax: s.x0 + nx * off, ay: s.y0 + ny * off, dx, dy, nx, ny, glass, door, face: faceKey(s, side) });
     }
   }
-  return { cx, cy, segs, boxes, wells, lights, fronts };
+  return { cx, cy, segs, boxes, sight, wells, lights, fronts };
+}
+
+/** Names one face of a wall edge: `side` +1 faces east or north, -1 west or south. */
+export const faceKey = (s: Pick<Seg, "axis" | "x0" | "y0">, side: number) => `${s.axis}:${s.x0}:${s.y0}:${side}`;
+
+// The way out (card "Office level: exit door"): a door frame onto darkness with a lit SALIDA sign, in the middle of a
+// whole wall's face that has no office front, placed at random each visit 2 to 3 chunks from the arrival. If the player
+// strays more than 4 chunks from it, the mall moves it to a wall 2 chunks from them that they cannot see (so they can
+// always find it eventually). Walking into it is the way out.
+export const EXIT_DOOR = {
+  /** The doorway's width and height. */
+  W: 1.2,
+  H: 2.2,
+  /** How close to the face counts as walking through it (m, from the player's centre; the wall stops them at 0.35). */
+  REACH: 0.45,
+  /** Chunk distance (Chebyshev) from the arrival when placed; past STRAY from the player it moves to MOVE from them. */
+  MIN: 2,
+  MAX: 3,
+  STRAY: 4,
+  MOVE: 2,
+} as const;
+
+/** A spot for the exit door: the middle of a wall face, its normal into the room, and the chunk it is in. */
+export interface ExitSpot {
+  x: number;
+  y: number;
+  nx: number;
+  ny: number;
+  cx: number;
+  cy: number;
+}
+
+/** The faces in a chunk that can take the exit door: both faces of each whole wall it owns, except those with an office front. */
+export function exitFaces(c: OfficeChunk): ExitSpot[] {
+  const taken = new Set(c.fronts.map((f) => f.face));
+  const out: ExitSpot[] = [];
+  for (const s of c.segs) {
+    if (s.kind !== "wall") continue;
+    for (const side of [1, -1]) {
+      if (taken.has(faceKey(s, side))) continue;
+      const nx = s.axis === "y" ? side : 0;
+      const ny = s.axis === "x" ? side : 0;
+      const off = OFFICES.WALL / 2;
+      const mx = s.axis === "x" ? s.x0 + CELL / 2 : s.x0;
+      const my = s.axis === "y" ? s.y0 + CELL / 2 : s.y0;
+      out.push({ x: mx + nx * off, y: my + ny * off, nx, ny, cx: c.cx, cy: c.cy });
+    }
+  }
+  return out;
+}
+
+/**
+ * A random exit spot in a chunk `dmin` to `dmax` chunks (Chebyshev) from (cx, cy), for which `ok` holds (e.g. out of
+ * sight). Null if none was found in `tries` attempts.
+ */
+export function pickExit(world: OfficeWorld, rand: () => number, cx: number, cy: number, dmin: number, dmax: number, ok: (s: ExitSpot) => boolean = () => true, tries = 60): ExitSpot | null {
+  for (let t = 0; t < tries; t++) {
+    const d = dmin + Math.floor(rand() * (dmax - dmin + 1));
+    // a chunk on the ring at distance d: a random side, a random place along it
+    const along = -d + Math.floor(rand() * (2 * d + 1));
+    const side = Math.floor(rand() * 4);
+    const [i, j] = d === 0 ? [0, 0] : side === 0 ? [d, along] : side === 1 ? [-d, along] : side === 2 ? [along, d] : [along, -d];
+    const faces = exitFaces(world.chunk(cx + i, cy + j));
+    if (!faces.length) continue;
+    const s = faces[Math.floor(rand() * faces.length)];
+    if (ok(s)) return s;
+  }
+  return null;
+}
+
+/** Whether a player at (x, y), facing plan `heading`, is walking into the exit door: right at its face, near its middle, facing into it (not just passing along the wall). */
+export function atExitDoor(s: ExitSpot, x: number, y: number, heading: number): boolean {
+  const out = (x - s.x) * s.nx + (y - s.y) * s.ny; // distance in front of the face
+  const lateral = Math.abs((x - s.x) * -s.ny + (y - s.y) * s.nx);
+  const facing = -(Math.cos(heading) * s.nx + Math.sin(heading) * s.ny); // 1 looking straight into the doorway
+  return out > -0.1 && out <= EXIT_DOOR.REACH && lateral <= EXIT_DOOR.W / 2 - 0.1 && facing > 0.5;
+}
+
+/** Whether the straight line between two plan points crosses none of the boxes (sight across the maze). */
+export function lineClear(boxes: readonly Rect[], x0: number, y0: number, x1: number, y1: number): boolean {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  for (const b of boxes) {
+    // the slab method: the segment's parameter range inside the box on each axis
+    let t0 = 0;
+    let t1 = 1;
+    for (const [p, d, lo, hi] of [
+      [x0, dx, b.x0, b.x1],
+      [y0, dy, b.y0, b.y1],
+    ]) {
+      if (Math.abs(d) < 1e-12) {
+        if (p < lo || p > hi) {
+          t0 = 2;
+          break;
+        }
+        continue;
+      }
+      let a = (lo - p) / d;
+      let c = (hi - p) / d;
+      if (a > c) [a, c] = [c, a];
+      t0 = Math.max(t0, a);
+      t1 = Math.min(t1, c);
+      if (t0 > t1) break;
+    }
+    if (t0 <= t1) return false;
+  }
+  return true;
 }
 
 /** The chunk a plan point is in. */
@@ -306,6 +418,14 @@ export class OfficeWorld {
     const [cx, cy] = chunkAt(x, y);
     const out: Rect[] = [];
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) out.push(...this.chunk(cx + i, cy + j).boxes);
+    return out;
+  }
+
+  /** The walls that block sight within `r` chunks of a point. */
+  sightNear(x: number, y: number, r = 2): Rect[] {
+    const [cx, cy] = chunkAt(x, y);
+    const out: Rect[] = [];
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) out.push(...this.chunk(cx + i, cy + j).sight);
     return out;
   }
 
