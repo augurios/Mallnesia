@@ -5,6 +5,7 @@ import { type Dir, type Edge, wallRuns } from "./walls.mts";
 import { isZone, overDown } from "./towers.mts";
 import { inBridgeCut } from "./bridge.mts";
 import { inWell, WELL_FI } from "./fcstair.mts";
+import { openEdges } from "./fronts.mts";
 import { FALSE_WALL } from "../../src/engine/false-wall.ts";
 
 export const OPP: Record<Dir, Dir> = { N: "S", S: "N", E: "W", W: "E" };
