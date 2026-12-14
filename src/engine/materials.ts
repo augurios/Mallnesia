@@ -27,6 +27,7 @@ const KINDS: Record<string, Kind> = {
   walls: "plaster",
   wall_orange: "plaster", // the cinema's walls, painted orange
   slab: "plaster",
+  falsewall: "plaster", // the false wall into the office level (false-wall.ts): it must read as any other wall
   doors: "plaster", // the same pattern as the walls: a closed secret door has to vanish into them
   stairs: "stair",
   column: "stair",

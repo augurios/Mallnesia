@@ -15,7 +15,7 @@ const GRAVITY = 18;
 // Meshes of the blockout the player collides with. Keep in sync with COLLIDERS in scripts/blockout/config.ts.
 export const COLLIDERS = ["walls", "wall_orange", "glass", "rails", "stairs", "elev", "column", "steel", "planter", "barrier", "esc_clad", "stair_band"];
 /** The full-height ones among them, which things drawn near a wall (the shadow's fog) must not show through. */
-const FULL_WALLS = ["walls", "wall_orange", "glass", "elev"];
+const FULL_WALLS = ["walls", "wall_orange", "glass", "elev", "falsewall"]; // falsewall (false-wall.ts) blocks sight here, though it never collides
 
 export interface WallHit {
   point: THREE.Vector3;

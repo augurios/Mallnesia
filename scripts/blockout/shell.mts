@@ -5,6 +5,7 @@ import { type Dir, type Edge, wallRuns } from "./walls.mts";
 import { isZone, overDown } from "./towers.mts";
 import { inBridgeCut } from "./bridge.mts";
 import { inWell, WELL_FI } from "./fcstair.mts";
+import { FALSE_WALL } from "../../src/engine/false-wall.ts";
 
 export const OPP: Record<Dir, Dir> = { N: "S", S: "N", E: "W", W: "E" };
 export const DIRS: { d: Dir; di: number; dj: number }[] = [
@@ -24,6 +25,14 @@ export const isOpenCeiling = (f: Floor, fi: number, i: number, j: number) => {
   const x = (i + 0.5) * CELL;
   const y = (j + 0.5) * CELL;
   return x >= OPEN_X[0] && x < OPEN_X[1] && y >= OPEN_Y[0] && y < OPEN_Y[1];
+};
+
+/** Whether the edge on side `d` of cell (i, j) on floor index `fi` is the false wall (a vertical line in plan). */
+export const onFalseWall = (fi: number, i: number, j: number, d: Dir) => {
+  if (fi !== FALSE_WALL.fi || (d !== "E" && d !== "W")) return false;
+  const x = (d === "E" ? i + 1 : i) * CELL;
+  const y = (j + 0.5) * CELL;
+  return Math.abs(x - FALSE_WALL.x) < 1e-6 && y > FALSE_WALL.y0 && y < FALSE_WALL.y1;
 };
 
 export function buildShell() {
@@ -122,6 +131,12 @@ floors.forEach((f, fi) => {
             if (k === "stair_landing" && nk === "stairzone") edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "slab", y0: y0 + ceilFor(k), h: FLOOR_H - ceilFor(k) });
           }
           if (nc === WALK) {
+            // The false wall (src/engine/false-wall.ts): plaster on both sides (each side's cell draws its own face), no
+            // collision; walking through it enters the office level.
+            if (onFalseWall(fi, i, j, d)) {
+              edges.push({ dir: d, i, j, mat: "falsewall", y0, h: ceilFor(k) });
+              continue;
+            }
             // a higher ceiling (the food courts, the cinema concourse) steps down to its neighbours' (the balcony, the halls) in a soffit
             if (ceilFor(k) > ceilFor(nk) && !isZone(nk) && nk !== "void" && nk !== "bridge" && !isOpenCeiling(f, fi, i + di, j + dj))
               edges.push({ dir: d, i, j, mat: "walls", y0: y0 + ceilFor(nk), h: ceilFor(k) - ceilFor(nk) });

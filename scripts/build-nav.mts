@@ -15,6 +15,7 @@ import { paintGrid } from "./blockout/paint.mts";
 import { isZone, TOWERS, ST, towerPt } from "./blockout/towers.mts";
 import { ESC, ESC_U, ESCALATORS, escPlan, walkAt } from "../src/engine/escalators-def.ts";
 import { PIECES } from "./kit/pieces.mts";
+import { FALSE_WALL } from "../src/engine/false-wall.ts";
 
 const NAV_CELL = 1;
 const K = NAV_CELL / CELL; // grid cells per nav cell, per axis
@@ -49,6 +50,18 @@ floors.forEach((f, fi) => {
       opaque[fi][J * NNX + I] = solid ? 1 : 0;
     }
 });
+
+// The false wall (src/engine/false-wall.ts) has no grid cells of its own (both its sides are floor), and a nav cell
+// stands wholly on one side of it: the column just east of it, the secret hallway's west meter (it is 3 m wide), is
+// closed instead, so nobody walks or sees through it. Not the hall's side: sight from the player's own cell counts, and
+// the player stands at the hall's end more often.
+{
+  const I = Math.floor(FALSE_WALL.x / NAV_CELL);
+  for (let J = Math.floor(FALSE_WALL.y0 / NAV_CELL); J < Math.ceil(FALSE_WALL.y1 / NAV_CELL); J++) {
+    walk[FALSE_WALL.fi][J * NNX + I] = 0;
+    opaque[FALSE_WALL.fi][J * NNX + I] = 1;
+  }
+}
 
 // Kit pieces block the cells their collider reaches. Instances are [x, y, z, yaw] groups; the floor follows from y.
 // Most pieces block a disc (generous: their box turned any way); a shop front, long and shallow, blocks its own box.

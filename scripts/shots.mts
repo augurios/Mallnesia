@@ -198,6 +198,12 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "main_doors_idle", floor: 1, x: 80, y: 30, yaw: 180, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   // the office level (?area=offices; x, y in office coordinates): the arrival corridor, and the light well east of it,
   // looking down and up the stacked galleries
+  // the false wall into the office level (src/engine/false-wall.ts): the floor 3 north hall's east end, and its corner
+  // seen from the bathroom stub (the secret door closes the hallway beyond)
+  { name: "false_wall_hall", floor: 3, x: 99, y: 162, yaw: 270, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  { name: "false_wall_corner", floor: 3, x: 103.5, y: 156.5, yaw: 315, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  // the false wall (src/engine/false-wall.ts): walked into from the hall (?autowalk=1 holds W), the player is in the offices
+  { name: "false_wall_through", floor: 3, x: 107.3, y: 162, yaw: 270, pitch: 0, extra: "&stats=1&forcerun=1&autowalk=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "offices_corridor", floor: 1, x: 0.8, y: 4, yaw: 270, pitch: 0, extra: "&area=offices" },
   { name: "offices_well_down", floor: 1, x: 44, y: -0.9, yaw: 180, pitch: -38, extra: "&area=offices" },
   { name: "offices_exit", floor: 1, x: 4, y: 14.5, yaw: 180, pitch: 0, extra: "&area=offices&exitseed=7&exitnear=1" },

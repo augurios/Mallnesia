@@ -29,6 +29,7 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   slab: { color: hex("#a8a59c"), rough: 0.92 }, // the edge band of a floor structure, plaster like the walls
   roof: { color: hex("#797872"), rough: 0.8 }, // painted steel truss
   walls: { color: hex("#a8a59c"), rough: 0.92 },
+  falsewall: { color: hex("#a8a59c"), rough: 0.92 }, // the false wall into the office level: the walls' plaster, but no collider (src/engine/false-wall.ts)
   wall_orange: { color: hex("#c4561c"), rough: 0.85 }, // the cinema's concourse and hallways: painted the stand's orange (cin_orange) // near-white plaster, slightly warm
   glass: { color: [0.5, 0.65, 0.8, 0.22], rough: 0.05, blend: true },
   rails: { color: [0.5, 0.65, 0.8, 0.28], rough: 0.05, blend: true },

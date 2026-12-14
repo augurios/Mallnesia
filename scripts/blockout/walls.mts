@@ -7,7 +7,7 @@ export interface Edge {
   dir: Dir; // side of the cell the wall sits on; the wall faces into the cell
   i: number;
   j: number;
-  mat: "walls" | "wall_orange" | "glass" | "rails" | "elev" | "barrier" | "slab"; // wall_orange: the cinema's orange walls; barrier: collision only, not drawn; slab: the edge of a floor structure
+  mat: "walls" | "wall_orange" | "glass" | "rails" | "elev" | "barrier" | "slab" | "falsewall"; // wall_orange: the cinema's orange walls; barrier: collision only, not drawn; slab: the edge of a floor structure; falsewall: drawn like a wall, no collision (src/engine/false-wall.ts)
   y0: number;
   h: number;
   /** rails only: a stainless handrail on the walking side (the atrium edges), the same balustrade as the stairs and the garden pit */

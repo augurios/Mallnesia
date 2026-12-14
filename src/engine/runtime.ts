@@ -41,6 +41,7 @@ import { createGarageView, type GarageView } from "./garage-view";
 import { ARRIVAL as OFFICE_ARRIVAL, EXIT_DOOR, OFFICES, OfficeWorld, atExitDoor, chunkAt, lineClear, pickExit, type ExitSpot, type Rect } from "./offices-gen";
 import { rng } from "./rng";
 import { createOfficesView, type OfficesView } from "./offices-view";
+import { FALSE_WALL, crossedFalseWall, falseWallExit } from "./false-wall";
 import { CAMERAS, Monitoring, SECURITY, consoleInReach } from "./security";
 import { createSecurityView } from "./security-view";
 import { NOTES, hideNote, noteInReach, type Note } from "./notes";
@@ -1614,6 +1615,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   let last = performance.now();
   let frame = 0;
   const forceRun = params.get("forcerun") === "1";
+  const autoWalk = params.get("autowalk") === "1"; // debug: walk straight ahead, as if W were held (with ?forcerun=1, for screenshots of a walk)
   let statusTimer = 0;
   const tick = () => {
     frame = requestAnimationFrame(tick);
@@ -1673,7 +1675,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     // The velocity eases toward what the keys ask for, so starting, stopping and turning a corner never jolt.
     const frozen = fail.locked || (guardScene?.controlLocked ?? false);
     const stand = fail.locked || reading !== null || monitoring.active || meet !== null || ended; // reading a note, watching the monitors, meeting the guard, the ending, or going down: no walking
-    const forward = stand || frozen ? 0 : Math.max(-1, Math.min(1, (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) + touchMove.forward));
+    const forward = stand || frozen ? 0 : Math.max(-1, Math.min(1, (keys.has("KeyW") || keys.has("ArrowUp") || autoWalk ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) + touchMove.forward));
     const strafe = stand || frozen ? 0 : Math.max(-1, Math.min(1, (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0) + touchMove.strafe));
     const moving = !pose && (forward !== 0 || strafe !== 0);
     const running = stamina.update(exploration ? 0 : dt, moving && (keys.has("ShiftLeft") || keys.has("ShiftRight") || touchMove.run));
@@ -1830,6 +1832,23 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       if (stripHeld && !stripBlockAt(player.x, -player.z)) stripHeld = false;
       const blk = stripHeld ? null : stripBlockAt(player.x, -player.z, GARAGE_ENTRANCE_DEPTH);
       if (blk && !seamInView(blk, floor, false, (s) => s.opening)) swapToGarage(blk, floor);
+    }
+    // The false wall (false-wall.ts): walking into it, from either side, enters the office level at once, with no fade
+    // (the wall filled the view; now the offices' own wall is right behind). The direction walked becomes the way on, and
+    // the place across the hall carries over (it is 6 m wide, the arrival's corridor 8). The way out puts the player back
+    // on the side they came from, stepping out of the wall.
+    if (area === "mall" && offices && !fail.locked && !pose && dt > 0) {
+      const side = crossedFalseWall(floor, startX, player.x, -player.z);
+      if (side) {
+        const out = falseWallExit(side > 0 ? -1 : 1, -player.z);
+        const across = (-player.z - (FALSE_WALL.y0 + FALSE_WALL.y1) / 2) * side; // to the left of the way on is +
+        const [vx, vz] = [velocity.x * side, velocity.y * side];
+        const turned = yaw + (side > 0 ? 0 : Math.PI);
+        enterOffices({ floor, x: out.x, y: out.y, yaw: headingToYaw(out.heading) });
+        player.set(OFFICE_ARRIVAL.x, 0, -(OFFICE_ARRIVAL.y + across));
+        yaw = turned;
+        velocity.set(vx, vz);
+      }
     }
     if (strip && area === "mall")
       for (const p of strip.places.values()) {

@@ -4,7 +4,8 @@
 //   1. the three stair sets can be climbed from floor 1 to floor 3 (the sealed set's gate holds), and the food court
 //      stairs from floor 2 to 3 (you walk under them on floor 2; the fence and the opening's rail hold);
 //   2. nothing lets the player walk off an atrium edge or stair side, or into a solid block;
-//   3. every placed prop (a table set) stops the player, from all four sides.
+//   3. every placed prop (a table set) stops the player, from all four sides;
+//   4. the false wall into the office level (src/engine/false-wall.ts) is drawn but never stops the player.
 // The second is the check that would have caught chunked meshes losing their collision.
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
@@ -17,6 +18,8 @@ import { CELL, NX, NY, WALK, HOLE, SOLIDC, OUT } from "./blockout/config.mts";
 import { plans, floors, at, kindAt } from "./blockout/grid.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { PIECES } from "./kit/pieces.mts";
+import { FALSE_WALL, crossedFalseWall } from "../src/engine/false-wall.ts";
+import { NavGrid, type NavData } from "../src/engine/nav.ts";
 
 const SPEED = 3.2;
 const DT = 1 / 60;
@@ -164,6 +167,39 @@ for (const s of stairs) {
     const inside = x > px0 && x < px1 && y > py0 && y < py1 && pit.points.length > 0;
     check(player.y > -0.1 && !inside, `garden pit: ${what}, the rail holds`, `stopped at (${x.toFixed(2)}, ${y.toFixed(2)}), y ${player.y.toFixed(2)}`);
   }
+}
+
+// ---- the false wall (src/engine/false-wall.ts): drawn on both sides, but it never stops the player; the nav grid --
+// treats it as a wall (nobody walks or sees through), and walking into it from either side is what the runtime catches
+{
+  const { fi, x, y0, y1 } = FALSE_WALL;
+  const y = (y0 + y1) / 2;
+  place(x - 2, y, fi * FLOOR_HEIGHT);
+  settle();
+  const east = walkTo(x + 1.5, y, 5);
+  check(east && player.x > x + 1, "false wall: walks through it from the hall", `stopped at x ${player.x.toFixed(2)}`);
+  const west = walkTo(x - 2, y, 5);
+  check(west && player.x < x - 1, "false wall: and back from the secret hallway", `stopped at x ${player.x.toFixed(2)}`);
+  const faces = { east: 0, west: 0 };
+  gltf.scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || (o.material as THREE.Material).name !== "falsewall") return;
+    const n = o.geometry.attributes.normal;
+    const p = o.geometry.attributes.position;
+    for (let k = 0; k < n.count; k++) {
+      if (Math.abs(p.getX(k) - x) > 1e-3 || p.getZ(k) > -y0 + 1e-3 || p.getZ(k) < -y1 - 1e-3) continue;
+      if (n.getX(k) > 0.9) faces.east++;
+      if (n.getX(k) < -0.9) faces.west++;
+    }
+  });
+  check(faces.east > 0 && faces.west > 0, "false wall: drawn, facing both sides", `${faces.west} vertices facing the hall, ${faces.east} the secret hallway`);
+  const nav = NavGrid.fromData(JSON.parse(readFileSync("public/models/nav.json", "utf8")) as NavData);
+  check(!nav.sees(fi, x - 2, y, x + 2, y), "false wall: blocks sight on the nav grid");
+  // straight through it is 4 m; any way round (the bathroom stub and the secret door) is far longer
+  const route = nav.findPath(fi, x - 2, y, x + 2.5, y);
+  let length = 0;
+  route?.reduce(([ax, ay], [bx, by]) => ((length += Math.hypot(bx - ax, by - ay)), [bx, by]), [x - 2, y]);
+  check(!route || length > 8, "false wall: nobody's path goes through it", route ? `the way round is ${length.toFixed(1)} m` : "no path");
+  check(crossedFalseWall(fi, x - 0.5, x - 0.1, y) === 1 && crossedFalseWall(fi, x + 0.5, x + 0.1, y) === -1 && crossedFalseWall(fi, x - 0.5, x - 0.1, y0 - 0.5) === 0 && crossedFalseWall(fi - 1, x - 0.5, x - 0.1, y) === 0, "false wall: walking into it is caught, from either side, only along it and on its floor");
 }
 
 // ---- the cinema stand's stage (src/engine/stage.ts): up its steps between the queue posts, and back down ----

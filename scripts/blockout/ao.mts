@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { CELL, NX, NY, SOLIDC, EMPTY } from "./config.mts";
 import { floors, kindAt, outsideMask } from "./grid.mts";
+import { FALSE_WALL } from "../../src/engine/false-wall.ts";
 
 // Baked ambient occlusion for floors and ceilings. The shell's floors are a few huge quads, so per-vertex AO
 // would need the whole mall subdivided; a small map in plan space gives the same result at no geometry cost.
@@ -62,6 +63,31 @@ function png(width: number, height: number, gray: Uint8Array): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }
 
+/**
+ * The false wall (src/engine/false-wall.ts) stands between two floor cells, so the grid has no solid there. The cells
+ * within reach of it on each side are baked again as if everything across it, along its span, were solid, so its foot
+ * darkens like any wall's and it does not give itself away.
+ */
+function falseWallAO(solid: Uint8Array, occ: Float32Array) {
+  const line = Math.round(FALSE_WALL.x / CELL); // cells i < line are west of it
+  const j0 = Math.floor(FALSE_WALL.y0 / CELL);
+  const j1 = Math.ceil(FALSE_WALL.y1 / CELL);
+  for (const side of [-1, 1]) {
+    const mask = solid.slice();
+    for (let j = j0; j < j1; j++)
+      for (let k = 0; k < RADIUS; k++) {
+        const i = side < 0 ? line + k : line - 1 - k; // the far side, as seen from this one
+        if (i >= 0 && i < NX) mask[j * NX + i] = 1;
+      }
+    const again = occlusion(mask);
+    for (let j = Math.max(0, j0 - RADIUS); j < Math.min(NY, j1 + RADIUS); j++)
+      for (let k = 0; k < RADIUS; k++) {
+        const i = side < 0 ? line - 1 - k : line + k; // this side
+        if (i >= 0 && i < NX && !solid[j * NX + i]) occ[j * NX + i] = Math.max(occ[j * NX + i], again[j * NX + i]);
+      }
+  }
+}
+
 /** Writes the map. Image row f * NY + j is floor f, plan row j (the texture is loaded with flipY off, so row 0 is v = 0). */
 export function bakeAO() {
   const height = floors.length * NY;
@@ -72,6 +98,7 @@ export function bakeAO() {
     const outside = outsideMask(f);
     for (let c = 0; c < solid.length; c++) solid[c] = f.cls[c] === SOLIDC || (f.cls[c] === EMPTY && !outside[c]) ? 1 : 0;
     const occ = occlusion(solid);
+    if (fi === FALSE_WALL.fi) falseWallAO(solid, occ);
     for (let j = 0; j < NY; j++)
       for (let i = 0; i < NX; i++) {
         const well = STAIR_KINDS.has(kindAt(f, i, j)) ? STAIR_WELL : 0;
