@@ -216,6 +216,13 @@ export const BRANDS: Brand[] = [
     menu: [["PUPUSAS", [["Revuelta", 1250], ["Queso con loroco", 1350], ["Frijol con queso", 1150], ["Chicharrón", 1250]]], ["TÍPICOS", [["Tamal de cerdo", 1650], ["Tamal de pollo", 1550], ["Enchiladas x2", 1950], ["Plátano con crema", 1650]]], ["BEBIDAS", [["Horchata", 1150], ["Tamarindo", 1050], ["Café chorreado", 850], ["Agua dulce", 850]]]],
     slogan: "Hechas a mano",
   },
+  // the walk-in sub shop on floor 2 (the small open restaurant by the secret door; scripts/kit/pieces.mts, walkin_*)
+  {
+    id: "submarino", name: "EL SUBMARINO", tag: "SUBS ARMADOS A SU GUSTO", kitchen: "subs", icon: "sub",
+    main: "#0d3b66", accent: "#f4a259", ink: "#fdf6e3", light: "#fdf6e3", type: "bold", pattern: "waves", body: "rest_blue", tile: "rest_blue",
+    menu: [["SUBS 15 CM", [["Jamón y queso", 2650], ["Pollo teriyaki", 3250], ["Albóndigas", 3150], ["Atún", 2950]]], ["SUBS 30 CM", [["Jamón y queso", 4450], ["Pollo teriyaki", 5250], ["Albóndigas", 5150], ["El Submarino", 5950]]], ["COMBOS", [["Hacelo combo", 1650], ["Galleta", 650], ["Papas tostadas", 850], ["Refresco", 1050]]]],
+    slogan: "Armado a su gusto",
+  },
 ];
 
 const SANS = "Helvetica Neue, Helvetica, Arial, sans-serif";

@@ -220,6 +220,16 @@ The routes and the 3 m width are my choices, within what Augusto picked. The hal
 
 The floor 2 secret hallway used to end against a closed restaurant block. The south end of that block (x 45 to 57, y 1 to 7, 12 by 6 m) is now a **small open restaurant**: a walkable room with its east side open to the food court. It joins the secret hallway (west end, y 1 to 4) to the food court. The rest of the block (y 7 to 30) stays closed. Added by Augusto's request; size cut down at his request (first draft was 12 by 12 m).
 
+**The sub shop (decided by Augusto, 2026-12-13: a sandwich joint where you walk the line, counter east to west to a register in an L, the secret door behind the register, a couple of tables in front, the player walks behind the counter to reach the door).** Its brand, El Submarino ("Subs armados a su gusto", navy and orange), is my proposal. The pieces (`walkin_*` in `scripts/kit/pieces.mts`, placed by `docs/floorplans/props.json`):
+
+- **The line** (x 47.9 to 55.1, y 2.85 to 3.95, its front to the north): bread baskets and sauce bottles at the east end, a cold case of meats and cheeses, then vegetables under a sneeze guard, with a tray rail along the customer's side.
+- **The register** (x 47 to 47.9, y 2.85 to 6.95): the L turns north here and runs to the north wall, so customers can't walk round it. It holds the till, the card reader, chips, a tip jar and a cookie case. The secret door (x 45, y 1 to 4) is behind it.
+- **The back counter** (y 1 to 1.66, along the south glass): cupboards, a bread cabinet, the toaster oven and a microwave. The menu boards hang over it from the ceiling, facing the customers.
+- **The staff aisle:** 1.2 m wide, between the back counter and the line. It is the only way to the door, entered from the food court at the line's east end.
+- **The rest:** a drinks cooler behind the register, north of the door and clear of its swing. The sign is on the soffit over the room's open side. Two table sets stand in front of the line.
+- **Walls:** the room's north wall is now plain (it showed restaurant glass into the solid block).
+- **My choices, to check:** the brand, the cooler, the aisle's width, and the cost: the five pieces add about 950 KB to the download (the line alone is 320 KB).
+
 ## The middle cut (v3, decided by Augusto)
 
 Walking the blockout, the atriums felt too wide. A 12 m band, north to south, is cut out of the middle of the whole building on all three floors (x 66 to 78, about a third of the old 39 m atrium, kept on the 3 m grid). Everything east of the band moved 12 m west. This supersedes the x values given above for everything east of x 66.
