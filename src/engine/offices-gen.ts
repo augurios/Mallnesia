@@ -203,13 +203,14 @@ export function wellOf(seed: number, gx: number, gy: number): Well | null {
   // the pod: a round balcony hung in one corner of the void, touching both its sides
   const corner = Math.floor(rand() * 4);
   const r = 0.95;
-  const px = corner % 2 ? hole.x1 - r - 0.1 : hole.x0 + r + 0.1;
-  const py = corner >= 2 ? hole.y1 - r - 0.1 : hole.y0 + r + 0.1;
+  const px = corner % 2 ? hole.x1 - r : hole.x0 + r;
+  const py = corner >= 2 ? hole.y1 - r : hole.y0 + r;
   return { cell: { x0, x1: x0 + CELL, y0, y1: y0 + CELL }, hole, pod: { x: px, y: py, r } };
 }
 
-/** The ceiling panels of one cell on one storey (two per cell; in a well cell they hang over the walkway). */
-function cellLights(seed: number, gx: number, gy: number, storey: number, well: Well | null): OfficeLight[] {
+/** The ceiling panels of one cell on one storey (two per cell; in a well cell they hang over the walkway). The storeys seen
+ * through a well are the same floor repeated, panels included: a panel is on, flickering or dead on every storey alike. */
+export function cellLights(seed: number, gx: number, gy: number, storey: number, well: Well | null): OfficeLight[] {
   const cxm = gx * CELL + CELL / 2;
   const cym = gy * CELL + CELL / 2;
   const off = well ? (CELL + OFFICES.VOID) / 4 : 2; // the walkway's middle, or a quarter of the room
@@ -218,7 +219,7 @@ function cellLights(seed: number, gx: number, gy: number, storey: number, well: 
     { x: cxm + off, y: cym },
   ];
   return spots.map((s, k) => {
-    const u = unit(seed, 41 + k, gx * 31 + storey, gy);
+    const u = unit(seed, 41 + k, gx * 31, gy);
     const state: LightState = u < OFFICES.LIGHT_ON ? "on" : u < OFFICES.LIGHT_ON + OFFICES.LIGHT_FLICKER ? "flicker" : "dead";
     return { x: s.x, y: s.y, storey, state, alongX: false };
   });

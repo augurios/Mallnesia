@@ -1,10 +1,11 @@
 // Office level test: the generator (src/engine/offices-gen.ts): the same chunk from the same seed, chunks that agree on
 // their borders, a maze where every cell can be reached and that a body can really walk, railed light wells, and an
-// arrival with a wall behind and a way on in front.
+// arrival with a wall behind and a way on in front; the exit door; and the baked light (src/engine/offices-bake.ts).
 // Run: npm run test:offices
 import { ARRIVAL, EXIT_DOOR, OFFICES, OfficeWorld, atExitDoor, chunkAt, edgeKind, exitFaces, lineClear, officeChunk, pickExit, wellOf, type ExitSpot } from "../src/engine/offices-gen.ts";
 import { resolveGarage } from "../src/engine/garage-gen.ts";
 import { rng } from "../src/engine/rng.ts";
+import { TILE, bakeChunk, sampleTile } from "../src/engine/offices-bake.ts";
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -247,6 +248,50 @@ check("it is in chunk (0, 0)", chunkAt(ARRIVAL.x, ARRIVAL.y).join() === "0,0");
     if (!ok) unreachable++;
   }
   check("a body can walk from the arrival to the door (30 draws)", unreachable === 0, `${unreachable} unreachable`);
+}
+
+// the baked light (offices-bake.ts): deterministic, dark by the walls, lit under a panel, stopped by walls, seamless
+{
+  const a = bakeChunk(SEED, 0, 0);
+  check("a chunk bakes the same twice", Buffer.compare(Buffer.from(a.data), Buffer.from(bakeChunk(SEED, 0, 0).data)) === 0);
+  const t0 = performance.now();
+  for (let k = 1; k <= 8; k++) bakeChunk(SEED, k, -k);
+  const ms = (performance.now() - t0) / 8;
+  check("a bake is quick (it runs as a chunk streams in)", ms < 20, `${ms.toFixed(1)} ms`);
+  const c = officeChunk(SEED, 0, 0);
+  const whole = c.segs.filter((s) => s.kind === "wall" && (s.axis === "y" ? s.x0 > 0 && s.x0 < CHUNK : s.y0 > 0 && s.y0 < CHUNK));
+  const s = whole[0];
+  const at = (d: number) => (s.axis === "y" ? sampleTile(a, s.x0 + d, s.y0 + CELL / 2) : sampleTile(a, s.x0 + CELL / 2, s.y0 + d));
+  check("the floor darkens at the foot of a wall", at(0.2).ao < 0.55 && at(-0.2).ao < 0.55, `${at(0.2).ao.toFixed(2)}`);
+  check("and not 2 m out", at(2.2).ao > 0.95 && at(-2.2).ao > 0.95);
+  const on = c.lights.find((l) => l.storey === 0 && l.state === "on")!;
+  check("a working panel lights the floor under it", sampleTile(a, on.x, on.y).steady > 0.8, `${sampleTile(a, on.x, on.y).steady.toFixed(2)}`);
+  // walls stop the light: over many whole walls, some are bright on one side and dark on the other (if light went
+  // through, both sides would match)
+  let split = 0;
+  for (let cy = -3; cy <= 3; cy++)
+    for (let cx = -3; cx <= 3; cx++) {
+      const t = bakeChunk(SEED, cx, cy);
+      for (const w of officeChunk(SEED, cx, cy).segs) {
+        if (w.kind !== "wall" || (w.axis === "y" ? w.x0 === cx * CHUNK : w.y0 === cy * CHUNK)) continue;
+        const l = (d: number) => {
+          const p = w.axis === "y" ? sampleTile(t, w.x0 + d, w.y0 + CELL / 2) : sampleTile(t, w.x0 + CELL / 2, w.y0 + d);
+          return p.steady + p.flicker[0] + p.flicker[1];
+        };
+        if (Math.max(l(0.4), l(-0.4)) > 0.3 && Math.min(l(0.4), l(-0.4)) < 0.02) split++;
+      }
+    }
+  check("walls stop the panels' light (bright one side, dark the other)", split > 10, `${split} walls`);
+  // neighbouring tiles meet without a seam: the step across the border is like a step inside a tile
+  const b = bakeChunk(SEED, 1, 0);
+  let border = 0;
+  let inner = 0;
+  for (let j = 0; j < TILE; j++)
+    for (let ch = 0; ch < 4; ch++) {
+      border += Math.abs(a.data[(j * TILE + TILE - 1) * 4 + ch] - b.data[j * TILE * 4 + ch]);
+      inner += Math.abs(a.data[(j * TILE + TILE - 2) * 4 + ch] - a.data[(j * TILE + TILE - 1) * 4 + ch]);
+    }
+  check("neighbouring tiles agree at their border", border <= inner * 1.5 + TILE * 4, `step ${(border / TILE).toFixed(1)} vs ${(inner / TILE).toFixed(1)} inside`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall good");

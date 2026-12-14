@@ -203,11 +203,14 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "false_wall_hall", floor: 3, x: 99, y: 162, yaw: 270, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
   { name: "false_wall_corner", floor: 3, x: 103.5, y: 156.5, yaw: 315, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
   // the false wall (src/engine/false-wall.ts): walked into from the hall (?autowalk=1 holds W), the player is in the offices
-  { name: "false_wall_through", floor: 3, x: 107.3, y: 162, yaw: 270, pitch: 0, extra: "&stats=1&forcerun=1&autowalk=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "false_wall_through", floor: 3, x: 107.6, y: 162, yaw: 270, pitch: 0, extra: "&stats=1&forcerun=1&autowalk=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "offices_corridor", floor: 1, x: 0.8, y: 4, yaw: 270, pitch: 0, extra: "&area=offices" },
   { name: "offices_well_down", floor: 1, x: 44, y: -0.9, yaw: 180, pitch: -38, extra: "&area=offices" },
   { name: "offices_exit", floor: 1, x: 4, y: 14.5, yaw: 180, pitch: 0, extra: "&area=offices&exitseed=7&exitnear=1" },
   { name: "offices_well_up", floor: 1, x: 44, y: -0.9, yaw: 180, pitch: 40, extra: "&area=offices" },
+  // close up where flicker showed before (coplanar faces): a doorway's foot (casing, skirting, threshold) and a corner post
+  { name: "offices_doorway_foot", floor: 1, x: 9.0, y: 9.2, yaw: 208, pitch: -35, extra: "&area=offices&flash=1" },
+  { name: "offices_corner", floor: 1, x: 14.5, y: 6.5, yaw: 315, pitch: -12, extra: "&area=offices&flash=1" },
   { name: "atrium_floor2", floor: 2, x: 48, y: 100, yaw: 270, pitch: 0 },
   // lit up (ambient) to judge shapes, not the night look
   { name: "bridge_from_floor3", floor: 3, x: 48.5, y: 126, yaw: 320, pitch: -28, extra: "&ambient=30&fov=80" },

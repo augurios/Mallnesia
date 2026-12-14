@@ -1054,6 +1054,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     mallClip.constant = beyond ? -0.16 : 1e6; // (just outside the garage's west wall, whose outer face is at -0.15)
     if (blockout) blockout.visible = shown;
     if (props) props.group.visible = shown;
+    escView.group.visible = shown; // (the escalators were drawn in the garage and the offices too: 38k triangles for nothing)
     if (noiseWorld) noiseWorld.object.visible = shown;
     sky.mesh.visible = inMall;
     notesView.object.visible = inMall;
