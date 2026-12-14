@@ -38,6 +38,8 @@ import {
   type GarageLayout,
 } from "./garage-gen";
 import { createGarageView, type GarageView } from "./garage-view";
+import { ARRIVAL as OFFICE_ARRIVAL, OFFICES, OfficeWorld, chunkAt, type Rect } from "./offices-gen";
+import { createOfficesView, type OfficesView } from "./offices-view";
 import { CAMERAS, Monitoring, SECURITY, consoleInReach } from "./security";
 import { createSecurityView } from "./security-view";
 import { NOTES, hideNote, noteInReach, type Note } from "./notes";
@@ -513,7 +515,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   // floor-2 secret door) is in view, the world swaps to the real garage with the same view and the maze appears beyond
   // the doorways. The way back mirrors it: after the payphone, walking into the first column swaps back to the mall.
   // Debug key P and ?area=garage still enter with a fade, standing at the south opening.
-  let area: "mall" | "garage" = "mall";
+  let area: "mall" | "garage" | "offices" = "mall";
   // `gapWalls`: the doorways from the first column to the second, which the mall walls up and opens while nobody looks
   // (`gapClosed`); `solid` is what the player collides with (the layout's boxes and the closed doorways).
   // Each of the six strip openings (2 x 3 floors) has its own garage (`entranceSeed`), built when first needed; `garage` is
@@ -548,6 +550,17 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   let girlAtPending = params.has("girlat");
   let ringTimer = 0;
   let startInGarage = params.get("area") === "garage" || params.get("area") === "ramp"; // debug: ?area=garage (or ramp: up a ramp, see enterRampMap) starts there, once everything has loaded
+  // The office level (offices-gen.ts, offices-view.ts): an endless maze of office corridors, a level of its own like the
+  // garage, built chunk by chunk around the player. The layout seed is fixed (?offseed=random or a number changes it).
+  // `officesFrom` is where the player came in from, so the way out brings them back there. Debug: key L (with a fade) and
+  // ?area=offices (then ?x ?y ?yaw in office coordinates).
+  const officeSeedParam = params.get("offseed");
+  const officeSeed = officeSeedParam === "random" ? Math.floor(Math.random() * 1e9) : Number.isFinite(parseInt(officeSeedParam ?? "", 10)) ? parseInt(officeSeedParam ?? "", 10) : OFFICES.SEED;
+  let offices: { world: OfficeWorld; view: OfficesView } | null = null;
+  let officesFrom = { floor: 0, x: 0, y: 0, yaw: 0 };
+  /** The collision boxes around the player in the offices, kept until they move to another chunk. */
+  let officeBoxes: { key: string; boxes: Rect[] } = { key: "", boxes: [] };
+  let startInOffices = params.get("area") === "offices";
   // The black of a fail (caught, fainted): a plain overlay, so it works on every quality preset, under the HUD text (z-index 5).
   const blackout = document.createElement("div");
   blackout.style.cssText = "position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:2";
@@ -600,7 +613,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       return;
     }
     const t0 = performance.now();
-    const asleep = [shadowView.object, guardView.object, girlView.object, screensView.object, ...(garage ? [garage.view.group] : [])].filter((o) => !o.visible);
+    const asleep = [shadowView.object, guardView.object, girlView.object, screensView.object, ...(garage ? [garage.view.group] : []), ...(offices ? [offices.view.group] : [])].filter((o) => !o.visible);
     asleep.forEach((o) => (o.visible = true));
     // A loose chair and a bin of each kind: they are plain meshes, a different shader variant from the instanced kit pieces.
     const mute = { onImpact: () => {}, onScrape: () => {}, walkable: () => true };
@@ -775,6 +788,20 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           return null;
         }
       })();
+      offices = (() => {
+        try {
+          // built hidden around the arrival at load, so going in costs nothing and its shaders are in the warm-up
+          const world = new OfficeWorld(officeSeed);
+          const view = createOfficesView(world);
+          view.group.visible = false;
+          view.stream(OFFICE_ARRIVAL.x, OFFICE_ARRIVAL.y);
+          scene.add(view.group);
+          return { world, view };
+        } catch (err) {
+          console.error("Could not build the office level", err);
+          return null;
+        }
+      })();
       await guardIn;
       await securityIn;
       await girlIn;
@@ -901,6 +928,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const restore = (slot: SaveSlot): boolean => {
     const saved = store.read(slot);
     if (!saved || saved.area !== "mall") return false; // the garage is its own level, not built yet
+    leaveLevel(); // a load from the pause menu in the garage or the offices comes back to the mall
     hiding.reset();
     guardScene?.finish(); // a load is not the opening
     dismissGirl();
@@ -991,13 +1019,13 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     screenOn = null;
   };
 
-  /** Shows one area and hides the other. */
-  const showArea = (next: "mall" | "garage") => {
+  /** Shows one area and hides the others. */
+  const showArea = (next: "mall" | "garage" | "offices") => {
     area = next;
     const inMall = next === "mall";
     // a garage reached by a ramp has the mall outside its exit doorway: the mall is drawn in the garage's frame (the half
     // turn that `garageToStrip` is), clipped at the doorway, so going out is the same place the whole way
-    const beyond = !inMall && !!garage?.layout.arrival;
+    const beyond = next === "garage" && !!garage?.layout.arrival;
     const shown = inMall || beyond;
     if (beyond) {
       const o = garageToStrip(stripEntry.e, 0, 0);
@@ -1024,7 +1052,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       shadowView.object.visible = false;
       guardView.update(0, 0, 0, 0, false, "idle", 0);
     }
-    if (garage) garage.view.group.visible = !inMall;
+    if (garage) garage.view.group.visible = next === "garage";
+    if (offices) offices.view.group.visible = next === "offices";
     if (strip) strip.group.visible = inMall;
   };
   /**
@@ -1245,6 +1274,33 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     showArea("mall");
     sanity.setDrain("garage", 0);
   };
+  /** Into the office level, at its arrival (a wall behind, facing on), remembering where in the mall the player came from. */
+  const enterOffices = (from: { floor: number; x: number; y: number; yaw: number }) => {
+    if (!offices) return;
+    guardScene?.finish();
+    opening = "skip";
+    hiding.reset();
+    shadow?.reset(60);
+    officesFrom = from;
+    offices.view.stream(OFFICE_ARRIVAL.x, OFFICE_ARRIVAL.y); // (already built at load, unless the player wandered far last time)
+    showArea("offices");
+    floor = 0;
+    player.set(OFFICE_ARRIVAL.x, 0, -OFFICE_ARRIVAL.y);
+    yaw = headingToYaw(OFFICE_ARRIVAL.heading);
+    pitch = 0;
+    velocity.set(0, 0);
+    walk.fallSpeed = 0;
+    eyeY = NaN;
+  };
+  const leaveOffices = () => {
+    if (area !== "offices") return;
+    showArea("mall");
+  };
+  /** Back to the mall from whatever level the player is in. */
+  const leaveLevel = () => {
+    leaveGarage();
+    leaveOffices();
+  };
 
   /**
    * On the way out the mall puts her on the walk ahead: 9 to 18 m along it, 1.8 to 3 m off to one side, where the player
@@ -1354,10 +1410,20 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       enterGarage();
       return;
     }
+    if (fail.reason === "to_offices") {
+      enterOffices({ floor, x: player.x, y: -player.z, yaw });
+      return;
+    }
+    if (fail.reason === "from_offices") {
+      // back where the player came in from
+      leaveOffices();
+      placePlayer(officesFrom.floor, officesFrom.x, officesFrom.y, officesFrom.yaw);
+      return;
+    }
     // being caught or fainting loses him: the mall takes him, and he is back on his rounds later, elsewhere
     rounds.reset(rounds.phase === "absent" ? rounds.away : ROUNDS.TAKEN_DELAY[0]);
     escortFlicker = 0;
-    leaveGarage(); // anything else brings the player back to the mall
+    leaveLevel(); // anything else brings the player back to the mall
     if (fail.reason === "to_mall") {
       // (debug key P) back through the opening the player came in by, just inside the mall, facing east
       placePlayer(stripEntry.floor, stripEntry.e.x + GARAGE_EXIT_INSIDE, stripEntry.e.y, headingToYaw(0));
@@ -1417,9 +1483,13 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       }
     }
     if (e.code === "KeyG" && !e.repeat && locked) fail.trigger("faint"); // debug: faint now (the same thing running out of sanity does)
-    if (e.code === "KeyP" && !e.repeat && locked && garage) {
+    if (e.code === "KeyP" && !e.repeat && locked && garage && area !== "offices") {
       // debug: to the garage and back, with a fade
       fail.trigger(area === "mall" ? "to_garage" : "to_mall");
+    }
+    if (e.code === "KeyL" && !e.repeat && locked && offices && area !== "garage") {
+      // debug: to the office level and back, with a fade
+      fail.trigger(area === "mall" ? "to_offices" : "from_offices");
     }
     if (fail.locked) return; // going down or black: nothing else works
     if (monitoring.active && !e.repeat) {
@@ -1435,7 +1505,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       if (monitoring.active) stopMonitoring();
       else if (reading) closeNote();
       else if (hiding.state === "in") hiding.leave();
-      else if (!hiding.active) {
+      else if (!hiding.active && area === "mall") {
         const atConsole = area === "mall" && consoleInReach(player.x, -player.z, floor, yawToHeading(yaw));
         const note = area === "mall" && !atConsole ? noteInReach(NOTES, player.x, -player.z, floor, yawToHeading(yaw)) : null;
         const spot = note || atConsole ? null : hiding.usable(player.x, -player.z, floor, yawToHeading(yaw));
@@ -1614,6 +1684,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         const [gx, gy] = resolveGarage(garage.solid, player.x, -player.z, PLAYER_RADIUS);
         player.x = gx;
         player.z = -gy;
+      } else if (area === "offices" && offices) {
+        const [cx, cy] = chunkAt(player.x, -player.z);
+        if (officeBoxes.key !== `${cx},${cy}`) officeBoxes = { key: `${cx},${cy}`, boxes: offices.world.boxesNear(player.x, -player.z) };
+        const [ox, oy] = resolveGarage(officeBoxes.boxes, player.x, -player.z, PLAYER_RADIUS);
+        player.x = ox;
+        player.z = -oy;
       } else {
         walk.collide();
         // inside the strip the dressing (walls, columns, cars) is solid too: the garage's own boxes, turned into the mall's frame
@@ -1651,7 +1727,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       doors.collide(player, PLAYER_RADIUS, floor); // also when a door closes on a player who is standing still
     } else {
       floor = 0;
-      player.y = garage ? rampHeight(garage.layout, player.x, -player.z) : 0; // up a ramp, the floor rises
+      player.y = area === "garage" && garage ? rampHeight(garage.layout, player.x, -player.z) : 0; // up a garage ramp, the floor rises
     }
     if (area === "mall" && atrium.update(player.x, -player.z) === "entered") {
       // entering the atrium is the auto-save: the checkpoint the player returns to after being caught (leaving saves nothing)
@@ -1748,6 +1824,22 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         p.view.group.visible = Math.abs(player.y - p.floor * FLOOR_HEIGHT) < FLOOR_HEIGHT;
         if (p.view.group.visible) p.view.update(now / 1000);
       }
+    if (startInOffices && offices && warmDone) {
+      startInOffices = false;
+      enterOffices({ floor, x: player.x, y: -player.z, yaw });
+      if (params.has("x") && params.has("y")) {
+        // debug (screenshots): ?x ?y ?yaw ?pitch place the player in the offices, in office plan coordinates
+        player.set(num("x", 0), 0, -num("y", 0));
+        yaw = THREE.MathUtils.degToRad(num("yaw", 0));
+        pitch = THREE.MathUtils.degToRad(num("pitch", 0));
+        offices.view.stream(player.x, -player.z);
+      }
+    }
+    // The office level: the chunks around the player are built as they walk (one a frame), the far ones dropped.
+    if (area === "offices" && offices) {
+      offices.view.stream(player.x, -player.z, 1);
+      offices.view.update(now / 1000);
+    }
     if (rampPrep && area !== "garage") dropPrep(); // left the garage some other way (the strip, a fail's respawn)
     if (area === "garage" && garage) {
       const lay = garage.layout;
@@ -1861,7 +1953,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const escorting = rounds.phase === "escort";
     sanity.recovers = !escorting;
     sanity.setDrain("escort", escorting ? ESCORT.DRAIN : 0);
-    sanity.update(dt, flashOn || (area === "garage" && garage ? litByTube(garage.layout, player.x, -player.z) : false) ? 1 : 0);
+    const levelLit = area === "garage" && garage ? litByTube(garage.layout, player.x, -player.z) : area === "offices" && offices ? offices.world.litAt(player.x, -player.z) : false;
+    sanity.update(dt, flashOn || levelLit ? 1 : 0);
     const shadowPresence = shadow && area === "mall" && shadow.state !== "absent" ? shadow.fade : 0;
     music?.update(sanity.level, shadowPresence, shadow?.hunting ?? false, dt);
     if (sanity.level <= 0 && dt > 0) fail.trigger("faint"); // out of sanity anywhere: faint (ignored while a fail is already under way)
@@ -2194,7 +2287,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       const prompt: PlayerStatus["prompt"] =
         monitoring.active || reading
           ? "close"
-          : area === "garage"
+          : area !== "mall"
             ? null
             : consoleInReach(player.x, -player.z, floor, heading) && !hiding.active
               ? "monitor"
@@ -2255,7 +2348,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       applyQuality();
     },
     save() {
-      if (hunted() || area === "garage") return "blocked"; // a save in the garage would come back in the mall
+      if (hunted() || area !== "mall") return "blocked"; // a save in the garage or the offices would come back in the mall
       return store.write("manual", snapshot()) ? "saved" : "unsaved";
     },
     load: restore,

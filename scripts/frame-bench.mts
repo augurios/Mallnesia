@@ -42,6 +42,8 @@ const VIEWS: { name: string; q: string }[] = [
   { name: "long_hall", q: "floor=2&x=48&y=100&yaw=0" },
   { name: "flashlight", q: "floor=1&x=30&y=80&yaw=0&flash=1" },
   { name: "garage", q: "area=garage" },
+  { name: "offices", q: "area=offices" },
+  { name: "offices_well", q: "area=offices&x=44&y=-0.9&yaw=180&pitch=-20" },
 ];
 
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".glb": "model/gltf-binary", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".ogg": "audio/ogg" };

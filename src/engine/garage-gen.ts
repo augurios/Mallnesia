@@ -21,6 +21,8 @@
  * (the garage's west wall, with its stairwell door, is the strip's east wall, the opening in it; the garage's east
  * is the strip's west). The entry cell sits at the opening, so the block runs from y - 30 to y + 18.
  */
+import { rng } from "./rng.ts";
+
 export interface GarageEntrance {
   id: "strip_north" | "strip_south";
   x: number;
@@ -332,16 +334,6 @@ export interface GarageLayout {
   deadEnds: [number, number][];
   width: number;
   depth: number;
-}
-
-function rng(seed: number): () => number {
-  let s = seed | 0;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 /** Level signs along the way: the first looks right, then the numbers go wrong. */
@@ -782,8 +774,8 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   };
 }
 
-/** Pushes a circle out of every box it overlaps (a few passes, so a corner settles). Returns the new position. */
-export function resolveGarage(boxes: Box[], x: number, y: number, radius: number): [number, number] {
+/** Pushes a circle out of every box it overlaps (a few passes, so a corner settles). Returns the new position. Any plan rectangles do (the office level uses it too). */
+export function resolveGarage<B extends Pick<Box, "x0" | "x1" | "y0" | "y1">>(boxes: readonly B[], x: number, y: number, radius: number): [number, number] {
   for (let pass = 0; pass < 4; pass++) {
     let moved = false;
     for (const b of boxes) {

@@ -196,6 +196,11 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "garage_gate_open", floor: 1, x: 76, y: 2.2, yaw: 270, pitch: 0, extra: "&area=garage&garagestage=2&shadow=off&guard=off&noise=off&ambient=3" },
   { name: "main_doors_far", floor: 1, x: 81, y: 120, yaw: 180, pitch: 0, extra: "&exit=main&forcerun=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "main_doors_idle", floor: 1, x: 80, y: 30, yaw: 180, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  // the office level (?area=offices; x, y in office coordinates): the arrival corridor, and the light well east of it,
+  // looking down and up the stacked galleries
+  { name: "offices_corridor", floor: 1, x: 0.8, y: 4, yaw: 270, pitch: 0, extra: "&area=offices" },
+  { name: "offices_well_down", floor: 1, x: 44, y: -0.9, yaw: 180, pitch: -38, extra: "&area=offices" },
+  { name: "offices_well_up", floor: 1, x: 44, y: -0.9, yaw: 180, pitch: 40, extra: "&area=offices" },
   { name: "atrium_floor2", floor: 2, x: 48, y: 100, yaw: 270, pitch: 0 },
   // lit up (ambient) to judge shapes, not the night look
   { name: "bridge_from_floor3", floor: 3, x: 48.5, y: 126, yaw: 320, pitch: -28, extra: "&ambient=30&fov=80" },
