@@ -29,9 +29,16 @@ export const WATCH = {
   STOP_DISTANCE: 2.6,
   /** One further than this is removed (when out of sight). */
   FAR: 70,
-  /** Sanity lost per second for each watcher the player can see within SEEN_RANGE meters. */
-  DRAIN: 0.008,
+  /** Like the girl's (girl.ts): sanity lost the moment each one is first seen, and per second for each one in view
+   *  within SEEN_RANGE meters: DRAIN_FAR at SEEN_RANGE, rising (squared) to DRAIN_NEAR at NEAR_DIST and closer. NEAR_DIST
+   *  is a little past STOP_DISTANCE, so one that has crept up on the player costs the most. */
+  FIRST_SIGHT: 0.03,
+  DRAIN_FAR: 0.012,
+  DRAIN_NEAR: 0.07,
+  NEAR_DIST: 3,
   SEEN_RANGE: 25,
+  /** On the security feeds distance means nothing: a flat cost per watcher on screen. */
+  FEED_DRAIN: 0.008,
   REPATH: 1.5,
   /** Some sit instead, on a food court chair or a bench: this share of new ones, when there is a free seat out of sight. */
   SEATED_CHANCE: 0.4,
@@ -50,6 +57,12 @@ export const WATCH = {
    *  it dissolves in OMEN.FADE_OUT seconds. */
   HINT_NEAR: 12,
 };
+
+/** Sanity per second for one watcher in view at `distance` (m): grows as the player gets closer, like the girl's. */
+export function watcherDrain(distance: number): number {
+  const prox = Math.min(1, Math.max(0, (WATCH.SEEN_RANGE - distance) / (WATCH.SEEN_RANGE - WATCH.NEAR_DIST)));
+  return WATCH.DRAIN_FAR + (WATCH.DRAIN_NEAR - WATCH.DRAIN_FAR) * prox * prox;
+}
 
 /** A place to sit: the hips' plan point, the heading the sitter faces, the seat's height above the floor. */
 export interface Seat {
@@ -109,6 +122,10 @@ export interface Watcher {
   frozen: boolean;
   /** True when it is in view and within SEEN_RANGE (it costs sanity). */
   seen: boolean;
+  /** Distance to the player (m) at the last update: the closer, the more it costs. */
+  dist?: number;
+  /** Set once it has been seen: its first-sight cost is paid. */
+  struck?: boolean;
   path: Pt[];
   repath: number;
   /** Set when it sits: the seat it is on. A seated one never walks; it changes seats while nobody looks. */
@@ -166,9 +183,26 @@ export class Watchers {
     return a + this.rand() * (b - a);
   }
 
-  /** Sanity drain per second from the watchers the player is looking at. */
+  /** Sanity drain per second from the watchers the player is looking at, more the closer each one is. */
   get drain(): number {
-    return this.list.filter((w) => w.seen).length * WATCH.DRAIN;
+    let d = 0;
+    for (const w of this.list) if (w.seen) d += watcherDrain(w.dist ?? WATCH.SEEN_RANGE);
+    return d;
+  }
+
+  /** How many watchers were seen for the first time since the last call (each costs WATCH.FIRST_SIGHT once). */
+  takeFirstSights(): number {
+    const n = this.firstSights;
+    this.firstSights = 0;
+    return n;
+  }
+  private firstSights = 0;
+  private sighted(w: Watcher, dist: number) {
+    w.dist = dist;
+    if (w.seen && !w.struck) {
+      w.struck = true;
+      this.firstSights++;
+    }
   }
 
   clear() {
@@ -276,6 +310,7 @@ export class Watchers {
       const looked = ctx.observed(w.x, w.y);
       w.frozen = looked;
       w.seen = looked && dist <= WATCH.SEEN_RANGE;
+      this.sighted(w, dist);
       if (w.seat) {
         // seated: the body faces where the seat does, the head turns toward the player as far as a neck can
         w.facing = w.seat.heading;
@@ -358,6 +393,7 @@ export class Watchers {
       const looked = ctx.observed(w.x, w.y);
       w.frozen = true; // it never moves
       w.seen = looked && dist <= WATCH.SEEN_RANGE;
+      this.sighted(w, dist);
       if (w.seat) w.headTurn = Math.max(-WATCH.HEAD_TURN, Math.min(WATCH.HEAD_TURN, wrapAngle(toPlayer - w.seat.heading)));
       else w.facing = toPlayer;
     }
@@ -418,7 +454,7 @@ export class FeedWatchers {
 
   /** Sanity drain per second: the ones on the feed on screen. */
   get drain(): number {
-    return this.list.filter((w) => w.seen).length * WATCH.DRAIN;
+    return this.list.filter((w) => w.seen).length * WATCH.FEED_DRAIN;
   }
 
   /** The camera a watcher stands in front of. */

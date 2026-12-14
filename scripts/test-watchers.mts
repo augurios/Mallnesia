@@ -2,7 +2,7 @@
 // on the real mall. Run: npm run test:watchers   (the mall check needs npm run assets)
 import { existsSync, readFileSync } from "node:fs";
 import { NavGrid, type NavData } from "../src/engine/nav.ts";
-import { FEED, FeedWatchers, WATCH, Watchers, seatsFromProps, targetCount, type FeedContext, type WatchContext } from "../src/engine/watchers.ts";
+import { FEED, FeedWatchers, WATCH, Watchers, seatsFromProps, targetCount, watcherDrain, type FeedContext, type WatchContext } from "../src/engine/watchers.ts";
 import { CAMERAS } from "../src/engine/security.ts";
 
 let failed = 0;
@@ -30,6 +30,8 @@ function arena(nx: number, ny: number): NavGrid {
 const nav = arena(80, 40);
 const ctx = (over: Partial<WatchContext> = {}): WatchContext => ({ nav, px: 10.5, py: 20.5, floor: 0, sanity: 0.1, observed: () => false, ...over });
 
+check("drain grows as the player gets closer, like the girl's", watcherDrain(WATCH.SEEN_RANGE) === WATCH.DRAIN_FAR && Math.abs(watcherDrain(WATCH.STOP_DISTANCE) - WATCH.DRAIN_NEAR) < 1e-12 && watcherDrain(5) > watcherDrain(15) * 2);
+check("one that has crept up to its stop distance costs the most", WATCH.NEAR_DIST >= WATCH.STOP_DISTANCE);
 check("counts by sanity: none when calm, more as it falls", targetCount(1) === 0 && targetCount(0.7) === 1 && targetCount(0.5) === 2 && targetCount(0.3) === 3 && targetCount(0.05) === 4);
 
 {
@@ -66,7 +68,8 @@ check("counts by sanity: none when calm, more as it falls", targetCount(1) === 0
   for (let t = 0; t < 20; t += 1 / 30) w.update(1 / 30, ctx({ sanity: 0.5, observed: (x) => x === 30.5 }));
   const f = w.list.find((x) => x.id === 1)!;
   check("observed: it does not move at all", f.x === 30.5 && f.y === 20.5 && f.frozen);
-  check("and costs sanity while in view", f.seen && w.drain >= WATCH.DRAIN - 1e-12, `${w.drain.toFixed(4)}/s`);
+  check("and costs sanity while in view", f.seen && w.drain >= WATCH.DRAIN_FAR - 1e-12, `${w.drain.toFixed(4)}/s`);
+  check("seen once: one first-sight jolt, not one per frame", w.takeFirstSights() === 1 && w.takeFirstSights() === 0);
   // looked at, then not: it moves again
   for (let t = 0; t < 5; t += 1 / 30) w.update(1 / 30, ctx({ sanity: 0.5 }));
   const g = w.list.find((x) => x.id === 1)!;
@@ -202,7 +205,7 @@ if (existsSync("public/models/nav.json")) {
     c.shown = f.cameraOf(w0)!;
     const at = [w0.x, w0.y];
     for (let t = 0; t < 60; t += 0.1) f.update(0.1, c);
-    check("feeds: on screen it never moves, and it costs sanity", w0.x === at[0] && w0.y === at[1] && w0.frozen && f.drain >= WATCH.DRAIN - 1e-12);
+    check("feeds: on screen it never moves, and it costs sanity", w0.x === at[0] && w0.y === at[1] && w0.frozen && f.drain >= WATCH.FEED_DRAIN - 1e-12);
   }
   const calm = new FeedWatchers(seeded(3));
   for (let t = 0; t < 60; t += 0.1) calm.update(0.1, { ...c, sanity: 1 });

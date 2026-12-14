@@ -46,7 +46,7 @@ import { CAMERAS, Monitoring, SECURITY, consoleInReach } from "./security";
 import { createSecurityView } from "./security-view";
 import { NOTES, hideNote, noteInReach, type Note } from "./notes";
 import { createNotesView } from "./notes-view";
-import { FeedWatchers, Watchers, seatsFromProps } from "./watchers";
+import { FeedWatchers, WATCH, Watchers, seatsFromProps } from "./watchers";
 import { createWatchersView } from "./watchers-view";
 import { Apparition, GIRL, GirlDirector, chooseGirlSpot, girlDrain, pickOmenSpot, type GirlSpot } from "./girl";
 import { Legends, inBeam, type Legend } from "./legends";
@@ -2176,7 +2176,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           want: rounds.phase === "escort" ? escortWatchers(rounds.progress) : 0, // they gather on the way out
           observed: (x, y) => frustum.intersectsSphere(guardSphere.set(guardPoint.set(x, floor * FLOOR_HEIGHT + 0.9, -y), 0.9)) && nav!.sees(floor, player.x, -player.z, x, y),
         });
-        sanity.setDrain("watchers", watchers.drain * legendScale());
+        const sights = watchers.takeFirstSights();
+        if (sights) sanity.drain(WATCH.FIRST_SIGHT * sights * legendScale()); // like the girl: a jolt the first time each one is seen
+        sanity.setDrain("watchers", watchers.drain * legendScale()); // more the closer they are
       }
       watchersView.update(monitoring.active ? [...watchers.list, ...feedWatchers.list] : watchers.list, now / 1000);
     } else {
