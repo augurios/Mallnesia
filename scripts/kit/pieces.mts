@@ -2397,13 +2397,13 @@ function elevatorLanding(style: LandingStyle = "mall"): Piece {
   const pz = CALL.z;
   part(piece, "brushed", softBox(hx, hx + 0.006, 0.95, 1.42, pz - 0.065, pz + 0.065, { r: 0.008, e: 0.003, steps: 1, corner: 2 }));
   for (const y of [CALL.y - 0.07, CALL.y + 0.07]) {
-    fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.022, 0], [0.022, 0.004], [0.017, 0.007], [0, 0.007]], 16), [1, 0, 0], [hx + 0.006, y, pz]));
+    fine(piece, "chrome", oriented(lathe(0, 0, [[0, -0.002], [0.022, -0.002], [0.022, 0.004], [0.017, 0.007], [0, 0.007]], 16), [1, 0, 0], [hx + 0.006, y, pz])); // (sunk 2 mm into the plate: a back face on its face flickered)
     fine(piece, "sign", oriented(lathe(0, 0, [[0, 0.004], [0.015, 0.004], [0.015, 0.009], [0.011, 0.011], [0, 0.011]], 16), [1, 0, 0], [hx + 0.006, y, pz]));
   }
   for (const z of [pz - 0.048, pz + 0.048]) for (const y of [0.975, 1.395]) fine(piece, "chrome", oriented(boltHead(0.0035, false), [1, 0, 0], [hx + 0.006, y, z]));
   // the fire service key switch above it: a small plate and a key cylinder
   part(piece, "brushed", softBox(hx, hx + 0.005, 1.62, 1.74, pz - 0.045, pz + 0.045, { r: 0.006, e: 0.002, steps: 1, corner: 2 }));
-  fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.012, 0], [0.012, 0.007], [0.009, 0.01], [0, 0.01]], 12), [1, 0, 0], [hx + 0.005, 1.68, pz]));
+  fine(piece, "chrome", oriented(lathe(0, 0, [[0, -0.002], [0.012, -0.002], [0.012, 0.007], [0.009, 0.01], [0, 0.01]], 12), [1, 0, 0], [hx + 0.005, 1.68, pz]));
   fine(piece, "steel", oriented(softBox(-0.0012, 0.0012, 0.009, 0.0105, -0.005, 0.005, { r: 0.0005, e: 0.0004, steps: 1, corner: 1 }), [1, 0, 0], [hx + 0.005, 1.68, pz]));
   if (style === "garage") {
     // the lobby's checkerboard tiles in front of the door (30 cm, grey and white), a little worn proud of the concrete
@@ -2560,7 +2560,7 @@ function elevatorCar(): Piece {
   for (const z of [pz - COP.hz + 0.015, pz + COP.hz - 0.015]) for (const y of [COP.y0 + 0.015, COP.y1 - 0.015]) fine(piece, "chrome", oriented(boltHead(0.004, false), [-1, 0, 0], [face, y, z]));
   for (const b of CAR_BUTTONS) {
     const ring = b.r + 0.006;
-    part(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [ring, 0], [ring, 0.003], [ring - 0.004, 0.006], [0, 0.006]], 20), [-1, 0, 0], [face, b.y, b.z]));
+    part(piece, "chrome", oriented(lathe(0, 0, [[0, -0.002], [ring, -0.002], [ring, 0.003], [ring - 0.004, 0.006], [0, 0.006]], 20), [-1, 0, 0], [face, b.y, b.z])); // (sunk 2 mm into the plate: a back face on its face flickered)
     part(piece, b.id === "alarm" ? "esc_yellow" : "sign", oriented(lathe(0, 0, [[0, 0.004], [b.r, 0.004], [b.r, 0.008], [b.r - 0.004, 0.01], [0, 0.01]], 20), [-1, 0, 0], [face, b.y, b.z]));
     const glyph = COP_GLYPHS[b.id];
     if (glyph) fine(piece, "steel", glyphIn(glyph, face - 0.0005, b.z - 0.055, b.y, 0.026, 0.0035));
@@ -2571,7 +2571,7 @@ function elevatorCar(): Piece {
     for (const s of [-1, 1]) fine(piece, "steel", glyphIn([[[s * 0.2 * out, 0.25], [s * 0.6 * out, 0], [s * 0.2 * out, -0.25]], [[0, 0.3], [0, -0.3]]], face - 0.0105, b.z, b.y, 0.024, 0.003));
   }
   part(piece, "brushed", softBox(face, x0 - 0.015, 0.72, 0.8, pz - 0.04, pz + 0.04, { r: 0.004, e: 0.003, steps: 1, corner: 2 }));
-  fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.012, 0], [0.012, 0.007], [0.009, 0.01], [0, 0.01]], 12), [-1, 0, 0], [face, 0.76, pz]));
+  fine(piece, "chrome", oriented(lathe(0, 0, [[0, -0.002], [0.012, -0.002], [0.012, 0.007], [0.009, 0.01], [0, 0.01]], 12), [-1, 0, 0], [face, 0.76, pz]));
   part(piece, "brushed", softBox(face, x0 - 0.015, 1.67, 1.79, pz - 0.085, pz + 0.085, { r: 0.004, e: 0.003, steps: 1, corner: 2 }));
   for (let k = 0; k < 4; k++) fine(piece, "steel", softBox(face - 0.0008, face, 1.755 - k * 0.022, 1.762 - k * 0.022, pz - 0.07 + (k % 2) * 0.01, pz + 0.07 - (k === 3 ? 0.04 : 0), { r: 0.0005, e: 0.0003, steps: 1, corner: 1 })); // "CAPACIDAD 8 PERSONAS 630 kg"
   for (const z of [pz - 0.075, pz + 0.075]) fine(piece, "chrome", oriented(boltHead(0.003, false), [-1, 0, 0], [face, 1.73, z]));

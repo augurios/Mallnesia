@@ -400,10 +400,6 @@ body {
 .game-root[data-hud="off"] .game-monitor,
 .game-root[data-hud="off"] .game-note,
 .game-root[data-hud="off"] .game-subtitle,
-.game-root[data-hud="off"] .game-tip,
-.game-root[data-hud="off"] .game-hint,
-.game-root[data-hud="off"] .game-status,
-.game-root[data-hud="off"] .game-vitals,
 /* The elevator car's button panel (E inside a car; GameCanvas.tsx): a brushed steel plate like the car's own, to the
    right of the view so the car stays in sight. Clicked or tapped; a click outside closes it. */
 .game-elevator {
@@ -537,6 +533,10 @@ body {
   display: none;
 }
 
+.game-root[data-hud="off"] .game-tip,
+.game-root[data-hud="off"] .game-hint,
+.game-root[data-hud="off"] .game-status,
+.game-root[data-hud="off"] .game-vitals,
 .game-root[data-hud="off"] .game-prompt {
   display: none;
 }

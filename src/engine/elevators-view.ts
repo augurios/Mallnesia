@@ -226,15 +226,15 @@ export function createElevatorsView(elev: Elevators): ElevatorsView {
         if (cars && shown) addAt(cars, frameMatrix(c.place, carHeight(c), 0, 0, 0, 0, m), eye);
         for (let f = 0; f < 3; f++) {
           if (leaves && where === "mall") addLeaves(c.place, f * FLOOR_HEIGHT, c.floor === f ? c.door : 0, leaves, eye);
-          landingInd[k][f].set(where === "mall" ? c.display : "");
+          landingInd[k][f].set(where === "mall" ? elev.shown(c) : ""); // (dark at night until the mall wakes the car)
           landingInd[k][f].mesh.visible = where === "mall";
-          callLamps[k][f].visible = where === "mall" && c.calls[f];
+          callLamps[k][f].visible = where === "mall" && c.calls[f] && elev.lit(c);
         }
-        carInd[k].set(c.display);
+        carInd[k].set(elev.shown(c));
         carInd[k].mesh.visible = shown;
         if (shown) put(carInd[k].mesh, c.place, carHeight(c), CAR_INDICATOR.x - 0.0125, CAR_INDICATOR.y, 0, true);
         const btn = c.lit ? CAR_BUTTONS.find((b) => b.id === c.lit) : null;
-        carLamps[k].visible = shown && !!btn;
+        carLamps[k].visible = shown && !!btn && elev.lit(c);
         if (btn) put(carLamps[k], c.place, carHeight(c), COP_FACE - 0.0105, btn.y, btn.z, true);
       });
       // the dock: its car, its leaves (the garage's own look), its landing, indicators and lamp
@@ -274,7 +274,7 @@ export function createElevatorsView(elev: Elevators): ElevatorsView {
       if (!lit) {
         let best = LIGHT.near;
         for (const c of [...elev.carsIn(where)]) {
-          if (c.door <= 0.001) continue;
+          if (c.door <= 0.001 || !elev.lit(c)) continue;
           const [x, , z] = [c.place.x, 0, -c.place.y];
           const dist = Math.hypot(x - eye.x, carHeight(c) + 1.5 - eye.y, z - eye.z);
           if (dist < best) {
@@ -283,10 +283,11 @@ export function createElevatorsView(elev: Elevators): ElevatorsView {
           }
         }
       }
+      if (lit && !elev.lit(lit)) lit = null; // a dark car has no light (the player is never in one: it wakes for them)
       if (lit) {
         frameMatrix(lit.place, carHeight(lit), (CAR.x0 + CAR.x1) / 2, CAR.h - 0.25, 0, 0, m);
         light.position.setFromMatrixPosition(m);
-        light.intensity = LIGHT.intensity * (inCar === lit ? 1 : Math.max(lit.door, 0.15));
+        light.intensity = LIGHT.intensity * (inCar === lit ? 1 : Math.max(lit.door, 0.15)) * (lit.flick > 0 && Math.floor(lit.flick * 14) % 2 === 0 ? 0.15 : 1);
       } else light.intensity = 0;
     },
   };

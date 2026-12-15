@@ -14,6 +14,8 @@ const check = (name: string, ok: boolean, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`);
 };
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) < eps;
+/** A set of elevators with every car lit (the scenarios below are about calls and rides, not the power). */
+const lit = (e: Elevators) => ((e.alwaysOn = true), e);
 
 // the frame conversions go both ways, and the hall is in front of every landing
 for (const s of SHAFTS) {
@@ -45,7 +47,7 @@ const headingTo = (b: Body, lx: number, lz: number) => {
 
 {
   // call panel reach: in front, facing it
-  const e = new Elevators(rng(1));
+  const e = lit(new Elevators(rng(1)));
   e.runs = false;
   const b = hall(0);
   check("the call panel is usable from the hall, facing it", e.callInReach(b, headingTo(b, CALL.x, CALL.z)) === e.cars[0]);
@@ -85,7 +87,7 @@ const headingTo = (b: Body, lx: number, lz: number) => {
 
 {
   // riding: step in, press 2, the doors shut, the car is moved halfway, opens on floor 2
-  const e = new Elevators(rng(2));
+  const e = lit(new Elevators(rng(2)));
   e.runs = false;
   const c = e.cars[0];
   e.call(c, 0);
@@ -153,7 +155,7 @@ const headingTo = (b: Body, lx: number, lz: number) => {
 
 {
   // a ride to the office level: up past the top floor; at the swap the runtime moves the ride into the dock
-  const e = new Elevators(rng(5));
+  const e = lit(new Elevators(rng(5)));
   e.runs = false;
   e.avail = { offices: true, garage: true };
   e.force = "offices";
@@ -189,7 +191,7 @@ const headingTo = (b: Body, lx: number, lz: number) => {
 
 {
   // the garage ride counts down into the parking levels; the lying indicator lies only at low sanity
-  const e = new Elevators(rng(6));
+  const e = lit(new Elevators(rng(6)));
   e.runs = false;
   e.avail = { offices: true, garage: true };
   e.force = "garage";
@@ -201,7 +203,7 @@ const headingTo = (b: Body, lx: number, lz: number) => {
   let lies = 0;
   let steps = 0;
   for (let i = 0; i < 300; i++) {
-    const e2 = new Elevators(rng(100 + i));
+    const e2 = lit(new Elevators(rng(100 + i)));
     e2.runs = false;
     e2.force = "right";
     const c2 = e2.cars[0];
@@ -215,21 +217,21 @@ const headingTo = (b: Body, lx: number, lz: number) => {
 
 {
   // mall-run cars: only where the runtime allows (out of view), never the player's own car, never while riding
-  const e = new Elevators(rng(7));
+  const e = lit(new Elevators(rng(7)));
   const b = hall(1);
   let asked = 0;
   const ev = run(e, b, 120, 1, ((c: { id: string }, f: number) => (asked++, f === 1 && c.id === "b_e")) as never);
   const target = e.cars.find((c) => c.id === "b_e")!;
   check("an empty car arrives at a landing it was allowed", asked > 0 && ev.some((v) => v.kind === "chime" && v.car === target));
-  check("no other car ran", e.cars.filter((c) => c !== target).every((c) => c.floor === new Elevators(rng(7)).cars[e.cars.indexOf(c)].floor));
-  const e2 = new Elevators(rng(8));
+  check("no other car ran", e.cars.filter((c) => c !== target).every((c) => c.floor === lit(new Elevators(rng(7))).cars[e.cars.indexOf(c)].floor));
+  const e2 = lit(new Elevators(rng(8)));
   const ev2 = run(e2, b, 200, 1, (() => false) as never);
   check("nothing runs where the runtime says no", !ev2.some((v) => v.kind === "chime"));
 }
 
 {
   // collision: shut doors block the doorway; open, a body walks in; inside, the walls hold it
-  const e = new Elevators(rng(9));
+  const e = lit(new Elevators(rng(9)));
   e.runs = false;
   const c = e.cars[0];
   const step = (b: Body, dx: number, dy: number) => {
@@ -253,7 +255,7 @@ const headingTo = (b: Body, lx: number, lz: number) => {
 
 {
   // a car the player stands in never goes off empty (to a call waiting elsewhere): only a ride moves them
-  const e = new Elevators(rng(9));
+  const e = lit(new Elevators(rng(9)));
   e.runs = false;
   const c = e.cars[0];
   e.call(c, 0);
@@ -263,6 +265,41 @@ const headingTo = (b: Body, lx: number, lz: number) => {
   check("with the player inside, the doors close but the car stays", c.door === 0 && !c.travel && c.floor === 0);
   run(e, at(4, 0, 0), 9);
   check("once they are out, it answers the waiting call", c.floor === 2 || !!c.travel, `floor ${c.floor} door ${c.door.toFixed(2)} ${JSON.stringify(c.travel)} ${c.calls}`);
+}
+
+{
+  // power: the cars start dark; a dark car's call is dead (and may wake it a moment later); the mall wakes them; a lit
+  // one goes dark once idle long enough, never with the player in it or its doors open
+  const e = new Elevators(rng(11));
+  const c = e.cars[0];
+  check("the cars start dark, their indicators blank", e.cars.every((k) => !k.power && e.shown(k) === ""));
+  let woke = 0;
+  for (let i = 0; i < 200; i++) {
+    const t = new Elevators(rng(300 + i));
+    t.runs = false;
+    const k = t.cars[0];
+    const ev = t.call(k, k.floor);
+    if (kinds(ev).join() !== "dead") throw new Error("a dark call must be dead");
+    run(t, at(4, 0, 1), ELEVATOR.CALL_WAKE_AFTER[1] + 0.2);
+    if (k.power) woke++;
+  }
+  check("a dark car's call is dead, but wakes it now and then", woke > 200 * ELEVATOR.CALL_WAKE * 0.6 && woke < 200 * ELEVATOR.CALL_WAKE * 1.4, `${woke} of 200`);
+  e.runs = true;
+  run(e, at(4, 0, 1), ELEVATOR.WAKE_FIRST[1] + 0.5);
+  check("the mall wakes a car by itself", e.cars.some((k) => k.power));
+  e.wake(c);
+  check("waking flickers the indicator", c.flick > 0);
+  run(e, at(4, 0, 1), ELEVATOR.FLICK + 0.1);
+  check("then it shows its floor", e.shown(c) === String(c.floor + 1));
+  e.runs = false;
+  e.call(c, c.floor);
+  run(e, inside(c.floor), ELEVATOR.ON_FOR[1] + 5);
+  check("never dark with the player inside", c.power);
+  run(e, at(4, 0, c.floor), ELEVATOR.HOLD + ELEVATOR.DOOR_TIME + ELEVATOR.ON_FOR[1] + 2);
+  check("dark again once idle", !c.power && e.shown(c) === "");
+  const r = new Elevators(rng(12));
+  const ev = run(r, at(4, 0, 0), ELEVATOR.RUN_FIRST[1] + 1, 1, (() => true) as never);
+  check("a mall-run car wakes the car it sends", r.cars.some((k) => k.power && (k.door > 0 || !!k.travel || kinds(ev).includes("chime"))));
 }
 
 // the shafts agree with the landings the props place (public/models/props.json, after npm run assets)

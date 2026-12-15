@@ -13,6 +13,11 @@
 // (each has a car docked in a wall: `dock`), a third onto another mall floor. In the office level and the garage the
 // docked car is dead: its buttons and panel do nothing, those levels have their own ways out.
 //
+// The cars are dark at night (Augusto, 2026-12-14): no indicators, no call lamps, no light, and a dark one's call panel
+// does nothing ("No responde"; now and then it wakes a few seconds later, as if it had heard). Every so often the mall
+// wakes one: it flickers on, stays lit a while, and goes dark again once it is idle. A woken car sometimes comes and
+// opens its doors by itself (the mall-run cars, below, wake the car they send).
+//
 // While the player is not looking, the mall also runs empty cars: one arrives at a landing on the player's floor, out
 // of view, with a chime, opens, and closes again after a while. Below 35% sanity the indicators lie now and then
 // during a ride (impossible floors flash up before the real one).
@@ -45,6 +50,14 @@ export const ELEVATOR = {
   LIE_BELOW: 0.35,
   LIE_CHANCE: 0.4,
   LIES: ["4", "5", "S", "13", "P", "P-12", "0", "-"],
+  /** Power: seconds to the first wake and between wakes (divided by the sanity tempo), how long a woken car stays lit once
+   *  idle, the flicker as it comes on, and a dark car's call: the chance it wakes anyway, and after how long. */
+  WAKE_FIRST: [8, 20] as [number, number],
+  WAKE_EVERY: [20, 45] as [number, number],
+  ON_FOR: [45, 110] as [number, number],
+  FLICK: 0.8,
+  CALL_WAKE: 0.35,
+  CALL_WAKE_AFTER: [1.5, 5] as [number, number],
 };
 
 export type Where = "mall" | "offices" | "garage";
@@ -72,6 +85,12 @@ export interface Car {
   /** The car's lit button (the floor it is going to), and per floor whether the landing's call lamp is lit. */
   lit: CarButton | null;
   calls: boolean[];
+  /** Lit (the indicators, the call lamps, the car's light; it answers calls) or dark; seconds left lit once idle; seconds
+   *  of flicker left as it comes on; seconds until a dark car wakes (after a call), or -1. */
+  power: boolean;
+  powerLeft: number;
+  flick: number;
+  wakeIn: number;
 }
 
 export interface Ride {
@@ -182,13 +201,42 @@ export class Elevators {
       display: label(k % 3),
       lit: null,
       calls: [false, false, false],
+      power: false,
+      powerLeft: 0,
+      flick: 0,
+      wakeIn: -1,
     }));
     this.runTimer = between(ELEVATOR.RUN_FIRST, rand);
+    this.wakeTimer = between(ELEVATOR.WAKE_FIRST, rand);
+  }
+
+  /** Debug and tests (?elevpower=on): every car always lit. */
+  alwaysOn = false;
+  private wakeTimer: number;
+
+  /** What a car's indicators show now: nothing while dark, flickering as it comes on. */
+  shown(c: Car): string {
+    if (!this.lit(c)) return "";
+    return c.flick > 0 && Math.floor(c.flick * 14) % 2 === 0 ? "" : c.display;
+  }
+
+  /** Whether a car is lit (a dock always is: the level's own light). */
+  lit(c: Car): boolean {
+    return c.power || c.dead || this.alwaysOn;
+  }
+
+  /** The mall wakes a car: it flickers on and stays lit a while. */
+  wake(c: Car) {
+    c.wakeIn = -1;
+    c.powerLeft = Math.max(c.powerLeft, between(ELEVATOR.ON_FOR, this.rand));
+    if (c.power) return;
+    c.power = true;
+    c.flick = ELEVATOR.FLICK;
   }
 
   /** Puts the dead dock car in a level (its landing's place there), doors shut, showing `display`. */
   dock(where: Exclude<Where, "mall">, place: LandingPlace, display: string): Car {
-    this.dockCar = { id: `dock_${where}`, place, where, floor: 0, door: 0, doorTarget: 0, hold: 0, travel: null, dead: true, display, lit: null, calls: [false, false, false] };
+    this.dockCar = { id: `dock_${where}`, place, where, floor: 0, door: 0, doorTarget: 0, hold: 0, travel: null, dead: true, display, lit: null, calls: [false, false, false], power: true, powerLeft: 0, flick: 0, wakeIn: -1 };
     return this.dockCar;
   }
 
@@ -237,6 +285,12 @@ export class Elevators {
   call(c: Car, floor: number, events: ElevatorEvent[] = []): ElevatorEvent[] {
     if (c.dead) {
       events.push({ kind: "dead", car: c });
+      return events;
+    }
+    if (!this.lit(c)) {
+      // dark: nothing; but now and then it wakes a moment later, as if it had heard
+      events.push({ kind: "dead", car: c });
+      if (c.wakeIn < 0 && this.rand() < ELEVATOR.CALL_WAKE) c.wakeIn = between(ELEVATOR.CALL_WAKE_AFTER, this.rand);
       return events;
     }
     events.push({ kind: "click", car: c });
@@ -359,6 +413,9 @@ export class Elevators {
     c.door = 0;
     c.lit = null;
     c.display = label(floor);
+    c.power = true;
+    c.flick = 0;
+    c.powerLeft = Math.max(c.powerLeft, between(ELEVATOR.ON_FOR, this.rand));
     this.open(c, ELEVATOR.HOLD, events, true);
     return events;
   }
@@ -374,8 +431,15 @@ export class Elevators {
       c.calls = [false, false, false];
       if (c.travel) c.floor = c.travel.to;
       c.travel = null;
-      if (!c.dead) c.display = label(c.floor);
+      if (!c.dead) {
+        c.display = label(c.floor);
+        c.power = false; // dark again, as at the start
+        c.powerLeft = 0;
+        c.flick = 0;
+        c.wakeIn = -1;
+      }
     }
+    this.wakeTimer = between(ELEVATOR.WAKE_FIRST, this.rand);
   }
 
   /** How much the car shakes now (0 to 1): on starting and stopping, a little all the way. */
@@ -405,6 +469,16 @@ export class Elevators {
     for (const c of [...this.cars, ...(this.dockCar ? [this.dockCar] : [])]) {
       // a dead car never shuts the player in: its doors wait until they have stepped out
       if (c.dead && mine === c) c.hold = Math.max(c.hold, 1);
+      // power: a call it heard wakes it; lit, it stays lit while in use and goes dark once idle for long enough
+      if (!c.dead) {
+        if (c.wakeIn >= 0 && (c.wakeIn -= dt) <= 0) this.wake(c);
+        c.flick = Math.max(0, c.flick - dt);
+        const busy = mine === c || this.ride?.car === c || !!c.travel || c.door > 0 || c.doorTarget === 1 || c.calls.some((v) => v);
+        if (c.power && !busy && (c.powerLeft -= dt) <= 0) {
+          c.power = false;
+          c.powerLeft = 0;
+        }
+      }
       // the doors: open until the hold runs out, then close unless someone is in the way
       if (c.doorTarget === 1 && c.door >= 1 && !(this.ride?.car === c && this.ride.t > 0)) {
         c.hold -= dt;
@@ -483,7 +557,16 @@ export class Elevators {
         }
       }
     }
-    // the mall runs an empty car now and then, out of the player's sight
+    // the mall wakes a dark car now and then (anywhere: the player may see its lights come on)
+    if (this.runs && body.where === "mall") {
+      this.wakeTimer -= dt * this.tempo;
+      if (this.wakeTimer <= 0) {
+        this.wakeTimer = between(ELEVATOR.WAKE_EVERY, this.rand);
+        const dark = this.cars.filter((c) => !c.power);
+        if (dark.length) this.wake(dark[Math.floor(this.rand() * dark.length) % dark.length]);
+      }
+    }
+    // the mall runs an empty car now and then, out of the player's sight (waking it)
     if (this.runs && body.where === "mall" && !r) {
       this.runTimer -= dt * this.tempo;
       if (this.runTimer <= 0) {
@@ -491,6 +574,7 @@ export class Elevators {
         const free = this.cars.filter((c) => c !== mine && !c.travel && c.door === 0 && c.doorTarget === 0 && canRun(c, body.floor));
         if (free.length) {
           const c = free[Math.floor(this.rand() * free.length) % free.length];
+          this.wake(c);
           if (c.floor === body.floor) this.open(c, ELEVATOR.RUN_HOLD, events, true);
           else this.send(c, body.floor, true);
         }

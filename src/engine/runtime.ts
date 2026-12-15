@@ -287,9 +287,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   // button inside rides it. The mall picks where the doors open (a wrong floor, the office level or a garage, more often
   // as sanity drops) and runs empty cars to landings the player is not looking at. The ride is faked: halfway, with the
   // doors shut, the player is moved with the car. Debug: ?elev=right|wrong|offices|garage|floor forces the pick,
-  // ?elevrun=off stops the empty cars.
+  // ?elevrun=off stops the empty cars (and the mall waking dark ones); ?elevpower=on keeps every car lit.
   const elevators = new Elevators();
   elevators.runs = params.get("elevrun") !== "off";
+  elevators.alwaysOn = params.get("elevpower") === "on" || params.get("elevopen") === "1";
   const elevForce = params.get("elev");
   if (elevForce === "right" || elevForce === "wrong" || elevForce === "offices" || elevForce === "garage" || elevForce === "floor") elevators.force = elevForce;
   const elevView = createElevatorsView(elevators);
