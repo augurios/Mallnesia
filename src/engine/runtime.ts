@@ -1514,6 +1514,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
    * into the car docked in the office level or a garage, at the same spot in it and facing the same way.
    */
   const elevatorSwap = (r: Ride, floors: number) => {
+    if (r.fromDock) return elevatorFromGarage(r);
     const from = r.car;
     const oldY = player.y;
     if (r.dest.kind === "floor") {
@@ -1536,7 +1537,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       dock = ELEVATOR_DOCK;
     } else if (r.dest.kind === "garage") dock = enterGarageByElevator(from, r.pressed);
     if (!dock || !elevators.dockCar) return; // (no level to go to: the ride ends where it started)
-    elevators.transferToDock(elevators.dockCar);
+    elevators.transferToDock(elevators.dockCar, r.dest.kind === "garage"); // a garage's car keeps working while they stay in it
     const [x, y] = toPlan(dock, lx, lz);
     player.set(x, 0, -y);
     yaw = headingToYaw(headingToPlan(dock, look));
@@ -1547,6 +1548,50 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     floor = 0;
   };
   /**
+   * Halfway through a ride from a garage's car (the player stayed in the car they arrived in and pressed a floor): back
+   * into the mall car they first rode, at the floor the mall picked, or on to the office level or a deeper garage. The
+   * same spot in the car, facing the same way, as on the way in.
+   */
+  const elevatorFromGarage = (r: Ride) => {
+    const home = elevators.dockHome ?? elevators.cars[0];
+    const from = r.car;
+    const [lx, lz] = toLocal(from.place, player.x, -player.z);
+    const look = headingToLocal(from.place, yawToHeading(yaw));
+    const keepPitch = pitch;
+    const put = (place: LandingPlace, f: number) => {
+      const [x, y] = toPlan(place, lx, lz);
+      floor = f;
+      player.set(x, f * FLOOR_HEIGHT, -y);
+      yaw = headingToYaw(headingToPlan(place, look));
+      pitch = keepPitch;
+      velocity.set(0, 0);
+      walk.fallSpeed = 0;
+      eyeY = NaN;
+    };
+    if (r.dest.kind === "floor") {
+      leaveGarage();
+      elevators.transferToCar(home, r.dest.floor);
+      put(home.place, r.dest.floor);
+      watchers.clear();
+      atrium.reset(player.x, -player.z);
+      shadow?.reset(40);
+      return;
+    }
+    if (r.dest.kind === "offices" && offices) {
+      leaveGarage();
+      const [ox, oy] = toPlan(home.place, EL.hx + 0.8, 0);
+      enterOffices({ floor: r.pressed, x: ox, y: oy, yaw: headingToYaw(headingToPlan(home.place, 0)), car: elevators.cars.indexOf(home) });
+      if (!elevators.dockCar) return;
+      elevators.transferToDock(elevators.dockCar);
+      put(ELEVATOR_DOCK, 0);
+      return;
+    }
+    const dock = r.dest.kind === "garage" ? enterGarageByElevator(home, r.pressed) : null;
+    if (!dock || !elevators.dockCar) return; // (no level to go to: the ride ends where it started)
+    elevators.transferToDock(elevators.dockCar, true);
+    put(dock, 0);
+  };
+  /**
    * Into a garage by elevator: the one behind the strip opening on the boarding tower's side (tower A, south: the south
    * opening; tower B the north one) on the floor the player asked for, entered as if through that opening (its payphone,
    * its way back), with the car docked in its wall. Null if that garage has no dock.
@@ -1554,8 +1599,13 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const enterGarageByElevator = (from: ElevCar, pressed: number): LandingPlace | null => {
     if (!garage) return null;
     const south = from.place.y < 105;
-    const e = GARAGE_ENTRANCES.find((x) => x.id === (south ? "strip_south" : "strip_north")) ?? GARAGE_ENTRANCES[1];
-    const next = garageFor(e, pressed);
+    let e = GARAGE_ENTRANCES.find((x) => x.id === (south ? "strip_south" : "strip_north")) ?? GARAGE_ENTRANCES[1];
+    let next = garageFor(e, pressed);
+    if (area === "garage" && next === garage) {
+      // (riding on from a garage: always another one, the other side's)
+      e = GARAGE_ENTRANCES.find((x) => x.id === (south ? "strip_north" : "strip_south")) ?? e;
+      next = garageFor(e, pressed);
+    }
     const dock = next.layout.elevatorDock;
     if (!dock) return null;
     guardScene?.finish();

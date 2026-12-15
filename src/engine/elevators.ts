@@ -8,10 +8,13 @@
 // the ride is faked: the car (and the player in it) is simply moved to where it is going, halfway through, and the
 // doors open there. The car looks the same everywhere and is closed all round, so nothing gives it away.
 //
-// The mall picks where the doors open (`pickDestination`): usually the floor pressed, but 15% of rides at full sanity,
-// rising to 60% at empty, go wrong: a third of those open onto the office level, a third onto the parking garage
-// (each has a car docked in a wall: `dock`), a third onto another mall floor. In the office level and the garage the
-// docked car is dead: its buttons and panel do nothing, those levels have their own ways out.
+// The mall picks where the doors open (`pickDestination`): rarely the floor pressed (Augusto, 2026-12-14: riding is rare,
+// so make it count): 90% of rides at full sanity,
+// rising to 97% at empty, go wrong: a third of those open onto the office level, a third onto the parking garage
+// (each has a car docked in a wall: `dock`), a third onto another mall floor. In the office level the docked car is dead:
+// its buttons and panel do nothing, that level has its own way out. In a garage (Augusto, 2026-12-14) the car the player
+// arrived in still works while they stay inside it: they may try for another floor, and the mall picks again (the floor,
+// another mall floor, the office level, or a deeper garage). Once they step out of it, it is dead like the office one.
 //
 // The cars are dark at night (Augusto, 2026-12-14): no indicators, no call lamps, no light, and a dark one's call panel
 // does nothing ("No responde"; now and then it wakes a few seconds later, as if it had heard). Every so often the mall
@@ -33,7 +36,7 @@ export const ELEVATOR = {
   PER_FLOOR: 2.5,
   STOP: 1.2,
   /** The wrong-floor chance at full sanity and at empty (linear between), and how the wrong rides split. */
-  WRONG: [0.15, 0.6] as [number, number],
+  WRONG: [0.9, 0.97] as [number, number],
   SPLIT: { offices: 1, garage: 1, floor: 1 },
   /** How many floors' worth a ride to the office level or the garage lasts. */
   AWAY_FLOORS: { offices: 4, garage: 3 },
@@ -78,7 +81,7 @@ export interface Car {
   hold: number;
   /** Going empty to a floor (a call, a mall-run car). */
   travel: { from: number; to: number; t: number; dur: number; run: boolean } | null;
-  /** A docked car: buttons and panel do nothing. */
+  /** Buttons and panel do nothing (a docked car once the player has stepped out of it, or the office level's). */
   dead: boolean;
   /** What its indicators show (the floor, or a count while moving; ▲ or ▼ in front while moving). */
   display: string;
@@ -98,6 +101,8 @@ export interface Ride {
   from: number;
   pressed: number;
   dest: Dest;
+  /** Ridden from a garage's dock (the player stayed in the car they arrived in): `from` is -1, below floor 1. */
+  fromDock: boolean;
   /** Seconds since the doors shut, the whole ride's length (doors shut to stopped), when the car is moved. */
   t: number;
   dur: number;
@@ -176,6 +181,8 @@ export class Elevators {
   readonly cars: Car[];
   /** The car docked in the office level or the garage (placed by `dock`), or null. */
   dockCar: Car | null = null;
+  /** The mall car the player last rode out of the mall (a ride from a garage's dock comes back into it). */
+  dockHome: Car | null = null;
   ride: Ride | null = null;
   /** Mall-run cars on or off (debug ?elevrun=off), and their clock speed (more at low sanity, like the doors). */
   runs = true;
@@ -222,7 +229,7 @@ export class Elevators {
 
   /** Whether a car is lit (a dock always is: the level's own light). */
   lit(c: Car): boolean {
-    return c.power || c.dead || this.alwaysOn;
+    return c.power || c.dead || c.where !== "mall" || this.alwaysOn;
   }
 
   /** The mall wakes a car: it flickers on and stays lit a while. */
@@ -331,14 +338,16 @@ export class Elevators {
       return events;
     }
     const floor = Number(id) - 1;
-    if (floor === c.floor) return this.open(c, ELEVATOR.HOLD, events, false), events;
+    const fromDock = c.where !== "mall";
+    if (floor === c.floor && !fromDock) return this.open(c, ELEVATOR.HOLD, events, false), events;
     c.lit = id;
     c.hold = 0; // the doors close now; the ride starts once they are shut
     this.ride = {
       car: c,
-      from: c.floor,
+      from: fromDock ? -1 : c.floor,
       pressed: floor,
       dest: { kind: "floor", floor },
+      fromDock,
       t: 0,
       dur: 0,
       swapAt: 0,
@@ -356,7 +365,17 @@ export class Elevators {
   private plan(r: Ride, sanity: number) {
     const from = r.from;
     let steps: string[];
-    if (r.dest.kind === "floor") {
+    if (r.fromDock && r.dest.kind === "garage") {
+      // deeper still
+      steps = ["P3", "P4"];
+      r.arrow = "▼";
+    } else if (r.fromDock) {
+      // up out of the parking levels, then as from below floor 1
+      steps = ["P1", "S"];
+      if (r.dest.kind === "floor") for (let f = 0; f <= r.dest.floor; f++) steps.push(label(f));
+      else for (let f = 0; steps.length < 2 + ELEVATOR.AWAY_FLOORS.offices || f <= 3; f++) steps.push(label(f));
+      r.arrow = "▲";
+    } else if (r.dest.kind === "floor") {
       const to = r.dest.floor;
       const dir = Math.sign(to - from);
       steps = [];
@@ -424,6 +443,7 @@ export class Elevators {
   reset() {
     this.ride = null;
     for (const c of [...this.cars, ...(this.dockCar ? [this.dockCar] : [])]) {
+      if (c.where !== "mall") c.dead = true;
       c.door = 0;
       c.doorTarget = 0;
       c.hold = 0;
@@ -469,8 +489,10 @@ export class Elevators {
     for (const c of [...this.cars, ...(this.dockCar ? [this.dockCar] : [])]) {
       // a dead car never shuts the player in: its doors wait until they have stepped out
       if (c.dead && mine === c) c.hold = Math.max(c.hold, 1);
+      // a garage's car works only while the player stays in the car they arrived in
+      if (c.where !== "mall" && !c.dead && mine !== c && this.ride?.car !== c) c.dead = true;
       // power: a call it heard wakes it; lit, it stays lit while in use and goes dark once idle for long enough
-      if (!c.dead) {
+      if (!c.dead && c.where === "mall") {
         if (c.wakeIn >= 0 && (c.wakeIn -= dt) <= 0) this.wake(c);
         c.flick = Math.max(0, c.flick - dt);
         const busy = mine === c || this.ride?.car === c || !!c.travel || c.door > 0 || c.doorTarget === 1 || c.calls.some((v) => v);
@@ -512,7 +534,7 @@ export class Elevators {
           const waiting = c.calls.findIndex((v, f) => v && f !== t.to);
           if (waiting >= 0) c.hold = Math.min(c.hold, 4);
         }
-      } else if (!c.travel && c.door === 0 && c.doorTarget === 0 && !c.dead && this.ride?.car !== c && mine !== c) {
+      } else if (!c.travel && c.door === 0 && c.doorTarget === 0 && !c.dead && c.where === "mall" && this.ride?.car !== c && mine !== c) {
         // (never with the player inside: the car only moves them on a ride)
         const waiting = c.calls.findIndex((v, f) => v && f !== c.floor);
         if (waiting >= 0) this.send(c, waiting, false);
@@ -542,8 +564,8 @@ export class Elevators {
         } else c.display = r.steps[r.steps.length - 1];
         if (!r.swapped && r.t >= r.swapAt) {
           r.swapped = true;
-          const floors = r.dest.kind === "floor" ? r.dest.floor - r.from : 0;
-          if (r.dest.kind === "floor") c.floor = r.dest.floor;
+          const floors = r.dest.kind === "floor" && !r.fromDock ? r.dest.floor - r.from : 0;
+          if (r.dest.kind === "floor" && !r.fromDock) c.floor = r.dest.floor;
           events.push({ kind: "swap", ride: r, car: c, floors });
         }
         if (r.t >= r.dur) {
@@ -584,15 +606,41 @@ export class Elevators {
   }
 
   /** Moves the ride into the dock (after its `swap` event, for the office level or the garage): the mall car stays at the floor it left. */
-  transferToDock(dock: Car) {
+  transferToDock(dock: Car, live = false) {
     const r = this.ride;
     if (!r) return;
-    r.car.lit = null;
-    r.car.display = label(r.car.floor);
+    if (r.car.where === "mall") {
+      this.dockHome = r.car;
+      r.car.lit = null;
+      r.car.display = label(r.car.floor);
+    }
+    dock.dead = !live; // a garage's: it works while the player stays in it
+    dock.lit = live ? r.car.lit : null;
     r.car = dock;
     dock.door = 0;
     dock.doorTarget = 0;
     dock.display = r.steps[0] ?? dock.display;
+  }
+
+  /**
+   * Moves a ride from a garage's dock back into a mall car (after its `swap` event, for a mall floor): the car is at
+   * `floor`, shut, lit, and the ride ends there.
+   */
+  transferToCar(c: Car, floor: number) {
+    const r = this.ride;
+    if (!r) return;
+    c.lit = r.car.lit;
+    r.car.lit = null;
+    r.car = c;
+    c.floor = floor;
+    c.travel = null;
+    c.door = 0;
+    c.doorTarget = 0;
+    c.hold = 0;
+    c.calls = [false, false, false];
+    c.power = true;
+    c.flick = 0;
+    c.powerLeft = Math.max(c.powerLeft, between(ELEVATOR.ON_FOR, this.rand));
   }
 
   /**

@@ -89,14 +89,14 @@ const headingTo = (b: Body, lx: number, lz: number) => {
   // riding: step in, press 2, the doors shut, the car is moved halfway, opens on floor 2
   const e = lit(new Elevators(rng(2)));
   e.runs = false;
+  e.force = "right"; // (exact scenario: the right floor; the odds are checked below)
   const c = e.cars[0];
   e.call(c, 0);
   run(e, hall(0), 2);
   const b = inside(0);
   const ev = e.press(b, "2", 1);
   check("a floor button clicks and lights", kinds(ev).includes("click") && c.lit === "2");
-  check("the pick at full sanity is a floor", e.ride?.dest.kind === "floor");
-  e.ride!.dest = { kind: "floor", floor: 1 }; // (exact scenario: the right floor)
+  check("the pick is the floor pressed", e.ride?.dest.kind === "floor" && e.ride.dest.floor === 1);
   let swapped: ElevatorEvent | null = null;
   const all: ElevatorEvent[] = [];
   const counted = new Set<string>();
@@ -144,8 +144,8 @@ const headingTo = (b: Body, lx: number, lz: number) => {
   };
   const full = tally(1);
   const empty = tally(0);
-  check("15% wrong at full sanity", near(full.wrong, 0.15, 0.012), full.wrong.toFixed(3));
-  check("60% wrong at empty", near(empty.wrong, 0.6, 0.012), empty.wrong.toFixed(3));
+  check("90% wrong at full sanity", near(full.wrong, 0.9, 0.012), full.wrong.toFixed(3));
+  check("97% wrong at empty", near(empty.wrong, 0.97, 0.012), empty.wrong.toFixed(3));
   check("a third of the wrong rides open onto the offices", near(empty.offices / empty.of, 1 / 3, 0.02), (empty.offices / empty.of).toFixed(3));
   check("a third onto the garage", near(empty.garage / empty.of, 1 / 3, 0.02), (empty.garage / empty.of).toFixed(3));
   check("a wrong floor is never the one pressed", Array.from({ length: 500 }, () => pickDestination(2, 0, 0, r, avail, "floor")).every((d) => d.kind === "floor" && d.floor !== 2));
@@ -187,6 +187,66 @@ const headingTo = (b: Body, lx: number, lz: number) => {
   const back = e.returnTo(c, 0);
   run(e, inside(0), 2);
   check("back in the car they rode, the doors open with a chime", kinds(back).includes("chime") && c.door === 1);
+}
+
+{
+  // a ride to a garage: the car the player arrives in keeps working while they stay in it (Augusto, 2026-12-14)
+  const e = lit(new Elevators(rng(9)));
+  e.runs = false;
+  e.avail = { offices: true, garage: true };
+  e.force = "garage";
+  const c = e.cars[0];
+  e.call(c, 0);
+  run(e, hall(0), 2);
+  e.press(inside(0), "2", 1);
+  const place = { x: 0.18, y: 4, yaw: 0 };
+  const inDock: Body = { where: "garage", floor: 0, x: -0.95, y: 4 };
+  let dock = e.dock("garage", place, "");
+  let moved = false;
+  for (let t = 0; t < 20 && e.ride; t += 1 / 30)
+    for (const v of e.update(1 / 30, moved ? inDock : inside(0), 1))
+      if (v.kind === "swap") {
+        e.transferToDock(dock, true);
+        moved = true;
+      }
+  run(e, inDock, 2);
+  check("it opens in the garage's dock", moved && dock.door === 1);
+  check("it remembers the mall car it came from", e.dockHome === c);
+  e.force = "right";
+  check("still inside, its buttons work", !dock.dead && kinds(e.press(inDock, "3", 1)).includes("click") && e.ride?.fromDock === true);
+  check("a ride from it climbs out of the parking levels", e.ride!.steps[0] === "P1" && e.ride!.steps.at(-1) === "3", e.ride!.steps.join(" "));
+  // the mall picks a floor: the runtime moves the ride back into the mall car
+  e.ride!.dest = { kind: "floor", floor: 2 };
+  let back = false;
+  for (let t = 0; t < 30 && e.ride; t += 1 / 30)
+    for (const v of e.update(1 / 30, back ? inside(2) : inDock, 1))
+      if (v.kind === "swap") {
+        check("the swap from a dock moves no floors itself", v.floors === 0);
+        e.transferToCar(c, 2);
+        back = true;
+      }
+  run(e, inside(2), 2);
+  check("it arrives in the mall car at the floor picked, doors open", back && c.floor === 2 && c.door === 1);
+  // again into a garage, then out of the car: dead
+  e.force = "garage";
+  e.press(inside(2), "1", 1);
+  dock = e.dock("garage", place, "");
+  moved = false;
+  for (let t = 0; t < 30 && e.ride; t += 1 / 30)
+    for (const v of e.update(1 / 30, moved ? inDock : inside(2), 1))
+      if (v.kind === "swap") {
+        e.transferToDock(dock, true);
+        moved = true;
+      }
+  run(e, { where: "garage", floor: 0, x: 3, y: 4 }, 1);
+  check("once the player steps out, the garage's car is dead", dock.dead);
+  check("and stepping back in, its buttons stay dead", kinds(e.press(inDock, "2", 1)).join() === "dead");
+  // from a garage, a wrong ride to a garage goes deeper
+  const d2 = e.dock("garage", place, "");
+  d2.dead = false;
+  e.force = "garage";
+  e.press(inDock, "2", 1);
+  check("a ride from a garage to another garage goes down", e.ride?.dest.kind === "garage" && e.ride.steps.join() === "P3,P4", e.ride?.steps.join());
 }
 
 {
