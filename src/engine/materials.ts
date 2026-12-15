@@ -6,7 +6,7 @@ import * as THREE from "three";
 // plaster grain, skirting and corner darkening on the walls, panel joints on the ceilings, stains on the
 // concrete. Roughness varies with the pattern so the flashlight picks out grout, inserts and polish.
 
-type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile" | "escstep" | "escplate" | "escclad";
+type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile" | "escstep" | "escplate" | "escclad" | "bathtile" | "china" | "mirror";
 
 const KINDS: Record<string, Kind> = {
   floors: "porcelain",
@@ -88,6 +88,12 @@ const KINDS: Record<string, Kind> = {
   esc_yellow: "painted", // combs and the steps' demarcation edges
   esc_rubber: "darkplastic", // handrail inlets
   esc_red: "molded", // stop buttons
+  // the bathrooms (docs/floorplans/baths.json): tiled walls, vitreous china, powder-coated partitions, mirrors
+  bath_tile: "bathtile",
+  china: "china",
+  partition: "painted",
+  mirror: "mirror",
+  caution: "molded",
 };
 
 // Baked ambient occlusion (scripts/blockout/ao.mts): one pixel per 0.5 m plan cell, the floors stacked, 255 = open.
@@ -347,6 +353,37 @@ const COLOR: Record<Kind, string> = {
   {
     diffuseColor.rgb *= (0.9 + 0.2 * h13(floor(vWPos * 5.0 + 0.5))) * (0.96 + 0.08 * vnoise(vWPos * 30.0));
   }`,
+  // the bathrooms' walls: cream 20 cm glazed tiles to the ceiling, each a shade off its neighbours, a course of dark
+  // accent tiles at 1.2 m, grout gone grey and darker low down where the mop reaches, yellowed patches and drips
+  bathtile: /* glsl */ `
+  {
+    float u = vWPos.x + vWPos.z; // along the face, whichever way an axis-aligned wall runs
+    float h = mod(vWPos.y + 0.001, 5.0);
+    float fu = fract(u / 0.2);
+    float fh = fract(h / 0.2);
+    gGrout = 1.0 - smoothstep(0.0015, 0.004, min(min(fu, 1.0 - fu), min(fh, 1.0 - fh)) * 0.2);
+    float accent = step(1.2, h) * step(h, 1.4);
+    float stain = smoothstep(0.55, 0.85, fbm(vec3(u * 1.5, h * 0.6, 0.0)));
+    float drip = smoothstep(0.75, 0.95, vnoise(vec3(u * 40.0, h * 1.2, 0.0))) * (1.0 - smoothstep(0.6, 1.6, h));
+    vec3 c = diffuseColor.rgb * (0.93 + 0.09 * h12(vec2(floor(u / 0.2), floor(h / 0.2)))) * (0.97 + 0.05 * vnoise(vWPos * 25.0));
+    c = mix(c, vec3(0.05, 0.075, 0.08) * (0.9 + 0.2 * h12(vec2(floor(u / 0.2), 3.0))), accent);
+    c *= (1.0 - 0.14 * stain) * (1.0 - 0.18 * drip);
+    c = mix(c, c * vec3(0.5, 0.46, 0.4), gGrout * (0.55 + 0.4 * (1.0 - smoothstep(0.0, 0.6, h))));
+    c *= mix(0.62, 1.0, smoothstep(0.0, 0.45, h)) * mix(0.75, 1.0, smoothstep(3.5, 2.7, h));
+    diffuseColor.rgb = c;
+  }`,
+  // vitreous china (toilets, urinals, basins): an even glaze with the faintest mottle; its age is in the wear below
+  china: /* glsl */ `
+  {
+    diffuseColor.rgb *= 0.96 + 0.06 * vnoise(vWPos * 18.0);
+  }`,
+  // a mirror at night: dark glass that only shows the flashlight's glint; smudged and spotted (gGrout), desilvering in blotches
+  mirror: /* glsl */ `
+  {
+    gGrout = smoothstep(0.55, 0.85, fbm(vWPos * 3.0 + 2.0)) * 0.7 + smoothstep(0.8, 0.95, vnoise(vWPos * 70.0)) * 0.3;
+    float silver = smoothstep(0.7, 0.9, fbm(vWPos * 6.0 + 9.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb * (0.85 + 0.3 * vnoise(vWPos * 4.0)), vec3(0.09, 0.085, 0.07), silver * 0.7);
+  }`,
   // escalator steps: cleats (ribs along the travel, which is world x, 8.5 mm apart) on the treads and risers, grime
   // packed in the grooves; the ribs fade out with distance, where they would only shimmer
   escstep: /* glsl */ `
@@ -465,6 +502,17 @@ const WEAR: Partial<Record<Kind, string>> = {
   {
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25, gEdge * 0.6);
   }`,
+  // china: glaze does not chip like paint or hold dirt like a crease, so the common wear is mostly undone: a faint
+  // limescale tint where water stands and runs (low in the bowl, down from the rim), the odd grey nick on a rim
+  china: /* glsl */ `
+  {
+    // only the ray-traced occlusion (vWear.x) drives it: glaze holds no dirt in its curves, only where it is hidden
+    vec3 clean = mix(preWear * mix(0.8, 1.0, vWear.x), diffuseColor.rgb, 0.08);
+    float hidden = clamp((1.0 - vWear.x) * 1.4, 0.0, 1.0) * (0.55 + 0.6 * fbm(vWPos * 7.0 + 11.0));
+    float scale = smoothstep(0.45, 0.8, fbm(vWPos * 9.0 + 4.0)) * (1.0 - vWear.x * 0.6);
+    diffuseColor.rgb = mix(clean, clean * vec3(0.86, 0.8, 0.66), clamp(hidden * 0.35 + scale * 0.35, 0.0, 0.6));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.45, 0.43), step(0.985, h13(floor(vWPos * 60.0))) * gEdge * 0.6);
+  }`,
   // cast concrete: chipped arrises showing paler aggregate, rain-like streaks running down from the lip
   planter: /* glsl */ `
   {
@@ -517,6 +565,7 @@ const WEAR_ROUGH: Partial<Record<Kind, string>> = {
   planter: "roughnessFactor = mix(roughnessFactor, 1.0, gGrime * 0.5);",
   granite: "roughnessFactor = mix(roughnessFactor, 0.9, gGrime * 0.6);",
   brushed: "roughnessFactor = mix(roughnessFactor, 0.8, gGrime * 0.6);",
+  china: "roughnessFactor = mix(mix(roughnessFactor, 0.5, gEdge), 0.75, clamp((1.0 - vWear.x) * 0.8, 0.0, 0.6));",
 };
 const WEAR_METAL: Partial<Record<Kind, string>> = {
   painted: "metalnessFactor = mix(metalnessFactor, 0.85, gEdge);",
@@ -552,6 +601,9 @@ const ROUGHNESS: Partial<Record<Kind, string>> = {
   escstep: "roughnessFactor = mix(0.35, 0.85, gGrout);",
   escplate: "roughnessFactor = mix(0.3, 0.7, gGrout);",
   escclad: "roughnessFactor = mix(0.5, 0.85, gGrout);",
+  bathtile: "roughnessFactor = mix(0.16, 0.85, gGrout);",
+  china: "roughnessFactor = 0.09;",
+  mirror: "roughnessFactor = mix(0.03, 0.35, gGrout);",
 };
 
 /** `wear`: the geometry carries the kit bake (_wear). `leaf`: it also carries leaf coordinates (uv). */
@@ -569,7 +621,7 @@ function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolea
     const back = BACK[kind];
     let color = back ? `if (!gl_FrontFacing) { diffuseColor.rgb = ${back}; } else ${COLOR[kind]}` : COLOR[kind];
     if (leaf) color += LEAF;
-    if (wear) color += WEAR_COMMON + (WEAR[kind] ?? "");
+    if (wear) color += "\nvec3 preWear = diffuseColor.rgb;" + WEAR_COMMON + (WEAR[kind] ?? ""); // preWear: the colour before the common wear, for kinds that keep less of it
     const ao = AO_STRENGTH[kind] ?? AO_BY_MATERIAL[m.name];
     let frag = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${HEADER.replace("varying vec3 vWPos;", varyings)}${ao ? AO_FRAGMENT(ao) : ""}`)
@@ -582,7 +634,9 @@ function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolea
     if (wear)
       // the baked occlusion dims the ambient light too, like the occlusion map of a textured prop
       frag = frag.replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.25, 1.0, vWear.x); reflectedLight.indirectSpecular *= vWear.x;");
-    const normalMap = [NORMAL[kind], wear && !leaf ? WEAR_NORMAL : "", leaf ? LEAF_NORMAL : ""].join("\n");
+    // glaze and glass do not dent, and on their gloss the dents' value-noise edges show as boxes and lines
+    const dents = wear && !leaf && kind !== "china" && kind !== "mirror";
+    const normalMap = [NORMAL[kind], dents ? WEAR_NORMAL : "", leaf ? LEAF_NORMAL : ""].join("\n");
     frag = frag.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${normalMap}`);
     const rough = [ROUGHNESS[kind] ?? "", wear ? (WEAR_ROUGH[kind] ?? "") : ""].join("\n");
     frag = frag.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${rough}`);

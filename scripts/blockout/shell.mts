@@ -64,7 +64,7 @@ floors.forEach((f, fi) => {
       let mat = "";
       if (c === WALK) {
         const k = f.kind[j * NX + i];
-        mat = k === "void" || k === "esczone" ? "floor_atrium" : k === "bath" ? "floor_bath" : k === "garage" ? "floor_garage" : "floors";
+        mat = k === "void" || k === "esczone" ? "floor_atrium" : k === "bath" || k === "restroom" ? "floor_bath" : k === "garage" ? "floor_garage" : "floors";
         // open volume: floor only at the base, where the garden is (none over a tower's flights down: they go on below)
         if ((k === "stairzone" || k === "stairzone_o") && (fi > 0 || overDown(i, j))) mat = "";
         // an escalator pair: the atrium floor under it on floor 1; above, its own plates and steps are the floor
@@ -185,11 +185,14 @@ floors.forEach((f, fi) => {
           }
           else if (k === "garage" && nc === EMPTY) edges.push({ dir: d, i, j, mat: "rails", y0, h: RAIL_H });
           // the outer wall is glass, except round the floor 2 sub shop and the secret hallways of floors 2 and 3 (plain walls, decided by Augusto, 2026-12-13)
-          else if (nc === EMPTY && isOutside(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open"))) edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });
+          // and round the bathrooms (docs/floorplans/baths.json), which are closed rooms
+          else if (nc === EMPTY && isOutside(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });
           // A restaurant block's walls are plain where no unit stands in them (the units bring their own fronts): glass
           // there showed the units' unbuilt backs, e.g. from the east bathrooms (Augusto, 2026-12-14).
           // the cinema's concourse and hallways: walls painted the stand's orange (cinema-food-stand photos)
-          else edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : "walls", y0, h: wallH });
+          // the men's and women's rooms (kind restroom, docs/floorplans/baths.json): tiled to the ceiling. Their entry halls
+          // (kind bath) keep plaster, so the secret doors at their ends still vanish into the wall.
+          else edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : k === "restroom" ? "bath_tile" : "walls", y0, h: wallH });
         } else {
           // HOLE cell: walls face into the atrium from solid or outside neighbours, full floor height
           // (the top floor continues up to the truss roof).

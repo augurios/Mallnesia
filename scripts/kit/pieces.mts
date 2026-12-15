@@ -14,6 +14,7 @@ import { importedGeo } from "./imported.mts";
 import { POSTERS } from "./posters.mts";
 import { BRANDS, type Brand, type Kitchen, fasciaSvg, signSvg, menuSvg, counterSvg, vacantFasciaSvg, vacantPaperSvg, sodaSvg, SIGN_PX, PAPER_PX, FASCIA_PX, PROMOS } from "./restaurants.mts";
 import { MEMO, MEMO_SIZE } from "./memo.mts";
+import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-signs.mts";
 
 export interface Piece {
   /** Geometry by material name (see scripts/blockout/palette.mts), or by part name for a `textured` part. */
@@ -2393,6 +2394,372 @@ function posterFrames(names: string[]): Piece {
   return piece;
 }
 
+// ---- the bathrooms ------------------------------------------------------------------------------------------------
+
+// The men's and women's rooms of each bathroom area (docs/floorplans/baths.json): commercial fittings, as a mall has
+// them. A row of four stalls (powder-coated partitions and doors on stainless pilaster shoes under an aluminium
+// headrail, a floor-mounted toilet with a chrome flush valve in each, a jumbo paper dispenser), three wall-hung urinals
+// with screens between them, a vanity of three vessel basins on a black granite counter under one long mirror, a hand
+// dryer, a fold-up baby changer, a swing-top bin, the yellow wet-floor sign, the entry sign and the door plaques.
+// Nothing opens (CLAUDE.md: only the secret doors do): two stall doors per row stand ajar, the rest are shut, one of
+// them "occupied". Wall pieces stand back to the wall (local -x), front +x, as the other wall pieces do.
+
+/** oriented() (./soft.mts) mirrors what it turns (its basis is left-handed), so its triangles end up wound against
+ *  their normals and the part shows inside out where it is drawn one-sided, as the game draws the kit. The bathrooms'
+ *  parts go through this, which winds them back. */
+function orient(g: Geo, n: V3, at: V3): Geo {
+  const out = oriented(g, n, at);
+  for (let i = 0; i < out.idx.length; i += 3) [out.idx[i + 1], out.idx[i + 2]] = [out.idx[i + 2], out.idx[i + 1]];
+  return out;
+}
+/** Rings of ovals: each (rx, rz, y, cx), an ellipse round (cx, y, 0) of `n` points. `egg` narrows its +x end (a
+ *  toilet bowl's front). */
+type Oval = [rx: number, rz: number, y: number, cx: number];
+const ovalRings = (prof: Oval[], n: number, egg = 0): V3[][] =>
+  prof.map(([rx, rz, y, cx]) => Array.from({ length: n }, (_, k): V3 => {
+    const a = (k / n) * Math.PI * 2;
+    return [cx + rx * Math.cos(a), y, rz * Math.sin(a) * (1 - egg * Math.cos(a))];
+  }));
+/** A copy of g turned by `a` about the z axis through (px, py) (positions and normals): a panel leaned over. */
+function leanZ(g: Geo, a: number, px = 0, py = 0): Geo {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const out = new Geo();
+  for (let i = 0; i < g.pos.length; i += 3) {
+    const x = g.pos[i] - px;
+    const y = g.pos[i + 1] - py;
+    out.pos.push(px + x * c - y * s, py + x * s + y * c, g.pos[i + 2]);
+    out.nrm.push(g.nrm[i] * c - g.nrm[i + 1] * s, g.nrm[i] * s + g.nrm[i + 1] * c, g.nrm[i + 2]);
+  }
+  out.idx.push(...g.idx);
+  return out;
+}
+/** A picture quad anywhere: corners as the viewer sees them (top left, top right, bottom right, bottom left), facing n. */
+function pictureQuad(piece: Piece, name: string, doc: string, [tl, tr, br, bl]: V3[], n: V3) {
+  (piece.parts[name] ??= new Geo()).quadN(tl, tr, br, bl, n, n, n, n, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  (piece.images ??= {})[name] = doc;
+}
+/** A flat panel in the x-y plane (thickness t along z, centred on z), corners rounded by r in its own plane. */
+const panelXY = (x0: number, x1: number, y0: number, y1: number, z: number, t: number, r: number) =>
+  orient(softBox(x0, x1, -t / 2, t / 2, y0, y1, { r, e: Math.min(0.006, t / 2), steps: 2, corner: 3 }), [0, 0, 1], [0, 0, z]);
+/** A flat panel in the z-y plane (thickness along x, from x0), corners rounded by r in its own plane: a plate on a wall. */
+const panelZY = (x0: number, t: number, y0: number, y1: number, z0: number, z1: number, r: number, e = 0.004) =>
+  orient(softBox(-z1, -z0, 0, t, y0, y1, { r, e, steps: 2, corner: 3 }), [1, 0, 0], [x0, 0, 0]);
+
+/** A wall escutcheon (a chrome rosette where a pipe leaves the wall), facing n at p. */
+const rosette = (n: V3, p: V3, r = 0.03) => orient(lathe(0, 0, [[0, 0], [r, 0], [r, 0.004], [r * 0.6, 0.012], [r * 0.4, 0.014], [0, 0.014]], 14), n, p);
+
+/** A floor-mounted commercial toilet, its back (the bowl's rear deck) at x = tx, centred on z = tz, facing +x; the
+ *  wall it plumbs into 0.1 m behind it. Elongated bowl on a pedestal, an open-front black seat, a chrome flush valve. */
+function toilet(piece: Piece, tx: number, tz: number) {
+  const at = (g: Geo) => placed(g, 0, tx, 0, tz);
+  const egg = 0.12;
+  const outer: Oval[] = [[0.16, 0.118, 0, 0.3], [0.163, 0.121, 0.01, 0.3], [0.151, 0.108, 0.04, 0.3], [0.142, 0.1, 0.12, 0.305], [0.16, 0.12, 0.2, 0.32], [0.215, 0.158, 0.27, 0.345], [0.258, 0.18, 0.33, 0.36], [0.272, 0.188, 0.37, 0.365], [0.272, 0.188, 0.386, 0.365], [0.262, 0.18, 0.398, 0.365]];
+  part(piece, "china", at(loft(ovalRings(outer, 28, egg), true, [0.33, 0.2, 0])));
+  // over the rim and down inside the bowl to the trap
+  const inner: Oval[] = [[0.262, 0.18, 0.398, 0.365], [0.238, 0.158, 0.398, 0.37], [0.226, 0.148, 0.39, 0.372], [0.2, 0.13, 0.35, 0.378], [0.15, 0.1, 0.29, 0.39], [0.09, 0.07, 0.24, 0.385], [0.06, 0.05, 0.2, 0.37]];
+  part(piece, "china", at(loft(ovalRings(inner, 28, egg), true, [0.37, -50, 0])));
+  part(piece, "display", at(cap(ovalRings([[0.098, 0.074, 0.246, 0.386]], 20, egg)[0], [0, 1, 0]))); // the water, dark
+  part(piece, "china", at(softBox(0.02, 0.2, 0.25, 0.392, -0.105, 0.105, { r: 0.05, e: 0.03, steps: 3, corner: 3 }))); // the rear deck the valve feeds
+  for (const s of [-1, 1]) fine(piece, "china", at(lathe(0.29, s * 0.128, [[0, 0], [0.02, 0], [0.02, 0.01], [0.013, 0.024], [0, 0.028]], 12))); // the floor bolts' caps
+  // the seat: open at the front, black, on two chrome hinge posts
+  const seat = Array.from({ length: 23 }, (_, k): V3 => {
+    const a = ((35 + (k * 290) / 22) * Math.PI) / 180;
+    return [0.368 + 0.25 * Math.cos(a), 0.418, 0.168 * Math.sin(a) * (1 - egg * Math.cos(a))];
+  });
+  part(piece, "tv_plastic", at(warped(tubePath(seat, 0.032, 0.032, 10, 2), ([x, y, z]) => [x, 0.418 + (y - 0.418) * 0.42, z])));
+  part(piece, "tv_plastic", at(tubePath([[0.112, 0.425, -0.1], [0.112, 0.425, 0.1]], 0.013, 0.013, 8, 1))); // the hinge bar
+  for (const s of [-1, 1]) fine(piece, "chrome", at(lathe(0.1, s * 0.085, [[0, 0.39], [0.012, 0.39], [0.012, 0.425], [0.008, 0.432], [0, 0.432]], 10)));
+  for (const a of [70, 290]) fine(piece, "tv_plastic", at(lathe(0.368 + 0.25 * Math.cos((a * Math.PI) / 180), 0.168 * Math.sin((a * Math.PI) / 180), [[0, 0.396], [0.012, 0.396], [0.012, 0.405], [0, 0.405]], 8))); // bumpers
+  // the flush valve: supply from the wall through a control stop, the valve body, its lever, the tube down to the spud
+  const wx = -0.1;
+  part(piece, "chrome", at(tubePath([[wx, 0.81, 0.13], [-0.03, 0.81, 0.13], [0.01, 0.81, 0.09], [0.03, 0.8, 0.035]], 0.012, 0.012, 10, 3)));
+  part(piece, "chrome", at(orient(lathe(0, 0, [[0, 0], [0.02, 0], [0.022, 0.01], [0.022, 0.05], [0.02, 0.06], [0, 0.06]], 12), [1, 0, 0], [-0.08, 0.81, 0.13]))); // the control stop
+  fine(piece, "chrome", at(orient(lathe(0, 0, [[0, 0], [0.009, 0], [0.009, 0.02], [0, 0.022]], 8), [0, 1, 0], [-0.05, 0.83, 0.13]))); // its cap
+  fine(piece, "chrome", at(rosette([1, 0, 0], [wx, 0.81, 0.13])));
+  part(piece, "chrome", at(lathe(0.03, 0, [[0, 0.7], [0.03, 0.7], [0.036, 0.72], [0.036, 0.85], [0.033, 0.875], [0.02, 0.89], [0, 0.893]], 16)));
+  part(piece, "chrome", at(tubePath([[0.03, 0.76, 0.034], [0.04, 0.755, 0.08], [0.06, 0.75, 0.12]], 0.007, 0.006, 8, 2))); // the lever
+  fine(piece, "tv_plastic", at(orient(lathe(0, 0, [[0, 0], [0.011, 0], [0.012, 0.03], [0.009, 0.04], [0, 0.041]], 8), [0.5, -0.1, 1], [0.06, 0.75, 0.12])));
+  part(piece, "chrome", at(tubePath([[0.03, 0.71, 0], [0.03, 0.55, 0], [0.042, 0.46, 0], [0.068, 0.41, 0]], 0.016, 0.016, 10, 3)));
+  fine(piece, "chrome", at(lathe(0.07, 0, [[0, 0.39], [0.026, 0.39], [0.026, 0.405], [0.02, 0.412], [0, 0.412]], 12))); // the spud nut
+  fine(piece, "chrome", at(lathe(0.03, 0, [[0.019, 0.6], [0.022, 0.6], [0.022, 0.625], [0.019, 0.625]], 12))); // the vacuum breaker's collar
+}
+
+/** The stalls (ST): four 1 m stalls, 1.55 m deep. Partitions 25 mm thick, 0.3 m off the floor, 1.85 m at the top;
+ *  pilasters on stainless shoes, a headrail over them; doors 0.6 m, hinged on their -z edge, opening inward. */
+const ST = { hx: 0.775, hz: 2.0, n: 4, w: 1.0, t: 0.025, y0: 0.3, y1: 1.85, door: 0.6 };
+
+/** One stall door, hinged at (fx, zh), opened `theta` (radians) inward, with its hinges, latch, indicator, pull and hook. */
+function stallDoor(piece: Piece, fx: number, zh: number, theta: number, occupied: boolean) {
+  const { t, y0, y1, door } = ST;
+  const L = door - 0.012;
+  const leaf = (m: string, g: Geo, small = false) => (small ? fine : part)(piece, m, placed(g, -theta, fx, 0, zh));
+  leaf("partition", softBox(-t / 2, t / 2, y0, y1, 0.006, L, { r: 0.006, e: 0.006, steps: 2, corner: 2 }));
+  // the middle hinge sits a little high: on the door's wear grid (rows every 0.39 m from y0) a hinge over a row
+  // would bury that vertex and bake a black smudge across the leaf
+  const hinges = [y0 + 0.12, 1.22, y1 - 0.12];
+  for (const y of hinges) leaf("brushed", softBox(-t / 2 - 0.003, t / 2 + 0.003, y - 0.06, y + 0.06, 0.004, 0.07, { r: 0.003, e: 0.002, steps: 1, corner: 1 }), true);
+  const lz = L - 0.05;
+  leaf("brushed", softBox(-t / 2 - 0.02, -t / 2, 0.98, 1.1, lz - 0.035, lz + 0.03, { r: 0.006, e: 0.004, steps: 1, corner: 2 }), true); // the slide latch, inside
+  leaf("brushed", softBox(t / 2, t / 2 + 0.004, 0.99, 1.09, lz - 0.032, lz + 0.032, { r: 0.006, e: 0.002, steps: 1, corner: 2 }), true); // the escutcheon outside...
+  leaf(occupied ? "kick" : "rest_green", softBox(t / 2 + 0.003, t / 2 + 0.006, 1.025, 1.055, lz - 0.02, lz + 0.02, { r: 0.004, e: 0.001, steps: 1, corner: 1 }), true); // ...and its indicator
+  leaf("chrome", orient(lathe(0, 0, [[0, 0], [0.02, 0], [0.02, 0.006], [0.011, 0.012], [0.015, 0.03], [0, 0.034]], 10), [1, 0, 0], [t / 2, 1.0, lz - 0.1]), true); // the pull
+  leaf("chrome", tubePath([[-t / 2, 1.6, L / 2], [-t / 2 - 0.045, 1.6, L / 2], [-t / 2 - 0.06, 1.65, L / 2]], 0.007, 0.006, 8, 3), true); // the coat hook
+  leaf("chrome", orient(lathe(0, 0, [[0, 0], [0.018, 0], [0.018, 0.005], [0, 0.007]], 10), [-1, 0, 0], [-t / 2, 1.6, L / 2]), true);
+  // the hinges' knuckles and the leaves on the pilaster stay put
+  for (const y of hinges) {
+    fine(piece, "brushed", lathe(fx, zh, [[0, y - 0.06], [0.009, y - 0.06], [0.009, y + 0.06], [0, y + 0.06]], 10));
+    fine(piece, "brushed", softBox(fx - t / 2 - 0.003, fx + t / 2 + 0.003, y - 0.06, y + 0.06, zh - 0.065, zh, { r: 0.003, e: 0.002, steps: 1, corner: 1 }));
+  }
+}
+
+/** A jumbo roll dispenser on a partition's face, its back at z = zb, facing `s` (+1 or -1 along z), centred at (x, y). */
+function paperDispenser(piece: Piece, x: number, y: number, zb: number, s: 1 | -1) {
+  part(piece, "brushed", orient(lathe(0, 0, [[0, 0], [0.135, 0], [0.142, 0.008], [0.142, 0.1], [0.136, 0.112], [0.11, 0.118], [0, 0.118]], 24), [0, 0, s], [x, y, zb]));
+  fine(piece, "tv_plastic", orient(lathe(0, 0, [[0, 0], [0.01, 0], [0.01, 0.003], [0, 0.003]], 8), [0, 0, s], [x + 0.06, y + 0.06, zb + s * 0.118])); // the lock
+  part(piece, "sign", softBox(x - 0.045, x + 0.045, y - 0.2, y - 0.13, zb + s * 0.05 - 0.002, zb + s * 0.05 + 0.002, { r: 0.004, e: 0.001, steps: 1, corner: 1 })); // the paper's tail
+}
+
+/** A row of stalls; `ajar`: stall index -> how far its door stands open (radians); `occupied`: the stall whose
+ *  indicator shows red. */
+function bathStalls(ajar: Record<number, number>, occupied: number): Piece {
+  const { hx, hz, n, w, t, y0, y1, door } = ST;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: 1.96 }, radius: 0.5, wall: true, refine: 0.5, coarse: {} };
+  const fx = hx - 0.035; // the front plane: pilasters and shut doors
+  const bx = -hx + 0.012; // the panels' back edges, off the wall
+  const pr = { r: 0.006, e: 0.006, steps: 2, corner: 2 };
+  const lines = Array.from({ length: n + 1 }, (_, k) => (k === 0 ? -hz + 0.03 + t / 2 : k === n ? hz - 0.03 - t / 2 : -hz + k * w));
+  for (const z of lines) {
+    part(piece, "partition", softBox(bx, fx - t / 2 - 0.008, y0, y1, z - t / 2, z + t / 2, pr));
+    for (const y of [y0 + 0.15, y1 - 0.15]) {
+      fine(piece, "alu", softBox(bx - 0.01, bx + 0.045, y - 0.025, y + 0.025, z - t / 2 - 0.004, z + t / 2 + 0.004, { r: 0.003, e: 0.002, steps: 1, corner: 1 })); // to the wall
+      fine(piece, "alu", softBox(fx - t / 2 - 0.05, fx - t / 2, y - 0.025, y + 0.025, z - t / 2 - 0.004, z + t / 2 + 0.004, { r: 0.003, e: 0.002, steps: 1, corner: 1 })); // to the pilaster
+      for (const s of [-1, 1]) fine(piece, "steel", orient(boltHead(0.004, false), [0, 0, s], [bx + 0.025, y, z + s * (t / 2 + 0.004)]));
+    }
+  }
+  // the pilasters between the doors, on their shoes
+  const doors = Array.from({ length: n }, (_, k) => -hz + (k + 0.5) * w);
+  const edges = [-hz + 0.03, ...doors.flatMap((z) => [z - door / 2, z + door / 2]), hz - 0.03];
+  for (let k = 0; k < edges.length; k += 2) {
+    const za = edges[k] + (k > 0 ? 0.006 : 0);
+    const zb = edges[k + 1] - (k + 2 < edges.length ? 0.006 : 0);
+    part(piece, "partition", softBox(fx - t / 2, fx + t / 2, 0.02, 1.9, za, zb, pr));
+    part(piece, "brushed", softBox(fx - t / 2 - 0.007, fx + t / 2 + 0.007, 0, 0.11, za - 0.004, zb + 0.004, { r: 0.004, e: 0.003, steps: 1, corner: 2 }));
+    fine(piece, "brushed", band((2 * fx) / 2, (za + zb) / 2, t / 2 + 0.007, (zb - za) / 2 + 0.004, 0.004, [[0, 0.11], [-0.004, 0.118]], 2)); // its bevelled top
+    fine(piece, "alu", softBox(fx - t / 2 - 0.004, fx + t / 2 + 0.004, 1.9, 1.915, za + 0.01, zb - 0.01, { r: 0.003, e: 0.002, steps: 1, corner: 1 })); // the headrail's bracket
+  }
+  // the headrail over the pilasters: an anti-grip profile (a ridge along its top)
+  part(piece, "alu", softBox(fx - 0.022, fx + 0.022, 1.912, 1.952, -hz + 0.02, hz - 0.02, { r: 0.008, e: 0.007, steps: 2, corner: 2 }));
+  fine(piece, "alu", tubePath([[fx, 1.952, -hz + 0.03], [fx, 1.952, hz - 0.03]], 0.008, 0.008, 6, 1));
+  // the doors, toilets and dispensers
+  for (const [k, zc] of doors.entries()) {
+    stallDoor(piece, fx, zc - door / 2, ajar[k] ?? 0, k === occupied);
+    toilet(piece, -hx + 0.1, zc);
+    paperDispenser(piece, -0.05, 0.72, lines[k + 1] - t / 2, -1);
+  }
+  return piece;
+}
+
+/** Three wall-hung urinals 0.8 m apart, screens between them. The wall at local x = -hx. */
+const UR = { hx: 0.25, hz: 1.2 };
+function urinal(piece: Piece, wx: number, z: number) {
+  const at = (g: Geo) => placed(g, 0, wx, 0, z);
+  const cx = 0.212;
+  const outer: Oval[] = [[0.02, 0.03, 0.33, cx], [0.1, 0.12, 0.345, cx], [0.15, 0.17, 0.39, cx - 0.005], [0.17, 0.185, 0.46, cx - 0.01], [0.178, 0.19, 0.54, cx - 0.012], [0.18, 0.19, 0.6, cx - 0.012], [0.172, 0.182, 0.612, cx - 0.012]];
+  part(piece, "china", at(loft(ovalRings(outer, 26), true, [cx, 0.47, 0])));
+  const inner: Oval[] = [[0.172, 0.182, 0.612, cx - 0.012], [0.16, 0.17, 0.6, cx - 0.012], [0.152, 0.162, 0.55, cx - 0.01], [0.13, 0.14, 0.47, cx - 0.005], [0.07, 0.075, 0.432, cx], [0.03, 0.032, 0.426, cx]];
+  part(piece, "china", at(loft(ovalRings(inner, 26), true, [cx, -50, 0])));
+  fine(piece, "chrome", at(lathe(cx, 0, [[0, 0.427], [0.036, 0.427], [0.038, 0.431], [0, 0.432]], 14))); // the drain's strainer
+  fine(piece, "kiosk_sky", at(lathe(cx + 0.03, 0.02, [[0, 0.43], [0.042, 0.43], [0.044, 0.44], [0.036, 0.448], [0, 0.449]], 12))); // a deodorizer cake
+  // the back shell rising from the bowl to the top, open to the front: rows (y, centre, rx, rz)
+  const rows: [number, number, number, number][] = [[0.56, cx - 0.012, 0.18, 0.19], [0.7, 0.192, 0.165, 0.193], [0.85, 0.172, 0.145, 0.19], [0.98, 0.147, 0.12, 0.18], [1.06, 0.122, 0.095, 0.16], [1.1, 0.102, 0.075, 0.12], [1.12, 0.082, 0.055, 0.07]];
+  // three rows between each pair given, on a Catmull-Rom curve through them (so the shell does not crease at the
+  // rows given), 29 points across, so the bake has points to sit on
+  const cr = (a: number, b: number, c: number, d: number, u: number) => 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u);
+  const dense = rows.flatMap((r, i) => {
+    if (i === rows.length - 1) return [r];
+    const [a, c, d] = [rows[Math.max(0, i - 1)], rows[i + 1], rows[Math.min(rows.length - 1, i + 2)]];
+    return [0, 1, 2].map((q) => r.map((v, k) => cr(a[k], v, c[k], d[k], q / 3)) as [number, number, number, number]);
+  });
+  const grid = dense.map(([y, c, rx, rz]) => Array.from({ length: 29 }, (_, k): V3 => {
+    const a = ((72 + (k * 216) / 28) * Math.PI) / 180;
+    return [c + rx * Math.cos(a), y, rz * Math.sin(a)];
+  }));
+  // no uv: the game styles a worn part that carries uv as a leaf (veins, dry tips; materials.ts, styleBlockout)
+  const shell = plate(grid, 0.016, [1, 0, 0]);
+  shell.uv = undefined;
+  part(piece, "china", at(shell));
+  // the flush valve over it
+  part(piece, "chrome", at(tubePath([[0, 1.36, 0], [0.04, 1.36, 0], [0.075, 1.35, 0]], 0.011, 0.011, 8, 2)));
+  fine(piece, "chrome", at(rosette([1, 0, 0], [0, 1.36, 0])));
+  part(piece, "chrome", at(lathe(0.075, 0, [[0, 1.25], [0.026, 1.25], [0.031, 1.265], [0.031, 1.36], [0.028, 1.38], [0.016, 1.392], [0, 1.394]], 14)));
+  part(piece, "chrome", at(tubePath([[0.075, 1.3, 0.028], [0.085, 1.296, 0.07], [0.1, 1.29, 0.1]], 0.006, 0.005, 8, 2)));
+  fine(piece, "tv_plastic", at(orient(lathe(0, 0, [[0, 0], [0.01, 0], [0.011, 0.026], [0, 0.034]], 8), [0.4, -0.1, 1], [0.1, 1.29, 0.1])));
+  part(piece, "chrome", at(tubePath([[0.075, 1.255, 0], [0.075, 1.16, 0], [0.072, 1.115, 0]], 0.013, 0.013, 8, 2)));
+  fine(piece, "chrome", at(lathe(0.072, 0, [[0, 1.105], [0.022, 1.105], [0.022, 1.125], [0.016, 1.13], [0, 1.13]], 12)));
+}
+function bathUrinals(): Piece {
+  const { hx, hz } = UR;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: 1.5 }, radius: 0.25, wall: true, coarse: {} };
+  const wx = -hx;
+  for (const z of [-0.8, 0, 0.8]) urinal(piece, wx, z);
+  // the screens: powder-coated panels with rounded front corners, on two stainless U-brackets each
+  for (const z of [-0.4, 0.4]) {
+    part(piece, "partition", panelXY(wx + 0.012, wx + 0.46, 0.38, 1.52, z, 0.025, 0.09));
+    for (const y of [0.62, 1.3]) {
+      fine(piece, "brushed", softBox(wx, wx + 0.055, y - 0.025, y + 0.025, z - 0.022, z + 0.022, { r: 0.004, e: 0.003, steps: 1, corner: 2 }));
+      for (const s of [-1, 1]) fine(piece, "steel", orient(boltHead(0.004, false), [0, 0, s], [wx + 0.035, y, z + s * 0.022]));
+    }
+  }
+  return piece;
+}
+
+/** A vessel basin on the counter at (bx, cH, z), with its faucet, the trap and the supplies under the counter. */
+function basin(piece: Piece, wx: number, bx: number, cH: number, z: number) {
+  const at = (g: Geo) => placed(g, 0, 0, 0, z);
+  const outer: Oval[] = [[0.12, 0.14, cH, bx], [0.14, 0.162, cH + 0.01, bx], [0.185, 0.215, cH + 0.06, bx], [0.2, 0.23, cH + 0.11, bx], [0.203, 0.233, cH + 0.132, bx]];
+  part(piece, "china", at(loft(ovalRings(outer, 28), true, [bx, cH + 0.06, 0])));
+  const inner: Oval[] = [[0.203, 0.233, cH + 0.132, bx], [0.19, 0.22, cH + 0.137, bx], [0.182, 0.211, cH + 0.12, bx], [0.16, 0.19, cH + 0.07, bx], [0.1, 0.12, cH + 0.032, bx], [0.035, 0.04, cH + 0.024, bx]];
+  part(piece, "china", at(loft(ovalRings(inner, 28), true, [bx, -50, 0])));
+  fine(piece, "chrome", at(lathe(bx, 0, [[0, cH + 0.024], [0.032, cH + 0.024], [0.034, cH + 0.028], [0, cH + 0.029]], 14))); // the drain
+  // the sensor faucet: a tall column, the spout arching over the bowl, the sensor's dark eye
+  const fx = wx + 0.06;
+  part(piece, "chrome", at(lathe(fx, 0, [[0, cH], [0.034, cH], [0.034, cH + 0.006], [0.022, cH + 0.014], [0.02, cH + 0.24], [0.022, cH + 0.26], [0.016, cH + 0.275], [0, cH + 0.278]], 14)));
+  part(piece, "chrome", at(tubePath([[fx, cH + 0.255, 0], [fx + 0.07, cH + 0.29, 0], [fx + 0.18, cH + 0.275, 0], [fx + 0.245, cH + 0.215, 0]], 0.014, 0.012, 10, 4)));
+  fine(piece, "tv_plastic", at(lathe(fx + 0.247, 0, [[0.011, cH + 0.2], [0.012, cH + 0.21], [0, cH + 0.211]], 10))); // the aerator
+  fine(piece, "display", at(orient(lathe(0, 0, [[0, 0], [0.009, 0], [0.009, 0.004], [0, 0.005]], 10), [1, 0, 0], [fx + 0.019, cH + 0.13, 0])));
+  // under the counter: the tailpiece, the P-trap back to the wall, two angle stops with braided lines up to the faucet
+  part(piece, "chrome", at(tubePath([[bx, cH - 0.02, 0], [bx, 0.62, 0], [bx, 0.56, 0], [bx - 0.04, 0.52, 0], [bx - 0.08, 0.56, 0], [bx - 0.1, 0.6, 0], [bx - 0.16, 0.61, 0], [wx, 0.61, 0]], 0.017, 0.017, 10, 3)));
+  fine(piece, "chrome", at(lathe(bx, 0, [[0.019, 0.64], [0.024, 0.645], [0.024, 0.665], [0.019, 0.67]], 12))); // the slip nut
+  fine(piece, "chrome", at(rosette([1, 0, 0], [wx, 0.61, 0], 0.035)));
+  for (const s of [-1, 1]) {
+    const sz = s * 0.09;
+    part(piece, "chrome", at(orient(lathe(0, 0, [[0, 0], [0.013, 0], [0.014, 0.05], [0.011, 0.06], [0, 0.06]], 10), [1, 0, 0], [wx, 0.5, sz])));
+    fine(piece, "chrome", at(orient(softBox(-0.012, 0.012, 0, 0.02, -0.004, 0.004, { r: 0.004, e: 0.002, steps: 1, corner: 2 }), [0, 0, s], [wx + 0.035, 0.5, sz + s * 0.013]))); // its oval handle
+    fine(piece, "chrome", at(rosette([1, 0, 0], [wx, 0.5, sz], 0.025)));
+    fine(piece, "brushed", at(tubePath([[wx + 0.05, 0.51, sz], [wx + 0.06, 0.56, sz], [fx, 0.75, sz * 0.2], [fx, cH - 0.035, 0]], 0.0055, 0.0055, 6, 4)));
+  }
+}
+
+const VAN = { hx: 0.3, hz: 1.5, cH: 0.86 };
+function bathVanity(): Piece {
+  const { hx, hz, cH } = VAN;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: 0.96 }, radius: 0.3, wall: true, refine: 0.4, coarse: {} };
+  const wx = -hx;
+  part(piece, "granite", softBox(wx + 0.003, 0.25, cH - 0.03, cH, -hz, hz, { r: 0.012, e: 0.006, steps: 2, corner: 2 })); // the top
+  part(piece, "granite", softBox(0.232, 0.288, 0.67, cH + 0.004, -hz, hz, { r: 0.026, e: 0.022, steps: 3, corner: 3 })); // the apron, bullnosed
+  part(piece, "granite", softBox(wx + 0.003, wx + 0.023, cH - 0.004, cH + 0.11, -hz, hz, { r: 0.008, e: 0.007, steps: 2, corner: 2 })); // the backsplash
+  for (const z of [-1.42, -0.5, 0.5, 1.42]) {
+    // a steel L-bracket under the top, with its brace
+    fine(piece, "steel", softBox(wx, wx + 0.012, 0.4, cH - 0.03, z - 0.02, z + 0.02, { r: 0.004, e: 0.003, steps: 1, corner: 2 }));
+    part(piece, "steel", softBox(wx, 0.215, cH - 0.062, cH - 0.03, z - 0.02, z + 0.02, { r: 0.004, e: 0.003, steps: 1, corner: 2 }));
+    fine(piece, "steel", tubePath([[wx + 0.01, 0.43, z], [0.17, cH - 0.06, z]], 0.009, 0.009, 6, 1));
+    for (const y of [0.46, 0.72]) fine(piece, "chrome", orient(boltHead(0.006), [1, 0, 0], [wx + 0.012, y, z]));
+  }
+  for (const z of [-1, 0, 1]) basin(piece, wx, 0.02, cH, z);
+  // soap dispensers on the wall between the basins
+  for (const z of [-0.5, 0.5]) {
+    part(piece, "sign", softBox(wx + 0.003, wx + 0.1, 0.985, 1.15, z - 0.06, z + 0.06, { r: 0.022, e: 0.018, steps: 3, corner: 3 }));
+    fine(piece, "tv_plastic", softBox(wx + 0.096, wx + 0.104, 1.04, 1.1, z - 0.04, z + 0.04, { r: 0.012, e: 0.003, steps: 1, corner: 2 })); // the push pad
+    fine(piece, "display", softBox(wx + 0.06, wx + 0.1, 0.983, 0.988, z - 0.012, z + 0.012, { r: 0.004, e: 0.001, steps: 1, corner: 1 }));
+    fine(piece, "steel", orient(lathe(0, 0, [[0, 0], [0.008, 0], [0.008, 0.004], [0, 0.005]], 8), [1, 0, 0], [wx + 0.1, 1.12, z]));
+  }
+  // the mirror, the length of the counter, in a stainless channel frame with clips
+  part(piece, "mirror", softBox(wx + 0.004, wx + 0.01, 1.17, 2.07, -hz + 0.06, hz - 0.06, { r: 0.003, e: 0.002, steps: 1, corner: 1 }));
+  part(piece, "brushed", sweep(rectPath([wx + 0.01, 1.62, 0], [0, 0, 1], [0, 1, 0], hz - 0.06, 0.45, 0.004, 1), [1, 0, 0], [[-0.008, 0], [-0.008, 0.004], [-0.004, 0.007], [0.012, 0.007], [0.014, 0.003], [0.014, -0.006]]));
+  for (const z of [-hz + 0.3, 0, hz - 0.3]) for (const y of [1.16, 2.08]) fine(piece, "brushed", softBox(wx + 0.004, wx + 0.016, y - 0.012, y + 0.012, z - 0.025, z + 0.025, { r: 0.004, e: 0.002, steps: 1, corner: 2 }));
+  return piece;
+}
+
+function bathDryer(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.1, hz: 0.16, h: 1.31 }, radius: 0.1, wall: true, coarse: {} };
+  const wx = -0.1;
+  part(piece, "brushed", panelZY(wx, 0.012, 0.99, 1.31, -0.15, 0.15, 0.02, 0.003)); // the wall plate
+  part(piece, "brushed", panelZY(wx + 0.01, 0.165, 1.02, 1.29, -0.135, 0.135, 0.06, 0.045)); // the cover
+  part(piece, "brushed", lathe(wx + 0.1, 0, [[0.03, 0.965], [0.034, 0.975], [0.034, 1.0], [0.03, 1.03], [0, 1.03]], 16)); // the nozzle
+  fine(piece, "tv_plastic", lathe(wx + 0.1, 0, [[0, 0.966], [0.025, 0.966], [0.025, 0.97], [0, 0.97]], 14));
+  fine(piece, "display", softBox(wx + 0.172, wx + 0.177, 1.075, 1.095, -0.02, 0.02, { r: 0.006, e: 0.002, steps: 1, corner: 2 })); // the sensor
+  for (const z of [-0.09, 0.09]) fine(piece, "steel", orient(boltHead(0.005, false), [0, -1, 0], [wx + 0.06, 1.02, z]));
+  picture(piece, "pic_dryer", dryerSvg(), wx + 0.1755, [{ y0: 1.13, y1: 1.23, z0: -0.075, z1: 0.075 }]);
+  return piece;
+}
+
+function bathChanger(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.065, hz: 0.45, h: 1.45 }, radius: 0.1, wall: true, coarse: {} };
+  const wx = -0.065;
+  part(piece, "sign", panelZY(wx, 0.105, 0.86, 1.43, -0.44, 0.44, 0.07, 0.03));
+  fine(piece, "sign", sweep(rectPath([wx + 0.105, 1.11, 0], [0, 0, 1], [0, 1, 0], 0.38, 0.2, 0.04, 2), [1, 0, 0], [[-0.006, 0], [-0.002, 0.004], [0.004, 0.004], [0.008, 0]])); // the moulded rim round the label
+  part(piece, "tv_plastic", panelZY(wx + 0.09, 0.02, 1.34, 1.39, -0.16, 0.16, 0.02, 0.006)); // the recessed handle
+  part(piece, "brushed", tubePath([[wx + 0.09, 0.885, -0.4], [wx + 0.09, 0.885, 0.4]], 0.012, 0.012, 8, 1)); // the hinge
+  for (const z of [-0.39, 0.39]) for (const y of [0.9, 1.39]) fine(piece, "steel", orient(boltHead(0.005, false), [1, 0, 0], [wx + 0.105, y, z]));
+  picture(piece, "pic_changer", changerSvg(), wx + 0.1065, [{ y0: 0.95, y1: 1.27, z0: -0.34, z1: 0.34 }]);
+  return piece;
+}
+
+function bathBin(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.17, hz: 0.17, h: 0.78 }, radius: 0.22, coarse: {} };
+  part(piece, "brushed", warped(softBox(-0.16, 0.16, 0.018, 0.66, -0.16, 0.16, { r: 0.045, e: 0.01, steps: 2, corner: 3 }), ([x, y, z]) => [x * (0.93 + 0.07 * (y / 0.66)), y, z * (0.93 + 0.07 * (y / 0.66))]));
+  part(piece, "tv_plastic", softBox(-0.152, 0.152, 0, 0.022, -0.152, 0.152, { r: 0.04, e: 0.006, steps: 1, corner: 3 })); // the foot
+  fine(piece, "tv_plastic", band(0, 0, 0.16, 0.16, 0.045, [[0.001, 0.632], [0.006, 0.642], [0.006, 0.652], [0.001, 0.66]], 3)); // the liner, folded over
+  part(piece, "brushed", softBox(-0.168, 0.168, 0.655, 0.695, -0.168, 0.168, { r: 0.05, e: 0.012, steps: 2, corner: 3 })); // the lid's rim
+  part(piece, "brushed", softBox(-0.155, 0.155, 0.69, 0.75, -0.155, 0.155, { r: 0.045, e: 0.045, steps: 4, corner: 3, crown: 0.018 })); // the dome
+  part(piece, "tv_plastic", softBox(0.11, 0.162, 0.7, 0.745, -0.1, 0.1, { r: 0.012, e: 0.008, steps: 1, corner: 2 })); // the throat
+  fine(piece, "brushed", leanZ(softBox(0.148, 0.156, 0.7, 0.744, -0.095, 0.095, { r: 0.008, e: 0.002, steps: 1, corner: 2 }), -0.25, 0.152, 0.744)); // the flap, swung a little in
+  return piece;
+}
+
+function bathWetFloor(): Piece {
+  // the box stands taller than the sign: the player's collision sphere sits at chest height and passes over 0.66 m
+  const piece: Piece = { parts: {}, collider: { hx: 0.17, hz: 0.16, h: 0.9 }, radius: 0.2, coarse: {} };
+  const H = 0.62;
+  const lean = Math.atan2(0.13, H);
+  const doc = wetFloorSvg();
+  for (const s of [-1, 1]) {
+    // a panel standing on its foot at x = s * 0.15, leaned in so the two meet at the top
+    const g = orient(softBox(-0.15, 0.15, -0.006, 0.006, 0, H, { r: 0.03, e: 0.005, steps: 2, corner: 3 }), [1, 0, 0], [0, 0, 0]);
+    part(piece, "caution", placed(leanZ(g, s * lean), 0, s * 0.15, 0, 0));
+    // its print on the outer face
+    const c = Math.cos(lean);
+    const sn = Math.sin(lean);
+    const P = (v: number, zz: number): V3 => [s * 0.15 + s * 0.0065 * c - s * v * sn, v * c + 0.0065 * sn, zz];
+    const n: V3 = [s * c, sn, 0];
+    const [v0, v1, z0] = [0.04, H - 0.06, 0.125];
+    pictureQuad(piece, "pic_wet", doc, [P(v1, s * z0), P(v1, -s * z0), P(v0, -s * z0), P(v0, s * z0)], n);
+    fine(piece, "tv_plastic", softBox(s * 0.15 - 0.012, s * 0.15 + 0.012, 0, 0.012, -0.14, 0.14, { r: 0.005, e: 0.004, steps: 1, corner: 2 })); // its rubber foot
+  }
+  // the handle over the top, and the hinge
+  part(piece, "caution", tubePath([[0, H * Math.cos(lean) - 0.01, -0.1], [0, H * Math.cos(lean) + 0.05, -0.07], [0, H * Math.cos(lean) + 0.065, 0], [0, H * Math.cos(lean) + 0.05, 0.07], [0, H * Math.cos(lean) - 0.01, 0.1]], 0.012, 0.012, 8, 3));
+  fine(piece, "tv_plastic", tubePath([[0, H * Math.cos(lean) - 0.012, -0.14], [0, H * Math.cos(lean) - 0.012, 0.14]], 0.009, 0.009, 8, 1));
+  return piece;
+}
+
+/** A door plaque, flat on the wall beside a room's doorway: the figure, the word, braille. */
+function bathPlaque(woman: boolean): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.01, hz: 0.12, h: 1.7 }, radius: 0.05, wall: true, decal: true };
+  const wx = -0.01;
+  part(piece, "brushed", panelZY(wx, 0.004, 1.33, 1.67, -0.12, 0.12, 0.014, 0.0015));
+  picture(piece, "pic_plaque", plaqueSvg(woman), wx + 0.0045, [{ y0: 1.344, y1: 1.656, z0: -0.114, z1: 0.114 }]);
+  for (const y of [1.338, 1.662]) for (const z of [-0.112, 0.112]) part(piece, "steel", orient(boltHead(0.0035, false), [1, 0, 0], [wx + 0.004, y, z]));
+  return piece;
+}
+
+/** The sign over an entry hall, hung from the ceiling on two rods: "SERVICIOS SANITARIOS" on both faces. */
+function bathEntrySign(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.05, hz: 0.67, h: 3.5 }, radius: 0.1, overhead: true, coarse: {} };
+  const [y0, y1, hz, d] = [2.55, 2.87, 0.65, 0.04];
+  part(piece, "alu", softBox(-d, d, y0, y1, -hz - 0.012, hz + 0.012, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
+  const doc = entrySvg();
+  const [a0, a1, z0, z1] = [y0 + 0.008, y1 - 0.008, -hz + 0.004, hz - 0.004];
+  picture(piece, "pic_entry", doc, d + 0.0015, [{ y0: a0, y1: a1, z0, z1 }]);
+  pictureQuad(piece, "pic_entry", doc, [[-d - 0.0015, a1, z0], [-d - 0.0015, a1, z1], [-d - 0.0015, a0, z1], [-d - 0.0015, a0, z0]], [-1, 0, 0]);
+  for (const z of [-0.45, 0.45]) {
+    part(piece, "chrome", lathe(0, z, [[0.005, y1], [0.005, 3.49]], 8));
+    fine(piece, "chrome", lathe(0, z, [[0, 3.488], [0.025, 3.488], [0.025, 3.492], [0.012, 3.497], [0, 3.499]], 12)); // the ceiling flange
+    fine(piece, "chrome", orient(lathe(0, 0, [[0.012, -0.004], [0.016, 0], [0.012, 0.004]], 10), [0, 0, 1], [0, y1 + 0.015, z])); // an eye bolt
+  }
+  return piece;
+}
+
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: elevatorLanding,
   foodcourt_column: () => foodcourtColumn(false),
@@ -2440,5 +2807,17 @@ export const PIECES: Record<string, () => Piece> = {
   walkin_sign: () => walkinSign(walkinBrand()),
   walkin_posters_n: () => walkinPosters(["nuevo", "del_dia", "combo"]),
   walkin_poster_s: () => walkinPosters(["pan"]),
+  // the bathrooms (docs/floorplans/baths.json)
+  bath_stalls: () => bathStalls({ 1: 0.6, 3: 1.4 }, 2),
+  bath_stalls_b: () => bathStalls({ 0: 1.05, 2: 0.25 }, 3),
+  bath_urinals: bathUrinals,
+  bath_vanity: bathVanity,
+  bath_dryer: bathDryer,
+  bath_changer: bathChanger,
+  bath_bin: bathBin,
+  bath_wet_floor: bathWetFloor,
+  bath_sign_men: () => bathPlaque(false),
+  bath_sign_women: () => bathPlaque(true),
+  bath_sign_entry: bathEntrySign,
   ...Object.fromEntries((Object.keys(GEAR) as Kitchen[]).map((k) => [`restaurant_gear_${k}`, () => restaurantGear(k)])),
 };

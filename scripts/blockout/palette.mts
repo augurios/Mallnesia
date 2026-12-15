@@ -107,5 +107,12 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   esc_rubber: { color: hex("#101011"), rough: 0.6 }, // the handrail inlets
   esc_red: { color: hex("#8e1611"), rough: 0.3 }, // the emergency stop buttons
   esc_pit: { color: hex("#0b0b0c"), rough: 0.95 }, // the dark inside under the steps
+  // the bathrooms (docs/floorplans/baths.json; pieces.mts "the bathrooms"): the rooms' wall tiles, vitreous china, the
+  // stalls' powder-coated partitions, the mirrors, the yellow wet-floor sign
+  bath_tile: { color: hex("#c9c4b6"), rough: 0.2 }, // cream 20 cm wall tiles, a dark accent course (materials.ts)
+  china: { color: hex("#d6d4cc"), rough: 0.1 }, // toilets, urinals, basins: glazed white, yellowed with age
+  partition: { color: hex("#7b8d90"), rough: 0.5 }, // the stalls and urinal screens: grey-teal powder coat
+  mirror: { color: hex("#14171a"), rough: 0.04 }, // a mirror at night: dark, with the flashlight's glint in it
+  caution: { color: hex("#d6a61a"), rough: 0.35 }, // the wet-floor sign's yellow plastic
   floor_ramp: { color: [1, 1, 1, 0], rough: 1, blend: true }, // the smooth ground over the steps: never drawn (the runtime hides it)
 };

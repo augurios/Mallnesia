@@ -361,6 +361,14 @@ for (const p of data.place) {
   (instances[p.piece] ??= []).push(+p.x.toFixed(3), standAt(p.floor, p.x, p.y), +(-p.y).toFixed(3), +a.toFixed(4));
 }
 
+// the bathrooms' fixtures (docs/floorplans/baths.json): single pieces like "place" entries, no aisle (the rooms are
+// laid out by hand), on every floor the area is on unless the fixture lists its own
+type BathFixture = { piece: string; x: number; y: number; rot?: number; floors?: number[] };
+const baths = JSON.parse(readFileSync(`${PLANS}/baths.json`, "utf8")) as { areas: { floors: number[]; fixtures: BathFixture[] }[] };
+for (const area of baths.areas)
+  for (const fx of area.fixtures)
+    for (const floor of fx.floors ?? area.floors) tryPlace(fx.piece, floor, fx.x, fx.y, fx.rot ?? 0, 0);
+
 for (const rule of data.scatter) {
   const next = rng(rule.seed);
   for (const floor of rule.floors) {

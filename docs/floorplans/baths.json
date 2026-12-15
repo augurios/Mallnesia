@@ -1,0 +1,107 @@
+{
+ "note": "The bathrooms: each bathroom area of the plans (nw_bath, ne_bath, se_bath, on every floor) split into an entry hall, a men's room and a women's room. Read by build_floorplans.py (rooms and walls) and scripts/build-props.mts (fixtures). Meters, x east, y north, as in the plans. The area's own box stays kind 'bath' (the entry hall: plaster walls, so the secret doors at its ends vanish into them); 'rooms' are painted over it as kind 'restroom' (tiled walls), then 'walls' as kind 'wall' (0.5 m, the grid's cell): the rooms' walls, with a doorway each, and a privacy screen inside each doorway, so nobody sees in from the hall (no doors: only the secret doors open, CLAUDE.md). 'fixtures' are kit pieces (scripts/kit/pieces.mts, 'the bathrooms'), placed like props.json's 'place' entries (rot: the way the piece's front faces, degrees, 0 east, 90 north) with no aisle; 'floors' limits one to those floors. Wall pieces stand with their back on the wall: centre = wall + half their depth (+ 5 mm).",
+ "areas": [
+  {
+   "id": "nw",
+   "label": "NW bathrooms: entry hall on the west (x 15 to 18) from the north hall; on floor 3 the secret door at its north end",
+   "floors": [1, 2, 3],
+   "rooms": [
+    {"id": "nw_men", "who": "men", "box": [18.5, 27, 165.5, 169.5]},
+    {"id": "nw_women", "who": "women", "box": [18.5, 27, 170, 174]}
+   ],
+   "walls": [
+    [18, 27, 165, 165.5],
+    [18, 18.5, 167, 172.5],
+    [18.5, 27, 169.5, 170],
+    [19.5, 20, 165.5, 168],
+    [19.5, 20, 171.5, 174]
+   ],
+   "fixtures": [
+    {"piece": "bath_sign_entry", "x": 16.5, "y": 165.7, "rot": 270},
+    {"piece": "bath_sign_men", "x": 17.99, "y": 167.6, "rot": 180},
+    {"piece": "bath_sign_women", "x": 17.99, "y": 171.9, "rot": 180},
+    {"piece": "bath_stalls", "x": 26.22, "y": 167.5, "rot": 180},
+    {"piece": "bath_urinals", "x": 22.4, "y": 169.265, "rot": 270},
+    {"piece": "bath_vanity", "x": 22.5, "y": 165.805, "rot": 90},
+    {"piece": "bath_dryer", "x": 24.75, "y": 165.605, "rot": 90},
+    {"piece": "bath_bin", "x": 24.9, "y": 169.2, "rot": 270},
+    {"piece": "bath_stalls_b", "x": 26.22, "y": 172, "rot": 180},
+    {"piece": "bath_vanity", "x": 22.5, "y": 173.695, "rot": 270},
+    {"piece": "bath_changer", "x": 22.5, "y": 170.065, "rot": 90},
+    {"piece": "bath_dryer", "x": 24.75, "y": 173.895, "rot": 270},
+    {"piece": "bath_bin", "x": 24.9, "y": 170.3, "rot": 90},
+    {"piece": "bath_wet_floor", "x": 23, "y": 171.9, "rot": 200, "floors": [3]}
+   ]
+  },
+  {
+   "id": "ne",
+   "label": "NE bathrooms: entry hall on the west (x 96 to 98.5) from the north hall, turning east along the south (y 147 to 150) to the rooms' doorways; on floor 1 the secret door at its south-west end, on floor 3 its east end opens into the secret hallway's stub",
+   "floors": [1, 2, 3],
+   "rooms": [
+    {"id": "ne_men", "who": "men", "box": [99, 103, 150.5, 158.5]},
+    {"id": "ne_women", "who": "women", "box": [103.5, 107.5, 150.5, 158.5]}
+   ],
+   "walls": [
+    [98.5, 99, 150.5, 159],
+    [98.5, 108, 158.5, 159],
+    [103, 103.5, 150.5, 158.5],
+    [107.5, 108, 150.5, 159],
+    [98.5, 101, 150, 150.5],
+    [102.5, 104, 150, 150.5],
+    [105.5, 108, 150, 150.5],
+    [100.5, 103, 151.5, 152],
+    [103.5, 106, 151.5, 152]
+   ],
+   "fixtures": [
+    {"piece": "bath_sign_entry", "x": 97.25, "y": 158.3, "rot": 90},
+    {"piece": "bath_sign_men", "x": 100.4, "y": 149.99, "rot": 270},
+    {"piece": "bath_sign_women", "x": 106.1, "y": 149.99, "rot": 270},
+    {"piece": "bath_stalls", "x": 101, "y": 157.72, "rot": 270},
+    {"piece": "bath_urinals", "x": 99.235, "y": 154.6, "rot": 0},
+    {"piece": "bath_vanity", "x": 102.695, "y": 154, "rot": 180},
+    {"piece": "bath_dryer", "x": 102.895, "y": 156.3, "rot": 180},
+    {"piece": "bath_bin", "x": 99.2, "y": 156.4, "rot": 0},
+    {"piece": "bath_stalls_b", "x": 105.5, "y": 157.72, "rot": 270},
+    {"piece": "bath_vanity", "x": 103.805, "y": 155, "rot": 0},
+    {"piece": "bath_changer", "x": 107.435, "y": 154.4, "rot": 180},
+    {"piece": "bath_dryer", "x": 107.395, "y": 156.2, "rot": 180},
+    {"piece": "bath_bin", "x": 104.0, "y": 152.4, "rot": 0},
+    {"piece": "bath_wet_floor", "x": 101.2, "y": 153.3, "rot": 30, "floors": [2]}
+   ]
+  },
+  {
+   "id": "se",
+   "label": "SE bathrooms: entry hall on the west (x 96 to 99) at the end of the short hall; on floor 1 the secret door at its north end",
+   "floors": [1, 2, 3],
+   "rooms": [
+    {"id": "se_men", "who": "men", "box": [99.5, 108, 30, 37.5]},
+    {"id": "se_women", "who": "women", "box": [99.5, 108, 38, 45]}
+   ],
+   "walls": [
+    [96, 99, 30, 33],
+    [99, 99.5, 30, 34],
+    [99, 99.5, 35.5, 40],
+    [99, 99.5, 41.5, 45],
+    [99.5, 108, 37.5, 38],
+    [100.5, 101, 33.5, 37.5],
+    [100.5, 101, 38, 42]
+   ],
+   "fixtures": [
+    {"piece": "bath_sign_entry", "x": 97.5, "y": 36, "rot": 180},
+    {"piece": "bath_sign_men", "x": 98.99, "y": 33.45, "rot": 180},
+    {"piece": "bath_sign_women", "x": 98.99, "y": 42.05, "rot": 180},
+    {"piece": "bath_stalls", "x": 107.22, "y": 32, "rot": 180},
+    {"piece": "bath_urinals", "x": 104.2, "y": 37.265, "rot": 270},
+    {"piece": "bath_vanity", "x": 103.5, "y": 30.305, "rot": 90},
+    {"piece": "bath_dryer", "x": 99.605, "y": 32, "rot": 0},
+    {"piece": "bath_bin", "x": 101.2, "y": 30.25, "rot": 90},
+    {"piece": "bath_wet_floor", "x": 104.5, "y": 35.0, "rot": 20, "floors": [1]},
+    {"piece": "bath_stalls_b", "x": 105.5, "y": 44.22, "rot": 270},
+    {"piece": "bath_vanity", "x": 107.695, "y": 40, "rot": 180},
+    {"piece": "bath_changer", "x": 103.2, "y": 38.065, "rot": 90},
+    {"piece": "bath_dryer", "x": 105.2, "y": 38.105, "rot": 90},
+    {"piece": "bath_bin", "x": 106.6, "y": 38.25, "rot": 90}
+   ]
+  }
+ ]
+}

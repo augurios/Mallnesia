@@ -15,6 +15,9 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# the bathrooms' rooms, walls and fixtures (read here for the rooms and walls; scripts/build-props.mts places the fixtures)
+with open(os.path.join(HERE, "baths.json")) as _fh:
+    BATHS = json.load(_fh)
 
 # id, label, x0, x1, y0, y1, kind
 BOXES = [
@@ -168,9 +171,9 @@ BALCONIES = [
 ]
 
 COLORS = {"void": "#cfe3ff", "hall": "#f4f4f4", "elevator": "#ff9a9a", "stairs": "#e0c8a0",
-          "escalator": "#ffe680", "shop": "#dcdcdc", "bath": "#9be29b", "garage": "#c9c9d8",
+          "escalator": "#ffe680", "shop": "#dcdcdc", "bath": "#9be29b", "restroom": "#c4f0c4", "garage": "#c9c9d8",
           "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "wall": "#9a9a9a", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "pit": "#8fc79a", "opening": "#cfe3ff"}
-WALKABLE = {"office", "cinema_lobby", "cinema_hall", "void", "hall", "bath", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
+WALKABLE = {"office", "cinema_lobby", "cinema_hall", "void", "hall", "bath", "restroom", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
 
 
 def north_floor2(items):
@@ -307,7 +310,8 @@ def floor_items(floor):
         else:
             items.append(("secret_3_nw", "Secret hallway (floor 3): from the NW bathrooms, up through the top-left block", ("box", (15, 18, 174, 201)), "secret"))
             items.append(("secret_3_north", "Secret hallway (floor 3): east behind the cinema", ("box", (18, 111, 198, 201)), "secret"))
-            items.append(("secret_3_east", "Secret hallway (floor 3): down the east side to the NE bathrooms", ("box", (108, 111, 150, 198)), "secret"))
+            # its south end (y 147 to 150) meets the end of the NE bathrooms' entry hall (baths.json), the stub's only way in
+            items.append(("secret_3_east", "Secret hallway (floor 3): down the east side to the NE bathrooms' entry hall", ("box", (108, 111, 147, 198)), "secret"))
     # fixtures from the reference photos (see reference/photo_map.md)
     items.append(("w2n_wood_kiosk", "Wood kiosk beside the W2 N elevator bank, facing the west hall", ("box", (33, 36, 147, 153)), "kiosk"))
     if floor == 1:
@@ -334,6 +338,16 @@ def floor_items(floor):
         items.append(("security_office", "Security guard's office (north end of W1 N): desk with the camera monitors", ("box", (15.5, 26.5, 150, 158.5)), "office"))
         items.append(("security_office_door", "Open doorway from the north hall into the security office", ("box", (23, 25, 158.5, 159)), "hall"))
         items.append(("atrium_b_ext_e", "East hall extension over the NE corner of Atrium B, held by the bridge's north-east column", ("box", (72, 78, 148.5, 153)), "hall"))
+    # the bathrooms (baths.json): each bathroom area split into its entry hall (the area's own box, kind bath), a men's
+    # and a women's room (kind restroom), and the walls between them (0.5 m, kind wall)
+    for area in BATHS["areas"]:
+        if floor not in area["floors"]:
+            continue
+        for r in area["rooms"]:
+            x0, x1, y0, y1 = r["box"]
+            items.append((r["id"], "Bathroom (%s), %s" % ("men's room" if r["who"] == "men" else "women's room", area["id"].upper()), ("box", (x0, x1, y0, y1)), "restroom"))
+        for n, (x0, x1, y0, y1) in enumerate(area["walls"]):
+            items.append(("%s_bath_wall_%d" % (area["id"], n + 1), "Bathroom wall (%s)" % area["id"].upper(), ("box", (x0, x1, y0, y1)), "wall"))
     return items
 
 
@@ -383,7 +397,7 @@ LABELS = {"secret_2_room": "open rest.", "east_stores_rest": "rest.", "atrium_b"
           "secret_hall": "secret", "big_store": "big store", "west_2n": "W2 N", "west_2s": "W2 S", "west_n": "W1 N",
           "west_s": "W1 S", "hall_north": "north hall", "ne_block": "NE block", "top_left_block": "top-left block",
           "north_stores": "stores", "north_stores_w": "stores", "north_stores_e": "stores", "walkin_kiosk": "kiosk", "fc_stairs": "stairs", 
-          "nw_bath": "bath", "ne_bath": "bath", "se_bath": "bath", "b_center_stair": "center stair",
+          "nw_bath": "", "ne_bath": "", "se_bath": "", "nw_men": "M", "nw_women": "W", "ne_men": "M", "ne_women": "W", "se_men": "M", "se_women": "W", "b_center_stair": "center stair",
           "a_escalators": "escalators", "n_hall_up": "wide hall", "east_stores": "east stores", "ne_end_store": "store",
           "south_hall": "south hall", "south_shop_1": "shop", "south_shop_3": "shop",
           "east_hall": "east hall", "west_hall_inner": "west hall", "west_hall_outer": "west hall",

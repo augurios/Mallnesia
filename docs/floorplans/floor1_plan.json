@@ -763,6 +763,249 @@
    "y0": 18,
    "y1": 27,
    "kind": "shop"
+  },
+  {
+   "id": "nw_men",
+   "label": "Bathroom (men's room), NW",
+   "x0": 18.5,
+   "x1": 27,
+   "y0": 165.5,
+   "y1": 169.5,
+   "kind": "restroom"
+  },
+  {
+   "id": "nw_women",
+   "label": "Bathroom (women's room), NW",
+   "x0": 18.5,
+   "x1": 27,
+   "y0": 170,
+   "y1": 174,
+   "kind": "restroom"
+  },
+  {
+   "id": "nw_bath_wall_1",
+   "label": "Bathroom wall (NW)",
+   "x0": 18,
+   "x1": 27,
+   "y0": 165,
+   "y1": 165.5,
+   "kind": "wall"
+  },
+  {
+   "id": "nw_bath_wall_2",
+   "label": "Bathroom wall (NW)",
+   "x0": 18,
+   "x1": 18.5,
+   "y0": 167,
+   "y1": 172.5,
+   "kind": "wall"
+  },
+  {
+   "id": "nw_bath_wall_3",
+   "label": "Bathroom wall (NW)",
+   "x0": 18.5,
+   "x1": 27,
+   "y0": 169.5,
+   "y1": 170,
+   "kind": "wall"
+  },
+  {
+   "id": "nw_bath_wall_4",
+   "label": "Bathroom wall (NW)",
+   "x0": 19.5,
+   "x1": 20,
+   "y0": 165.5,
+   "y1": 168,
+   "kind": "wall"
+  },
+  {
+   "id": "nw_bath_wall_5",
+   "label": "Bathroom wall (NW)",
+   "x0": 19.5,
+   "x1": 20,
+   "y0": 171.5,
+   "y1": 174,
+   "kind": "wall"
+  },
+  {
+   "id": "ne_men",
+   "label": "Bathroom (men's room), NE",
+   "x0": 99,
+   "x1": 103,
+   "y0": 150.5,
+   "y1": 158.5,
+   "kind": "restroom"
+  },
+  {
+   "id": "ne_women",
+   "label": "Bathroom (women's room), NE",
+   "x0": 103.5,
+   "x1": 107.5,
+   "y0": 150.5,
+   "y1": 158.5,
+   "kind": "restroom"
+  },
+  {
+   "id": "ne_bath_wall_1",
+   "label": "Bathroom wall (NE)",
+   "x0": 98.5,
+   "x1": 99,
+   "y0": 150.5,
+   "y1": 159,
+   "kind": "wall"
+  },
+  {
+   "id": "ne_bath_wall_2",
+   "label": "Bathroom wall (NE)",
+   "x0": 98.5,
+   "x1": 108,
+   "y0": 158.5,
+   "y1": 159,
+   "kind": "wall"
+  },
+  {
+   "id": "ne_bath_wall_3",
+   "label": "Bathroom wall (NE)",
+   "x0": 103,
+   "x1": 103.5,
+   "y0": 150.5,
+   "y1": 158.5,
+   "kind": "wall"
+  },
+  {
+   "id": "ne_bath_wall_4",
+   "label": "Bathroom wall (NE)",
+   "x0": 107.5,
+   "x1": 108,
+   "y0": 150.5,
+   "y1": 159,
+   "kind": "wall"
+  },
+  {
+   "id": "ne_bath_wall_5",
+   "label": "Bathroom wall (NE)",
+   "x0": 98.5,
+   "x1": 101,
+   "y0": 150,
+   "y1": 150.5,
+   "kind": "wall"
+  },
+  {
+   "id": "ne_bath_wall_6",
+   "label": "Bathroom wall (NE)",
+   "x0": 102.5,
+   "x1": 104,
+   "y0": 150,
+   "y1": 150.5,
+   "kind": "wall"
+  },
+  {
+   "id": "ne_bath_wall_7",
+   "label": "Bathroom wall (NE)",
+   "x0": 105.5,
+   "x1": 108,
+   "y0": 150,
+   "y1": 150.5,
+   "kind": "wall"
+  },
+  {
+   "id": "ne_bath_wall_8",
+   "label": "Bathroom wall (NE)",
+   "x0": 100.5,
+   "x1": 103,
+   "y0": 151.5,
+   "y1": 152,
+   "kind": "wall"
+  },
+  {
+   "id": "ne_bath_wall_9",
+   "label": "Bathroom wall (NE)",
+   "x0": 103.5,
+   "x1": 106,
+   "y0": 151.5,
+   "y1": 152,
+   "kind": "wall"
+  },
+  {
+   "id": "se_men",
+   "label": "Bathroom (men's room), SE",
+   "x0": 99.5,
+   "x1": 108,
+   "y0": 30,
+   "y1": 37.5,
+   "kind": "restroom"
+  },
+  {
+   "id": "se_women",
+   "label": "Bathroom (women's room), SE",
+   "x0": 99.5,
+   "x1": 108,
+   "y0": 38,
+   "y1": 45,
+   "kind": "restroom"
+  },
+  {
+   "id": "se_bath_wall_1",
+   "label": "Bathroom wall (SE)",
+   "x0": 96,
+   "x1": 99,
+   "y0": 30,
+   "y1": 33,
+   "kind": "wall"
+  },
+  {
+   "id": "se_bath_wall_2",
+   "label": "Bathroom wall (SE)",
+   "x0": 99,
+   "x1": 99.5,
+   "y0": 30,
+   "y1": 34,
+   "kind": "wall"
+  },
+  {
+   "id": "se_bath_wall_3",
+   "label": "Bathroom wall (SE)",
+   "x0": 99,
+   "x1": 99.5,
+   "y0": 35.5,
+   "y1": 40,
+   "kind": "wall"
+  },
+  {
+   "id": "se_bath_wall_4",
+   "label": "Bathroom wall (SE)",
+   "x0": 99,
+   "x1": 99.5,
+   "y0": 41.5,
+   "y1": 45,
+   "kind": "wall"
+  },
+  {
+   "id": "se_bath_wall_5",
+   "label": "Bathroom wall (SE)",
+   "x0": 99.5,
+   "x1": 108,
+   "y0": 37.5,
+   "y1": 38,
+   "kind": "wall"
+  },
+  {
+   "id": "se_bath_wall_6",
+   "label": "Bathroom wall (SE)",
+   "x0": 100.5,
+   "x1": 101,
+   "y0": 33.5,
+   "y1": 37.5,
+   "kind": "wall"
+  },
+  {
+   "id": "se_bath_wall_7",
+   "label": "Bathroom wall (SE)",
+   "x0": 100.5,
+   "x1": 101,
+   "y0": 38,
+   "y1": 42,
+   "kind": "wall"
   }
  ],
  "openings": [

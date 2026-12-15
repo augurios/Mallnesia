@@ -246,7 +246,7 @@ const price = (n: number) => `₡${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".
  * Years of a food court on a printed or acrylic face: grease darkening toward the bottom, a dirty vignette, smudges
  * (fingers and splashes, blurred), fine scratches and a few chips. Deterministic per key. `strength` 0 to 1.
  */
-function grime(w: number, h: number, key: string, strength = 1): string {
+export function grime(w: number, h: number, key: string, strength = 1): string {
   const r = rngOf(key);
   const id = `g${key.replace(/[^a-z0-9]/gi, "")}`;
   let out = `<defs><linearGradient id="${id}v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2016" stop-opacity="${0.1 * strength}"/><stop offset="0.6" stop-color="#2a2016" stop-opacity="0"/><stop offset="1" stop-color="#2a2016" stop-opacity="${0.35 * strength}"/></linearGradient>`;
