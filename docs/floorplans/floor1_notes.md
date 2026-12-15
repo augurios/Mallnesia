@@ -316,6 +316,10 @@ From the photos `reference/other photos/OldAtriumNorthToSouth.avif` (Atrium A in
   - **The north tower's sealed flight up to floor 4 is back.** It is the same as the south tower's: the flight up the west lane from floor 3, a steel gate across its foot, and the tower capped at 18.5.
   - **The atrium-edge rails on floors 2 and 3 use the same balustrade as the stairs and the garden pit:** glass with a round stainless handrail on the hall side, held off by bolts. This covers every rail along the atrium voids (the `hand` flag on the shell's rail edges, `scripts/blockout/walls.mts`), and the bridge's curved edge too.
 
+## Elevator shafts open (rideable elevators, decided by Augusto, 2026-12-14)
+
+The four shafts (two in each tower, x 63 to 72) are rideable on every floor. Behind each landing the blockout cuts a 1.5 m wide doorway in the shaft wall, up to 2.3 m (`SHAFT_HOLE`, `elevDoorway` in `scripts/blockout/shell.mts`), and lays a floor slab under the car (about 1.9 x 2.2 m) at each floor's level; the rest of each shaft stays solid. The car stands behind the doors and is drawn by the game (`elevator_car`). The positions are the landings' own (`SHAFTS` in `src/engine/elevators-geom.ts`; `npm run test:elevators` checks they match `props.json`). The shadow and the guard never enter (`build-nav` keeps elevator cells off the map).
+
 ## Escalators (decided by Augusto, 2026-12-12)
 
 The yellow strip of the sketch, between Atrium A and the cross-corridor, is now two working escalator pairs. Defined in `src/engine/escalators-def.ts`, built in `scripts/blockout/escalators.mts` (static parts) and `src/engine/escalators-view.ts` (moving steps and handrails); see `docs/engine-architecture.md`, "Escalators".

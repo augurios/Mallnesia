@@ -38,7 +38,7 @@ import {
   type GarageLayout,
 } from "./garage-gen";
 import { createGarageView, type GarageView } from "./garage-view";
-import { ARRIVAL as OFFICE_ARRIVAL, EXIT_DOOR, OFFICES, OfficeWorld, atExitDoor, chunkAt, lineClear, pickExit, type ExitSpot, type Rect } from "./offices-gen";
+import { ARRIVAL as OFFICE_ARRIVAL, ELEVATOR_DOCK, EXIT_DOOR, OFFICES, OfficeWorld, atExitDoor, chunkAt, lineClear, pickExit, type ExitSpot, type Rect } from "./offices-gen";
 import { rng } from "./rng";
 import { createOfficesView, type OfficesView } from "./offices-view";
 import { FALSE_WALL, crossedFalseWall, falseWallExit } from "./false-wall";
@@ -46,7 +46,7 @@ import { CAMERAS, Monitoring, SECURITY, consoleInReach } from "./security";
 import { createSecurityView } from "./security-view";
 import { NOTES, hideNote, noteInReach, type Note } from "./notes";
 import { createNotesView } from "./notes-view";
-import { FeedWatchers, Watchers, seatsFromProps } from "./watchers";
+import { FeedWatchers, WATCH, Watchers, seatsFromProps } from "./watchers";
 import { createWatchersView } from "./watchers-view";
 import { Apparition, GIRL, GirlDirector, chooseGirlSpot, girlDrain, pickOmenSpot, type GirlSpot } from "./girl";
 import { Legends, inBeam, type Legend } from "./legends";
@@ -83,6 +83,9 @@ import { softenSpotFalloff } from "./spot-falloff";
 import { ESC, ESCALATORS, escPlan, lineAt } from "./escalators-def";
 import { ESC_SEEN_DISTANCE, Escalators, escPoints, nearEscalator } from "./escalators";
 import { createEscalatorsView } from "./escalators-view";
+import { ELEVATOR, Elevators, type Body as ElevBody, type Car as ElevCar, type ElevatorEvent, type Ride } from "./elevators";
+import { createElevatorsView } from "./elevators-view";
+import { CAR, EL, headingToLocal, headingToPlan, toLocal, toPlan, type CarButton, type LandingPlace } from "./elevators-geom";
 
 export interface PlayerStatus {
   floor: number;
@@ -97,14 +100,22 @@ export interface PlayerStatus {
   exhausted: boolean;
   sanity: number;
   /** What E would do right now, if anything: use a door, crawl into a hiding spot, or crawl out of one. */
-  prompt: "interact" | "hide" | "leave" | "read" | "close" | "monitor" | null;
+  prompt: "interact" | "hide" | "leave" | "read" | "close" | "monitor" | ElevatorPrompt | null;
+}
+
+/** What E does at an elevator: call it at a landing, or open the car's button panel (inside a car). */
+export type ElevatorPrompt = "call" | "panel";
+/** The car's button panel, open on screen: what its indicator shows and which button is lit. */
+export interface ElevatorPanel {
+  display: string;
+  lit: CarButton | null;
 }
 
 export interface RuntimeOptions {
   onLockChange?: (locked: boolean) => void;
   onStatus?: (status: PlayerStatus) => void;
   /** A short-lived message for the HUD. */
-  onNotice?: (notice: "doorLocked" | "checkpoint" | "caught" | "garageDone" | "rampArrive") => void;
+  onNotice?: (notice: "doorLocked" | "checkpoint" | "caught" | "garageDone" | "rampArrive" | "elevatorDead" | "elevatorAlarm") => void;
   /** A line of speech to show as a subtitle (the guard), or null to clear it. */
   onSubtitle?: (text: string | null) => void;
   /** A controls tip to show (after the guard's opening), or null to clear it. */
@@ -115,6 +126,8 @@ export interface RuntimeOptions {
   /** The game is won: the guard led the player out and the mall let them go. */
   onEnding?: (ending: "guard" | "garage" | "main") => void;
   onMonitor?: (view: { label: string; index: number; total: number; glitch: number; clock: string } | null) => void;
+  /** The elevator car's button panel, on screen (E inside a car), or null when it is closed. */
+  onElevatorPanel?: (panel: ElevatorPanel | null) => void;
   /** Loading progress for the loading screen: 0 to 1, `ready` once everything is loaded and warmed up, `error` if the mall could not load. */
   /** The game lowered the graphics preset by itself because frames were slow. */
   onQualityChange?: (level: QualityLevel) => void;
@@ -130,6 +143,10 @@ export interface Runtime {
   touchLook(dx: number, dy: number): void;
   touchPress(button: "interact" | "flashlight" | "left" | "right"): void;
   touchPause(): void;
+  /** A button of the elevator panel on screen (clicked or tapped). */
+  pressElevator(id: CarButton): void;
+  /** Closes the elevator panel (and takes the mouse back for looking). */
+  closeElevatorPanel(): void;
   getQuality(): QualityLevel;
   /** Applies a preset right away and remembers it for next time. */
   setQuality(level: QualityLevel): void;
@@ -266,6 +283,25 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const governor = new FrameGovernor();
   // The escalators' moving parts (escalators-view.ts): steps, handrails, direction lights. Added to the mall with the blockout.
   const escView = createEscalatorsView();
+  // The elevators (elevators.ts has the rules, elevators-view.ts the look): E at a landing's panel calls the car, E on a
+  // button inside rides it. The mall picks where the doors open (a wrong floor, the office level or a garage, more often
+  // as sanity drops) and runs empty cars to landings the player is not looking at. The ride is faked: halfway, with the
+  // doors shut, the player is moved with the car. Debug: ?elev=right|wrong|offices|garage|floor forces the pick,
+  // ?elevrun=off stops the empty cars (and the mall waking dark ones); ?elevpower=on keeps every car lit.
+  const elevators = new Elevators();
+  elevators.runs = params.get("elevrun") !== "off";
+  elevators.alwaysOn = params.get("elevpower") === "on" || params.get("elevopen") === "1";
+  const elevForce = params.get("elev");
+  if (elevForce === "right" || elevForce === "wrong" || elevForce === "offices" || elevForce === "garage" || elevForce === "floor") elevators.force = elevForce;
+  const elevView = createElevatorsView(elevators);
+  const elevOpen = params.get("elevopen") === "1"; // debug (screenshots): every car at the starting floor with its doors open, and a dock's too
+  /** (?elevopen=1) A car's doors held open. */
+  const holdOpen = (c: ElevCar) => {
+    c.door = 1;
+    c.doorTarget = 1;
+    c.hold = 1e9;
+  };
+  scene.add(elevView.group); // (its light too: always there, at 0 when no car is lit, so shaders never recompile)
   const applyQuality = () => {
     const preset = QUALITY_PRESETS[quality];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, preset.maxPixelRatio));
@@ -275,6 +311,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (blockout) styleBlockout(blockout, preset.detail);
     if (props) styleBlockout(props.group, preset.detail);
     styleBlockout(escView.group, preset.detail);
+    styleBlockout(elevView.group, preset.detail);
     resize();
   };
 
@@ -305,7 +342,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const progress = emptyProgress();
   let shadow: Shadow | null = null; // made once the nav data has loaded (the game works without it, just without the shadow)
   const hunted = () => (shadow?.hunting ?? false) || fail.state !== "playing"; // manual saves are refused while it hunts, and during a fail
-  const snapshot = () => ({ area: "mall" as const, x: player.x, y: -player.z, height: player.y, yaw, notesRead: [...progress.notesRead], guard: progress.guard, exits: [...progress.exits], legends: [...progress.legends] });
+  const snapshot = () => ({ area: "mall" as const, ...elevOutside(), yaw, notesRead: [...progress.notesRead], guard: progress.guard, exits: [...progress.exits], legends: [...progress.legends] });
   let walked = 0; // meters, drives the head bob phase
   let lastStepCycle = 0; // the bob cycle of the last footstep (footsteps land at the bob's low point)
   let flashOn = params.get("flash") === "1"; // the game starts with the flashlight off (debug: ?flash=1 starts with it on, for screenshots)
@@ -322,6 +359,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     sanity.snap(); // shown at once, even before the first frame the player is in control of
   }
   const audio = createAudio();
+  const elevHum = audio.elevatorHum();
   const doors = new Doors({
     onCreak: (x, y, z) => audio.creak(x, y, z),
     onSlam: (x, y, z) => audio.slam(x, y, z),
@@ -559,7 +597,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const officeSeedParam = params.get("offseed");
   const officeSeed = officeSeedParam === "random" ? Math.floor(Math.random() * 1e9) : Number.isFinite(parseInt(officeSeedParam ?? "", 10)) ? parseInt(officeSeedParam ?? "", 10) : OFFICES.SEED;
   let offices: { world: OfficeWorld; view: OfficesView } | null = null;
-  let officesFrom = { floor: 0, x: 0, y: 0, yaw: 0 };
+  /** `car`: the mall elevator they rode in (its index in `elevators.cars`), or -1 (the false wall, a debug key). */
+  let officesFrom = { floor: 0, x: 0, y: 0, yaw: 0, car: -1 };
   /** The collision boxes around the player in the offices, kept until they move to another chunk. */
   let officeBoxes: { key: string; boxes: Rect[] } = { key: "", boxes: [] };
   let startInOffices = params.get("area") === "offices";
@@ -628,6 +667,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const t0 = performance.now();
     const asleep = [shadowView.object, guardView.object, girlView.object, screensView.object, ...(garage ? [garage.view.group] : []), ...(offices ? [offices.view.group] : [])].filter((o) => !o.visible);
     asleep.forEach((o) => (o.visible = true));
+    const elevSleep = elevView.wake(); // one of every elevator part: the cars, leaves, docked landings, indicators
     // A loose chair and a bin of each kind: they are plain meshes, a different shader variant from the instanced kit pieces.
     const mute = { onImpact: () => {}, onScrape: () => {}, walkable: () => true };
     noiseWorld?.spawn("chair_tip", { x: 0, y: 0, heading: 0 }, 0, mute, () => true);
@@ -639,6 +679,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     }
     noiseWorld?.clear();
     asleep.forEach((o) => (o.visible = false));
+    elevSleep();
     post.render(0); // bloom and film compile on their first render
     warmMs = performance.now() - t0;
     warmDone = true;
@@ -748,7 +789,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       }
       doors.load(gltf.scene);
       const piece = (name: string) => loader.loadAsync(`./models/kit/${name}.glb`).then((g) => g.scene).catch(() => null); // optional: no model, no event of that kind
-      const [chairPiece, binPiece] = await Promise.all([piece("chair_loose"), piece("trash_bin")]);
+      const [chairPiece, binPiece] = await Promise.all([piece("chair_loose"), piece("trash_bin"), elevView.load(piece)]);
+      styleBlockout(elevView.group, QUALITY_PRESETS[quality].detail);
       load.finish("extra");
       announce();
       noiseWorld = createNoiseWorld({ chair: chairPiece, bin: binPiece });
@@ -816,6 +858,13 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         }
       })();
       placeOfficeExit(); // (in place before the warm-up, so its shaders are compiled with the rest)
+      elevators.avail = { offices: !!offices, garage: !!garage }; // where a wrong ride may open
+      if (elevOpen)
+        for (const c of elevators.cars) {
+          c.floor = floor;
+          c.display = String(floor + 1);
+          holdOpen(c);
+        }
       await guardIn;
       await securityIn;
       await girlIn;
@@ -966,6 +1015,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     charge = 1;
     atrium.reset(saved.x, saved.y); // no checkpoint from the load itself
     shadow?.reset(30); // whatever was hunting is gone; it may come back later
+    elevators.reset();
     return true;
   };
 
@@ -1121,6 +1171,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     g.gapClosed.forEach((c, k) => g.view.setGapWall(k, c));
     refreshSolid(g);
   };
+  /** The elevator in a door's garage wall: always there, dead (the way a wrong ride comes in). */
+  const dockGarage = (g: Garage) => {
+    const d = g.layout.elevatorDock;
+    if (!d) return null;
+    const c = elevators.dock("garage", d, "");
+    elevView.dockLook("garage");
+    if (elevOpen) holdOpen(c);
+    return d;
+  };
   /** Mall to garage with nothing changing on screen: the strip's dressing is the garage's first column, closed like it. */
   const swapToGarage = (e: GarageEntrance, f: number) => {
     if (!garage) return;
@@ -1136,6 +1195,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     resetGate(garage);
     setGaps(() => true); // the doorways to the second column open one by one, each while the player is not looking at it
     showArea("garage");
+    dockGarage(garage);
     floor = 0;
     player.set(g.x, 0, -g.y);
     turnAround();
@@ -1147,6 +1207,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const m = garageToStrip(e, player.x, -player.z);
     showArea("mall");
     sanity.setDrain("garage", 0);
+    elevators.dockCar = null;
     stripHeld = true;
     floor = f;
     player.set(m.x, f * FLOOR_HEIGHT, -m.y);
@@ -1165,6 +1226,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     resetGate(garage);
     setGaps(() => false); // (by the fade: no strip to match)
     showArea("garage");
+    dockGarage(garage);
     const sp = garage.layout.spawn;
     floor = 0;
     player.set(sp.x, 0, -sp.y);
@@ -1242,6 +1304,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     p.next.view.group.rotation.y = 0;
     p.next.view.setPit(true);
     garage = p.next;
+    elevators.dockCar = null; // (a ramp's garage has no elevator)
     stripEntry = pickStripTarget(); // the doorway leads out to this opening
     setGaps(() => false); // the maze is open
     garageReleased = true; // the doorway is open from the start
@@ -1269,6 +1332,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     rampGarage = buildGarage(generateGarage(rampSeed(), { arrival: true }));
     previous?.view.dispose();
     garage = rampGarage;
+    elevators.dockCar = null;
     garage.view.setPit(true);
     stripEntry = pickStripTarget();
     setGaps(() => false);
@@ -1288,17 +1352,25 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (area !== "garage") return;
     showArea("mall");
     sanity.setDrain("garage", 0);
+    elevators.dockCar = null;
   };
-  /** Into the office level, at its arrival (a wall behind, facing on), remembering where in the mall the player came from. */
-  const enterOffices = (from: { floor: number; x: number; y: number; yaw: number }) => {
+  /**
+   * Into the office level, at its arrival (a wall behind, facing on), remembering where in the mall the player came from.
+   * (By elevator, `elevatorSwap` then puts them in the car docked there instead.)
+   */
+  const enterOffices = (from: { floor: number; x: number; y: number; yaw: number; car?: number }) => {
     if (!offices) return;
     guardScene?.finish();
     opening = "skip";
     hiding.reset();
     shadow?.reset(60);
-    officesFrom = from;
+    officesFrom = { ...from, car: from.car ?? -1 };
     offices.view.stream(OFFICE_ARRIVAL.x, OFFICE_ARRIVAL.y); // (already built at load, unless the player wandered far last time)
     placeOfficeExit(); // a new place every visit
+    // the elevator in the wall near the arrival: always there, dead (the way a wrong ride comes in)
+    const dock = elevators.dock("offices", ELEVATOR_DOCK, "");
+    elevView.dockLook("office");
+    if (elevOpen) holdOpen(dock);
     showArea("offices");
     floor = 0;
     player.set(OFFICE_ARRIVAL.x, 0, -OFFICE_ARRIVAL.y);
@@ -1311,11 +1383,254 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const leaveOffices = () => {
     if (area !== "offices") return;
     showArea("mall");
+    elevators.dockCar = null;
   };
   /** Back to the mall from whatever level the player is in. */
   const leaveLevel = () => {
     leaveGarage();
     leaveOffices();
+  };
+
+  // ---- the elevators (see where `elevators` is made)
+  const elevBody = (): ElevBody => ({ where: area, floor, x: player.x, y: -player.z });
+  /** The height of a car's floor in the world. */
+  const carBase = (c: ElevCar) => (c.where === "mall" ? c.floor * FLOOR_HEIGHT : 0);
+  /** Where the player is, for a save: inside a car, the spot just outside its landing (a car is no place to come back to). */
+  const elevOutside = () => {
+    const c = area === "mall" ? elevators.carOf(elevBody()) : null;
+    if (!c) return { x: player.x, y: -player.z, height: player.y };
+    const [x, y] = toPlan(c.place, EL.hx + 0.8, 0);
+    return { x, y, height: c.floor * FLOOR_HEIGHT };
+  };
+  /** Whether the mall may bring an empty car to this landing now: on the player's floor, 8 to 30 m away, out of their sight. */
+  const elevRunOk = (c: ElevCar, f: number) => {
+    if (area !== "mall" || f !== floor) return false;
+    const [x, y] = toPlan(c.place, EL.hx + 0.6, 0);
+    const d = Math.hypot(x - player.x, y + player.z);
+    return d >= ELEVATOR.RUN_DIST[0] && d <= ELEVATOR.RUN_DIST[1] && unseen(x, y, f);
+  };
+  // The car's buttons are on a panel menu: E anywhere in a car opens it, and the player clicks or taps a button (aiming at
+  // the small buttons in the car was hard). On desktop the cursor is freed for it while the game goes on (`panelFree`:
+  // the pointer lock is let go without pausing), and taken back when it closes.
+  let panel: ElevatorPanel | null = null;
+  let panelFree = false;
+  const panelView = (c: ElevCar): ElevatorPanel => ({ display: c.display, lit: c.lit });
+  const openPanel = (c: ElevCar) => {
+    panel = panelView(c);
+    options.onElevatorPanel?.(panel);
+    keys.clear();
+    velocity.set(0, 0);
+    if (!isTouch && document.pointerLockElement === renderer.domElement) {
+      panelFree = true;
+      document.exitPointerLock();
+    }
+  };
+  /** Closes the panel; `relock` takes the pointer back (not when the game is pausing anyway). */
+  const closePanel = (relock = true) => {
+    if (!panel) return;
+    panel = null;
+    options.onElevatorPanel?.(null);
+    if (!panelFree) return;
+    panelFree = false;
+    if (!relock || !locked || document.pointerLockElement === renderer.domElement) return;
+    skipMouse = true;
+    try {
+      const p = renderer.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
+      p?.catch?.(() => setLocked(false)); // refused (no user gesture): pause, a click resumes
+    } catch {
+      setLocked(false);
+    }
+  };
+  /** Keeps the panel in step with its car (the indicator counting during a ride); closes it once the player is out of the car. */
+  const panelTick = () => {
+    if (!panel) return;
+    const c = elevators.carOf(elevBody());
+    if (!c || fail.locked || hiding.active) return closePanel();
+    if (c.display !== panel.display || c.lit !== panel.lit) {
+      panel = panelView(c);
+      options.onElevatorPanel?.(panel);
+    }
+  };
+  /** A button on the panel: floors, open and close shut the panel; the dead ones and the alarm leave it up (try another). */
+  const pressElevator = (id: CarButton) => {
+    const c = elevators.carOf(elevBody());
+    if (!c || !locked || fail.locked) return closePanel();
+    for (const ev of elevators.press(elevBody(), id, sanity.level)) onElevator(ev);
+    if (id === "4" || id === "S" || id === "alarm") panelTick();
+    else closePanel();
+  };
+  /** What E would do at an elevator now, for the HUD. */
+  const elevPrompt = (): ElevatorPrompt | null => {
+    if (hiding.active) return null;
+    if (elevators.carOf(elevBody())) return "panel";
+    return elevators.callInReach(elevBody(), yawToHeading(yaw)) ? "call" : null;
+  };
+  /** E at an elevator: the panel of the car the player is in, or a landing's call panel. False if there was none. */
+  const elevUse = (): boolean => {
+    const car = elevators.carOf(elevBody());
+    if (car) {
+      openPanel(car);
+      return true;
+    }
+    const c = elevators.callInReach(elevBody(), yawToHeading(yaw));
+    if (!c) return false;
+    for (const ev of elevators.call(c, area === "mall" ? floor : 0)) onElevator(ev);
+    return true;
+  };
+  /** A sound, a notice or a move from the elevators. */
+  const onElevator = (ev: ElevatorEvent) => {
+    if (ev.kind === "swap") return elevatorSwap(ev.ride, ev.floors);
+    const c = ev.car;
+    if (c.where !== area) return; // (a car the player is not near: the mall's, heard from the office level)
+    const [x, y] = toPlan(c.place, EL.hx, 0);
+    const h = carBase(c);
+    const ear: [number, number, number] = [player.x, player.y + 1.2, player.z];
+    switch (ev.kind) {
+      case "chime":
+        audio.elevatorChime(x, h + 2.5, -y);
+        break;
+      case "doors":
+        audio.elevatorDoors(x, h + 1.2, -y);
+        break;
+      case "start":
+      case "stop":
+        audio.elevatorClunk(x, h + 0.5, -y);
+        break;
+      case "click":
+        audio.elevatorButton(...ear, false);
+        break;
+      case "dead":
+        audio.elevatorButton(...ear, true);
+        options.onNotice?.("elevatorDead");
+        break;
+      case "alarm":
+        audio.elevatorAlarm(x, h + 2.4, -y);
+        options.onNotice?.("elevatorAlarm");
+        break;
+    }
+  };
+  /**
+   * Halfway through a ride, with the doors shut: to another mall floor (the player goes up or down with the car), or
+   * into the car docked in the office level or a garage, at the same spot in it and facing the same way.
+   */
+  const elevatorSwap = (r: Ride, floors: number) => {
+    if (r.fromDock) return elevatorFromGarage(r);
+    const from = r.car;
+    const oldY = player.y;
+    if (r.dest.kind === "floor") {
+      player.y += floors * FLOOR_HEIGHT;
+      floor = r.dest.floor;
+      walk.fallSpeed = 0;
+      if (!Number.isNaN(eyeY)) eyeY += player.y - oldY;
+      watchers.clear(); // another floor: whoever was creeping up is left behind
+      atrium.reset(player.x, -player.z);
+      shadow?.reset(40); // as after any floor change by the mall: nothing follows the player into the car
+      return;
+    }
+    const [lx, lz] = toLocal(from.place, player.x, -player.z);
+    const look = headingToLocal(from.place, yawToHeading(yaw));
+    const keepPitch = pitch;
+    let dock: LandingPlace | null = null;
+    if (r.dest.kind === "offices" && offices) {
+      const [ox, oy] = toPlan(from.place, EL.hx + 0.8, 0);
+      enterOffices({ floor: r.from, x: ox, y: oy, yaw: headingToYaw(headingToPlan(from.place, 0)), car: elevators.cars.indexOf(from) });
+      dock = ELEVATOR_DOCK;
+    } else if (r.dest.kind === "garage") dock = enterGarageByElevator(from, r.pressed);
+    if (!dock || !elevators.dockCar) return; // (no level to go to: the ride ends where it started)
+    elevators.transferToDock(elevators.dockCar, r.dest.kind === "garage"); // a garage's car keeps working while they stay in it
+    const [x, y] = toPlan(dock, lx, lz);
+    player.set(x, 0, -y);
+    yaw = headingToYaw(headingToPlan(dock, look));
+    pitch = keepPitch; // (entering a level levels the view; that must not show)
+    velocity.set(0, 0);
+    walk.fallSpeed = 0;
+    eyeY = NaN; // (the car's floor is at the same height in it: the eye lands where it was)
+    floor = 0;
+  };
+  /**
+   * Halfway through a ride from a garage's car (the player stayed in the car they arrived in and pressed a floor): back
+   * into the mall car they first rode, at the floor the mall picked, or on to the office level or a deeper garage. The
+   * same spot in the car, facing the same way, as on the way in.
+   */
+  const elevatorFromGarage = (r: Ride) => {
+    const home = elevators.dockHome ?? elevators.cars[0];
+    const from = r.car;
+    const [lx, lz] = toLocal(from.place, player.x, -player.z);
+    const look = headingToLocal(from.place, yawToHeading(yaw));
+    const keepPitch = pitch;
+    const put = (place: LandingPlace, f: number) => {
+      const [x, y] = toPlan(place, lx, lz);
+      floor = f;
+      player.set(x, f * FLOOR_HEIGHT, -y);
+      yaw = headingToYaw(headingToPlan(place, look));
+      pitch = keepPitch;
+      velocity.set(0, 0);
+      walk.fallSpeed = 0;
+      eyeY = NaN;
+    };
+    if (r.dest.kind === "floor") {
+      leaveGarage();
+      elevators.transferToCar(home, r.dest.floor);
+      put(home.place, r.dest.floor);
+      watchers.clear();
+      atrium.reset(player.x, -player.z);
+      shadow?.reset(40);
+      return;
+    }
+    if (r.dest.kind === "offices" && offices) {
+      leaveGarage();
+      const [ox, oy] = toPlan(home.place, EL.hx + 0.8, 0);
+      enterOffices({ floor: r.pressed, x: ox, y: oy, yaw: headingToYaw(headingToPlan(home.place, 0)), car: elevators.cars.indexOf(home) });
+      if (!elevators.dockCar) return;
+      elevators.transferToDock(elevators.dockCar);
+      put(ELEVATOR_DOCK, 0);
+      return;
+    }
+    const dock = r.dest.kind === "garage" ? enterGarageByElevator(home, r.pressed) : null;
+    if (!dock || !elevators.dockCar) return; // (no level to go to: the ride ends where it started)
+    elevators.transferToDock(elevators.dockCar, true);
+    put(dock, 0);
+  };
+  /**
+   * Into a garage by elevator: the one behind the strip opening on the boarding tower's side (tower A, south: the south
+   * opening; tower B the north one) on the floor the player asked for, entered as if through that opening (its payphone,
+   * its way back), with the car docked in its wall. Null if that garage has no dock.
+   */
+  const enterGarageByElevator = (from: ElevCar, pressed: number): LandingPlace | null => {
+    if (!garage) return null;
+    const south = from.place.y < 105;
+    let e = GARAGE_ENTRANCES.find((x) => x.id === (south ? "strip_south" : "strip_north")) ?? GARAGE_ENTRANCES[1];
+    let next = garageFor(e, pressed);
+    if (area === "garage" && next === garage) {
+      // (riding on from a garage: always another one, the other side's)
+      e = GARAGE_ENTRANCES.find((x) => x.id === (south ? "strip_north" : "strip_south")) ?? e;
+      next = garageFor(e, pressed);
+    }
+    const dock = next.layout.elevatorDock;
+    if (!dock) return null;
+    guardScene?.finish();
+    opening = "skip";
+    hiding.reset();
+    shadow?.reset(60);
+    dropPrep();
+    garage.view.group.visible = false;
+    garage = next;
+    resetGate(garage);
+    setGaps(() => false); // (no strip to match: the maze is open)
+    stripEntry = { e, floor: pressed };
+    garageReleased = false;
+    ringTimer = -8; // the phone starts ringing a little after the player arrives
+    scouting.visitedGarage();
+    showArea("garage");
+    dockGarage(garage);
+    return dock;
+  };
+  /** Back out of the office level by the elevator the player came in: inside its car, at the floor they rode from, doors opening. */
+  const returnByElevator = (k: number, f: number) => {
+    const c = elevators.cars[k];
+    const [x, y] = toPlan(c.place, (CAR.x0 + CAR.x1) / 2, 0);
+    placePlayer(f, x, y, headingToYaw(headingToPlan(c.place, 0)));
+    for (const ev of elevators.returnTo(c, f)) onElevator(ev);
   };
 
   /**
@@ -1418,6 +1733,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     eyeY = NaN;
     atrium.reset(x, y); // no checkpoint from being put here
     shadow?.reset(40);
+    elevators.reset(); // no ride goes on, every door shut where it is
   };
   /** Runs while the screen is black after a fail. */
   const relocate = () => {
@@ -1433,7 +1749,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (fail.reason === "from_offices") {
       // back where the player came in from
       leaveOffices();
-      placePlayer(officesFrom.floor, officesFrom.x, officesFrom.y, officesFrom.yaw);
+      if (officesFrom.car >= 0) returnByElevator(officesFrom.car, officesFrom.floor); // out of the elevator they rode
+      else placePlayer(officesFrom.floor, officesFrom.x, officesFrom.y, officesFrom.yaw);
       return;
     }
     // being caught or fainting loses him: the mall takes him, and he is back on his rounds later, elsewhere
@@ -1508,6 +1825,11 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       fail.trigger(area === "mall" ? "to_offices" : "from_offices");
     }
     if (fail.locked) return; // going down or black: nothing else works
+    if (panel) {
+      // the elevator panel is up: E or Esc closes it, nothing else works (its buttons are clicked)
+      if ((e.code === "KeyE" || e.code === "Escape") && !e.repeat) closePanel();
+      return;
+    }
     if (monitoring.active && !e.repeat) {
       if (e.code === "ArrowRight" || e.code === "KeyD") monitoring.next();
       if (e.code === "ArrowLeft" || e.code === "KeyA") monitoring.prev();
@@ -1521,7 +1843,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       if (monitoring.active) stopMonitoring();
       else if (reading) closeNote();
       else if (hiding.state === "in") hiding.leave();
-      else if (!hiding.active && area === "mall") {
+      else if (!hiding.active && elevUse()) {
+        // (an elevator's button or call panel)
+      } else if (!hiding.active && area === "mall") {
         const atConsole = area === "mall" && consoleInReach(player.x, -player.z, floor, yawToHeading(yaw));
         const note = area === "mall" && !atConsole ? noteInReach(NOTES, player.x, -player.z, floor, yawToHeading(yaw)) : null;
         const spot = note || atConsole ? null : hiding.usable(player.x, -player.z, floor, yawToHeading(yaw));
@@ -1568,7 +1892,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
   let skipMouse = true; // the first event after locking can carry the jump of the cursor being recentred
   const onMouseMove = (e: MouseEvent) => {
-    if (!locked || monitoring.active || guardScene?.controlLocked) return; // the opening holds the camera on the guard
+    if (!locked || panel || monitoring.active || guardScene?.controlLocked) return; // the opening holds the camera on the guard; the elevator panel holds it too
     if (skipMouse) {
       skipMouse = false;
       return;
@@ -1580,6 +1904,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   };
   const setLocked = (value: boolean) => {
     locked = value;
+    closePanel(false);
     skipMouse = true;
     closeNote();
     stopMonitoring();
@@ -1589,7 +1914,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     velocity.set(0, 0); // resume from standing still, never mid-stride
     options.onLockChange?.(locked);
   };
-  const onLockChange = () => setLocked(document.pointerLockElement === renderer.domElement);
+  const onLockChange = () => {
+    const has = document.pointerLockElement === renderer.domElement;
+    if (!has && panelFree) return; // the elevator panel freed the cursor: still playing
+    setLocked(has);
+  };
+  /** The pointer lock was refused (taking it back after the elevator panel too soon): pause; a click resumes. */
+  const onLockError = () => {
+    if (locked && !isTouch && document.pointerLockElement !== renderer.domElement) setLocked(false);
+  };
   /** A key press from a touch button: the same as the keyboard, without leaving the key held. */
   const press = (code: string) => {
     onKeyDown({ code, repeat: false } as KeyboardEvent);
@@ -1609,6 +1942,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   window.addEventListener("resize", resize);
   document.addEventListener("mousemove", onMouseMove);
   document.addEventListener("pointerlockchange", onLockChange);
+  document.addEventListener("pointerlockerror", onLockError);
   applyQuality();
 
   const projView = new THREE.Matrix4();
@@ -1675,7 +2009,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     wasHidden = hidden;
     // The velocity eases toward what the keys ask for, so starting, stopping and turning a corner never jolt.
     const frozen = fail.locked || (guardScene?.controlLocked ?? false);
-    const stand = fail.locked || reading !== null || monitoring.active || meet !== null || ended; // reading a note, watching the monitors, meeting the guard, the ending, or going down: no walking
+    const stand = fail.locked || reading !== null || monitoring.active || panel !== null || meet !== null || ended; // reading a note, watching the monitors, meeting the guard, the ending, or going down: no walking
     const forward = stand || frozen ? 0 : Math.max(-1, Math.min(1, (keys.has("KeyW") || keys.has("ArrowUp") || autoWalk ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) + touchMove.forward));
     const strafe = stand || frozen ? 0 : Math.max(-1, Math.min(1, (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0) + touchMove.strafe));
     const moving = !pose && (forward !== 0 || strafe !== 0);
@@ -1746,6 +2080,17 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       floor = 0;
       player.y = area === "garage" && garage ? rampHeight(garage.layout, player.x, -player.z) : 0; // up a garage ramp, the floor rises
     }
+    // The elevators: shut doors and the cars' walls are solid in every area (on a player standing still too, like the
+    // doors); then the doors, the rides, the mall's pick and its empty cars (elevators.ts).
+    const elevBoxes = elevators.boxes(area, floor);
+    if (elevBoxes.length && !pose) {
+      const [ex, ey] = resolveGarage(elevBoxes, player.x, -player.z, PLAYER_RADIUS);
+      player.x = ex;
+      player.z = -ey;
+    }
+    elevators.tempo = sanity.shift;
+    if (dt > 0 && !fail.locked) for (const ev of elevators.update(dt, elevBody(), sanity.level, elevRunOk)) onElevator(ev);
+    const inCar = elevators.carOf(elevBody());
     if (area === "mall" && atrium.update(player.x, -player.z) === "entered") {
       // entering the atrium is the auto-save: the checkpoint the player returns to after being caught (leaving saves nothing)
       store.write("checkpoint", snapshot());
@@ -2005,7 +2350,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const escorting = rounds.phase === "escort";
     sanity.recovers = !escorting;
     sanity.setDrain("escort", escorting ? ESCORT.DRAIN : 0);
-    const levelLit = area === "garage" && garage ? litByTube(garage.layout, player.x, -player.z) : area === "offices" && offices ? offices.world.litAt(player.x, -player.z) : false;
+    const levelLit = inCar ? true : area === "garage" && garage ? litByTube(garage.layout, player.x, -player.z) : area === "offices" && offices ? offices.world.litAt(player.x, -player.z) : false; // (a car's light is always on)
     sanity.update(dt, flashOn || levelLit ? 1 : 0);
     const shadowPresence = shadow && area === "mall" && shadow.state !== "absent" ? shadow.fade : 0;
     music?.update(sanity.level, shadowPresence, shadow?.hunting ?? false, dt);
@@ -2057,8 +2402,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       yaw += Math.atan2(Math.sin(wantYaw - yaw), Math.cos(wantYaw - yaw)) * turn;
       pitch += (wantPitch - pitch) * turn;
     }
-    camera.position.set(player.x, eyeY + EYE_HEIGHT - crouch * (EYE_HEIGHT - hideEye) + hideLift + Math.sin(walked * BOB_FREQ) * bob, player.z);
-    camera.rotation.set(pitch, yaw, 0);
+    // a riding car shakes a little (more as it starts and stops), unless camera motion is off
+    const sway = view.motion ? elevators.sway : 0;
+    camera.position.set(player.x, eyeY + EYE_HEIGHT - crouch * (EYE_HEIGHT - hideEye) + hideLift + Math.sin(walked * BOB_FREQ) * bob + Math.sin(now * 0.031) * 0.004 * sway, player.z);
+    camera.rotation.set(pitch, yaw, (Math.sin(now * 0.0173) + Math.sin(now * 0.0071)) * 0.0012 * sway);
     if (monitoring.active) {
       // looking through a CCTV camera: the camera moves to its mount, in night vision (more ambient, no flashlight)
       const cam = CAMERAS[monitoring.shown(sanity.level, now / 1000)];
@@ -2079,6 +2426,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     sky.follow(camera.position);
     projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (area === "mall") doors.update(dt, player, floor, projView);
+    elevView.update(area, inCar, camera.position);
+    const elevRide = elevators.ride;
+    const humAt = elevRide ? toPlan(elevRide.car.place, (CAR.x0 + CAR.x1) / 2, 0) : [player.x, -player.z];
+    elevHum.update(humAt[0], (elevRide ? carBase(elevRide.car) : player.y) + 2.3, -humAt[1], elevators.hum);
     if (area === "mall") {
       escFrustum.setFromProjectionMatrix(projView);
       const flips = escalators.update(dt, {
@@ -2176,7 +2527,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           want: rounds.phase === "escort" ? escortWatchers(rounds.progress) : 0, // they gather on the way out
           observed: (x, y) => frustum.intersectsSphere(guardSphere.set(guardPoint.set(x, floor * FLOOR_HEIGHT + 0.9, -y), 0.9)) && nav!.sees(floor, player.x, -player.z, x, y),
         });
-        sanity.setDrain("watchers", watchers.drain * legendScale());
+        const sights = watchers.takeFirstSights();
+        if (sights) sanity.drain(WATCH.FIRST_SIGHT * sights * legendScale()); // like the girl: a jolt the first time each one is seen
+        sanity.setDrain("watchers", watchers.drain * legendScale()); // more the closer they are
       }
       watchersView.update(monitoring.active ? [...watchers.list, ...feedWatchers.list] : watchers.list, now / 1000);
     } else {
@@ -2336,11 +2689,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (++statusTimer >= 10) {
       statusTimer = 1;
       const heading = yawToHeading(yaw);
+      panelTick();
+      const atElevator = monitoring.active || reading || panel ? null : elevPrompt();
       const prompt: PlayerStatus["prompt"] =
         monitoring.active || reading
           ? "close"
-          : area !== "mall"
-            ? null
+          : atElevator
+            ? atElevator
+            : area !== "mall"
+              ? null
             : consoleInReach(player.x, -player.z, floor, heading) && !hiding.active
               ? "monitor"
               : noteInReach(NOTES, player.x, -player.z, floor, heading) && !hiding.active
@@ -2375,7 +2732,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       touchMove.run = run;
     },
     touchLook(dx, dy) {
-      if (!locked || monitoring.active) return;
+      if (!locked || panel || monitoring.active) return;
       const d = lookDelta(dx, dy, view.sensitivity);
       yaw += d.yaw;
       pitch = Math.max(-1.4, Math.min(1.4, pitch + d.pitch));
@@ -2386,6 +2743,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       else if (button === "flashlight") press("KeyF");
       else press(button === "left" ? "KeyA" : "KeyD"); // switching cameras at the monitors
     },
+    pressElevator,
+    closeElevatorPanel: () => closePanel(),
     touchPause() {
       if (isTouch && locked) {
         touchPausedAt = performance.now();
@@ -2421,6 +2780,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       window.removeEventListener("resize", resize);
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("pointerlockchange", onLockChange);
+      document.removeEventListener("pointerlockerror", onLockError);
       if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
       shadowSound.dispose();
       music?.dispose();

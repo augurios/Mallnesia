@@ -255,7 +255,20 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   // the false wall (src/engine/false-wall.ts): walked into from the hall (?autowalk=1 holds W), the player is in the offices
   { name: "false_wall_through", floor: 3, x: 107.6, y: 162, yaw: 270, pitch: 0, extra: "&stats=1&forcerun=1&autowalk=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "offices_corridor", floor: 1, x: 0.8, y: 4, yaw: 270, pitch: 0, extra: "&area=offices" },
+  // the elevators: a landing with the doors open (tower A, west shaft), the car inside (its panel, its back), the docks
+  { name: "elev_landing_open", floor: 1, x: 65.25, y: 47.2, yaw: 0, pitch: 6, extra: "&elevopen=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8" },
+  { name: "elev_landing_night", floor: 2, x: 66.5, y: 48.6, yaw: 20, pitch: 4, extra: "&elevopen=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&flash=1" },
+  { name: "elev_car_panel", floor: 1, x: 64.5, y: 51.55, yaw: 180, pitch: -22, extra: "&elevopen=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "elev_car_back", floor: 1, x: 65.25, y: 51.25, yaw: 0, pitch: -6, extra: "&elevopen=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "elev_car_out", floor: 1, x: 65.25, y: 52.2, yaw: 180, pitch: -4, extra: "&elevopen=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "elev_offices_dock", floor: 1, x: 3.6, y: -4, yaw: 90, pitch: 2, extra: "&area=offices&elevopen=1" },
+  { name: "elev_offices_dock_shut", floor: 1, x: 3.6, y: -3, yaw: 80, pitch: 2, extra: "&area=offices" },
+  { name: "elev_garage_dock", floor: 1, x: 30.5, y: 4.2, yaw: 180, pitch: 4, extra: "&area=garage&elevopen=1&flash=1" },
   { name: "offices_well_down", floor: 1, x: 44, y: -0.9, yaw: 180, pitch: -38, extra: "&area=offices" },
+  // stray escalators in the offices (offices-escalator.ts): an up one climbing into the ceiling (chunk 2, 0), a down one sinking into the floor (chunk 0, -2)
+  { name: "offices_escalator_up", floor: 1, x: 64.9, y: 16.8, yaw: 328, pitch: 8, extra: "&area=offices&flash=1" },
+  { name: "offices_escalator_steps", floor: 1, x: 64.6, y: 20.3, yaw: 290, pitch: 14, extra: "&area=offices&flash=1" },
+  { name: "offices_escalator_down", floor: 1, x: 22.6, y: -46.8, yaw: 35, pitch: -12, extra: "&area=offices&flash=1" },
   { name: "offices_exit", floor: 1, x: 4, y: 14.5, yaw: 180, pitch: 0, extra: "&area=offices&exitseed=7&exitnear=1" },
   { name: "offices_well_up", floor: 1, x: 44, y: -0.9, yaw: 180, pitch: 40, extra: "&area=offices" },
   // close up where flicker showed before (coplanar faces): a doorway's foot (casing, skirting, threshold) and a corner post

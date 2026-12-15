@@ -50,6 +50,12 @@ const KINDS: Record<string, Kind> = {
   // elevator landings: polished dark granite cladding, brushed stainless doors and plates
   granite: "granite",
   brushed: "brushed",
+  car_rubber: "darkplastic", // the elevator cars' rubber floor
+  elev_block: "painted", // the garage's elevator lobby: painted block, grey painted doors, checkerboard tiles
+  elev_grey: "painted",
+  tile_white: "glazed",
+  tile_grey: "glazed",
+  office_white: "plaster", // the office tower's elevator surround
   tv_plastic: "darkplastic", // TV housings
   mount: "darkplastic", // the TV mounts' black powder coat
   cin_orange: "molded", // the cinema stand's orange laminate

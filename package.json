@@ -12,6 +12,7 @@
     "blockout": "node scripts/build-blockout.mts",
     "test:walk": "npm run assets --silent && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-walk.mts",
     "test:escalators": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-escalators.mts",
+    "test:elevators": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-elevators.mts",
     "test:shadow": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-shadow.mts",
     "test:touch": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-touch.mts",
     "test:exits": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-exits.mts",

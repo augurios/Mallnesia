@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { strayEscalatorGeos } from "./offices-escalator";
 import { BAKE, TILE, bakeChunk, edgeSeg, flickerGroup, panelSpot, type BakedTile } from "./offices-bake";
-import { EXIT_DOOR, OFFICES, chunkAt, edgeKind, faceKey, type ExitSpot, type Front, type OfficeChunk, type OfficeLight, type OfficeWorld, type Rect, type Seg, type Well } from "./offices-gen";
+import { DOCK_HOLE_TOP, EXIT_DOOR, OFFICES, chunkAt, edgeKind, faceKey, type ExitSpot, type Front, type OfficeChunk, type OfficeLight, type OfficeWorld, type Rect, type Seg, type Well } from "./offices-gen";
 
 // Draws the office level (offices-gen.ts) around the player, chunk by chunk, in the look of the real tower's atrium:
 // white painted walls on a dark vinyl skirting, with posts where walls meet and metal-cased doorways with a threshold;
@@ -359,7 +360,8 @@ const along = (s: Pick<Seg, "axis" | "x0" | "y0">, a: number, b: number, t0: num
  */
 function wallGeos(s: Seg, z0: number, out: THREE.BufferGeometry[]) {
   const end = CELL - H;
-  const pieces: [number, number][] = s.kind === "door" && s.gap ? [[H, s.gap[0]], [s.gap[1], end]] : [[H, end]];
+  const cut = s.kind === "door" ? s.gap : s.dock;
+  const pieces: [number, number][] = cut ? [[H, cut[0]], [cut[1], end]] : [[H, end]];
   for (const [a, b] of pieces) {
     out.push(rectBlock(along(s, a, b, -H, H), z0, z0 + HEIGHT, WHITE));
     // the skirting stops at the post's skirting, or at the doorway's casing
@@ -367,6 +369,8 @@ function wallGeos(s: Seg, z0: number, out: THREE.BufferGeometry[]) {
     const sb = b === end ? end - SK : b - CW;
     if (sb > sa) out.push(rectBlock(along(s, sa, sb, -H - SK, H + SK), z0, z0 + SKH, SKIRT, M.VINYL));
   }
+  // the elevator dock's doorway: the landing (elevators-view) frames it, so only the lintel over it
+  if (s.dock) out.push(rectBlock(along(s, s.dock[0], s.dock[1], -H, H), z0 + DOCK_HOLE_TOP, z0 + HEIGHT, WHITE));
   if (s.kind === "door" && s.gap) {
     const [g0, g1] = s.gap;
     const top = z0 + OFFICES.DOOR_H;
@@ -803,6 +807,12 @@ export function createOfficesView(world: OfficeWorld): OfficesView {
     const ceils: THREE.BufferGeometry[] = [];
     const decor: ChunkDecor = { diffusers: [], smokes: [], extinguishers: [], switches: [], letters: [] };
     for (const s of data.segs) wallGeos(s, 0, main);
+    // the elevator dock's shaft (plaster slabs round the car, on a skirting)
+    data.shaft.forEach((r, k) => {
+      main.push(rectBlock(r, 0, HEIGHT, WHITE));
+      const x0 = k ? r.x0 + SK : r.x0 - SK; // (the sides' skirting stops at the back's)
+      main.push(rectBlock({ x0, x1: r.x1, y0: r.y0 - SK, y1: r.y1 + SK }, 0, SKH, SKIRT, M.VINYL));
+    });
     // the posts at the grid points this chunk owns (its south-west corner and the inside ones, like its edges)
     for (let j = 0; j < OFFICES.GRID; j++)
       for (let i = 0; i < OFFICES.GRID; i++) {
@@ -859,6 +869,15 @@ export function createOfficesView(world: OfficeWorld): OfficesView {
           else for (const sy of [-2.4, 2.4]) decor.diffusers.push({ x: tileMid(mx), y: tileMid(my + sy), z, nx: 0, ny: 0 });
         }
       }
+    // the stray escalators (offices-escalator.ts): with the walls, their small parts with the others; no fitting where one goes through the ceiling
+    for (const e of data.escalators) {
+      const { main: em, fine: ef } = strayEscalatorGeos(e);
+      main.push(em);
+      fine.push(ef);
+      const inArea = (p: Placed) => p.x > e.area.x0 && p.x < e.area.x1 && p.y > e.area.y0 && p.y < e.area.y1;
+      decor.diffusers = decor.diffusers.filter((p) => !inArea(p));
+      decor.smokes = decor.smokes.filter((p) => !inArea(p));
+    }
     const geos: THREE.BufferGeometry[] = [];
     const add = (list: THREE.BufferGeometry[], mat: THREE.Material) => {
       const merged = list.length ? mergeGeometries(list, false) : null;

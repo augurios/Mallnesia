@@ -9,6 +9,7 @@
 // piece carries its hardware and moldings, and scripts/kit/wear.mts bakes where it is worn and dirty.
 import { Geo, type V3, addTo, rockGeo, prismGeo, facedQuad } from "../blockout/geo.mts";
 import { STAGE, STAGE_H, STAGE_FOOT } from "../../src/engine/stage.ts";
+import { EL, CAR, COP, COP_FACE, CAR_BUTTONS, CALL, LANDING_INDICATOR, CAR_INDICATOR } from "../../src/engine/elevators-geom.ts";
 import { band, boltHead, cap, cord, loft, oriented, plate, placed, rectPath, roundedLoop, softBox, sweep, tubePath, turned as lathe, warped } from "./soft.mts";
 import { importedGeo } from "./imported.mts";
 import { POSTERS } from "./posters.mts";
@@ -21,6 +22,9 @@ export interface Piece {
   parts: Record<string, Geo>;
   /** Collision box, centred on the origin: half width in x, half depth in z, and height. It is invisible. */
   collider: { hx: number; hz: number; h: number };
+  /** Collision boxes in place of the one `collider` box (an elevator landing: either side of its doorway, which the game
+   *  closes with its own leaves). `collider` still gives the piece's size for placement and the nav map. */
+  solids?: { x0: number; x1: number; z0: number; z1: number; h: number }[];
   /** Placement keeps every cell within this radius of the origin walkable, plus the aisle the rule asks for. */
   radius: number;
   /** A piece that stands with its back (local -x) to a wall, front facing +x. The collider's hx is its half depth. */
@@ -1503,77 +1507,6 @@ function walkinPosters(names: string[]): Piece {
   return piece;
 }
 
-// ---- elevator landing -----------------------------------------------------------------------------------
-
-// One elevator's landing on the hall side of a tower shaft (reference/photos/hall_elevator-bank-and-wood-kiosk.jpg):
-// polished black granite panels over the whole bay, a brushed stainless frame round the opening, the car doors
-// shut behind it (centre-opening, the mall opens them, never the player), a grooved sill, a floor indicator over
-// the door and a call panel beside it. A bay is half an elevator pair's wall (4.5 m), the door on the shaft's
-// centre line, so a "fronts" rule puts one door on each shaft. Back at local -x, the hall at +x.
-const EL = {
-  hx: 0.08, // half the depth: the cladding stands 16 cm out from the shaft wall (deeper and it would crowd the atrium railing beside it)
-  hz: 2.25, // half the bay: a quarter of the towers' 9 m elevator wall (one bay per shaft)
-  top: 3.47,
-  door: 0.55, // half the clear opening (1.1 m)
-  doorH: 2.2,
-  frame: 0.1, // the frame's face width round the opening
-  leaf: -0.04, // the doors' plane, set back in the reveal
-};
-
-function elevatorLanding(): Piece {
-  const { hx, hz, top, door, doorH, frame, leaf } = EL;
-  const piece: Piece = { parts: {}, collider: { hx, hz, h: top }, radius: hz, wall: true, front: true, refine: 0.5, farError: 0.04, coarse: {} };
-  const fo = door + frame; // the frame's outer edge
-  const head = doorH + frame;
-  // granite panels with 3 mm joints, in columns either side of the door and over it (their backs on the shaft wall)
-  const cols = [-hz, -1.6, -fo, fo, 1.6, hz];
-  const rows = [0, 0.6, 1.2, 1.8, head, 2.9, top];
-  const gap = 0.0015;
-  const stone = { r: 0.004, e: 0.003, steps: 1, corner: 1 };
-  for (let c = 0; c < cols.length - 1; c++) {
-    for (let r = 0; r < rows.length - 1; r++) {
-      const overDoor = cols[c] === -fo;
-      if (overDoor && rows[r] < head) continue; // the opening
-      part(piece, "granite", softBox(-hx, hx, rows[r] + gap, rows[r + 1] - gap, cols[c] + gap, cols[c + 1] - gap, stone));
-    }
-  }
-  // the frame: jambs and head standing 12 mm proud of the stone, lining the reveal back to the doors
-  const fx1 = hx + 0.012;
-  const steelFrame = { r: 0.006, e: 0.005, steps: 2, corner: 2 };
-  for (const s of [-1, 1]) part(piece, "brushed", softBox(leaf - 0.02, fx1, 0, head, Math.min(s * door, s * fo), Math.max(s * door, s * fo), steelFrame));
-  part(piece, "brushed", softBox(leaf - 0.02, fx1, doorH, head, -fo, fo, steelFrame));
-  // a fine bead where the frame meets the stone
-  for (const s of [-1, 1]) fine(piece, "brushed", softBox(hx, hx + 0.006, 0, head + 0.006, s > 0 ? fo : -fo - 0.006, s > 0 ? fo + 0.006 : -fo, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
-  fine(piece, "brushed", softBox(hx, hx + 0.006, head, head + 0.006, -fo, fo, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
-  // the two leaves, shut, meeting at the centre with a rubber nosing on each edge
-  const leafBox = { r: 0.005, e: 0.004, steps: 2, corner: 2 };
-  for (const s of [-1, 1]) {
-    part(piece, "brushed", softBox(leaf - 0.03, leaf, 0.012, doorH - 0.004, Math.min(s * 0.003, s * door), Math.max(s * 0.003, s * door), leafBox));
-    fine(piece, "steel", softBox(leaf - 0.026, leaf - 0.004, 0.014, doorH - 0.01, s > 0 ? 0.0015 : -0.004, s > 0 ? 0.004 : -0.0015, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
-  }
-  // the sill: an aluminium threshold from under the doors to the hall floor, its door-guide groove and anti-slip ribs
-  part(piece, "alu", softBox(leaf - 0.035, fx1 + 0.01, 0, 0.012, -door, door, { r: 0.003, e: 0.003, steps: 1, corner: 1 }));
-  fine(piece, "steel", softBox(leaf - 0.022, leaf - 0.008, 0.0105, 0.0125, -door + 0.01, door - 0.01, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
-  for (let x = leaf + 0.02; x < fx1; x += 0.025) fine(piece, "alu", softBox(x - 0.004, x + 0.004, 0.012, 0.0145, -door + 0.02, door - 0.02, { r: 0.0015, e: 0.001, steps: 1, corner: 1 }));
-  // the floor indicator over the door: a stainless housing with an unlit dark glass face, screwed to the stone
-  part(piece, "brushed", softBox(hx, hx + 0.035, 2.5, 2.72, -0.26, 0.26, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
-  part(piece, "display", softBox(hx + 0.03, hx + 0.038, 2.53, 2.69, -0.21, 0.21, { r: 0.006, e: 0.002, steps: 1, corner: 2 }));
-  for (const z of [-0.235, 0.235]) for (const y of [2.525, 2.695]) fine(piece, "chrome", oriented(boltHead(0.004, false), [1, 0, 0], [hx + 0.035, y, z]));
-  // the call panel beside the door: a stainless plate, up and down buttons in chrome rings, four screws
-  const pz = fo + 0.32;
-  part(piece, "brushed", softBox(hx, hx + 0.006, 0.95, 1.42, pz - 0.065, pz + 0.065, { r: 0.008, e: 0.003, steps: 1, corner: 2 }));
-  for (const y of [1.11, 1.25]) {
-    fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.022, 0], [0.022, 0.004], [0.017, 0.007], [0, 0.007]], 16), [1, 0, 0], [hx + 0.006, y, pz]));
-    fine(piece, "sign", oriented(lathe(0, 0, [[0, 0.004], [0.015, 0.004], [0.015, 0.009], [0.011, 0.011], [0, 0.011]], 16), [1, 0, 0], [hx + 0.006, y, pz]));
-  }
-  for (const z of [pz - 0.048, pz + 0.048]) for (const y of [0.975, 1.395]) fine(piece, "chrome", oriented(boltHead(0.0035, false), [1, 0, 0], [hx + 0.006, y, z]));
-  // the fire service key switch above it: a small plate and a key cylinder
-  part(piece, "brushed", softBox(hx, hx + 0.005, 1.62, 1.74, pz - 0.045, pz + 0.045, { r: 0.006, e: 0.002, steps: 1, corner: 2 }));
-  fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.012, 0], [0.012, 0.007], [0.009, 0.01], [0, 0.01]], 12), [1, 0, 0], [hx + 0.005, 1.68, pz]));
-  fine(piece, "steel", oriented(softBox(-0.0012, 0.0012, 0.009, 0.0105, -0.005, 0.005, { r: 0.0005, e: 0.0004, steps: 1, corner: 1 }), [1, 0, 0], [hx + 0.005, 1.68, pz]));
-  return piece;
-}
-
 // ---- TVs -------------------------------------------------------------------------------------------------
 
 /** A copy of g turned by `a` radians about the z axis through (px, py): positions and normals. */
@@ -2760,8 +2693,270 @@ function bathEntrySign(): Piece {
   return piece;
 }
 
+// ---- elevators --------------------------------------------------------------------------------------------
+
+// One elevator's landing on the hall side of a shaft (reference/photos/hall_elevator-bank-and-wood-kiosk.jpg): panels
+// over the whole bay, a frame round the opening lining the reveal back to the leaves, a grooved sill, a floor indicator
+// over the door and a call panel beside it. A bay is half an elevator pair's wall (4.5 m), the door on the shaft's
+// centre line, so a "fronts" rule puts one door on each shaft. Back at local -x, the hall at +x. The leaves are a piece
+// of their own (`elevator_leaf`), drawn and slid open by the game (src/engine/elevators-view.ts), just behind the
+// shaft wall's plane; the shapes shared with the game are in src/engine/elevators-geom.ts.
+// Three looks: the mall's (polished black granite, brushed stainless), the garage's (painted block wall, grey painted
+// steel, a checkerboard tile apron: garage_bay-elevator-lobby-door.jpg) and the office tower's (white plaster, brushed).
+type LandingStyle = "mall" | "garage" | "office";
+const LANDING_LOOK: Record<LandingStyle, { panel: string; frame: string; top: number; rows: number[] }> = {
+  mall: { panel: "granite", frame: "brushed", top: EL.top, rows: [0, 0.6, 1.2, 1.8] },
+  garage: { panel: "elev_block", frame: "elev_grey", top: 2.68, rows: [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0] }, // 20 cm block courses
+  office: { panel: "office_white", frame: "brushed", top: 2.98, rows: [0, 1.2] },
+};
+
+function elevatorLanding(style: LandingStyle = "mall"): Piece {
+  const { hx, hz, door, doorH, frame, leaf } = EL;
+  const look = LANDING_LOOK[style];
+  const top = look.top;
+  const fo = door + frame; // the frame's outer edge
+  const head = doorH + frame;
+  // Collision either side of the door only: the doorway itself is the game's (the leaves, src/engine/elevators.ts).
+  const piece: Piece = {
+    parts: {}, collider: { hx, hz, h: top }, radius: hz, wall: true, front: true, refine: 0.5, farError: 0.04, coarse: {},
+    solids: [{ x0: -hx, x1: hx, z0: -hz, z1: -fo, h: top }, { x0: -hx, x1: hx, z0: fo, z1: hz, h: top }],
+  };
+  // panels with 3 mm joints, in columns either side of the door and over it (their backs on the shaft wall); the
+  // garage's are 40 x 20 cm blocks in courses, every other course's joints half a block along
+  const rows = [...look.rows.filter((r) => r < head - 0.05), head, ...(style === "garage" ? [2.4] : style === "mall" ? [2.9] : []), top];
+  const gap = style === "garage" ? 0.005 : 0.0015;
+  const stone = { r: 0.004, e: style === "garage" ? 0.006 : 0.003, steps: 1, corner: 1 };
+  for (let r = 0; r < rows.length - 1; r++) {
+    const [y0, y1] = [rows[r], rows[r + 1]];
+    // the stretches of this course: either side of the door, or (over the head) the whole width
+    const spans: [number, number][] = y0 < head - 1e-6 ? [[-hz, -fo], [fo, hz]] : [[-hz, hz]];
+    for (const [a, b] of spans) {
+      let joints: number[];
+      if (style === "garage") {
+        const shift = r % 2 ? 0.2 : 0;
+        joints = [a];
+        for (let z = Math.ceil((a - shift) / 0.4) * 0.4 + shift; z < b - 0.05; z += 0.4) if (z > a + 0.05) joints.push(z);
+        joints.push(b);
+      } else joints = y0 < head - 1e-6 ? (a < 0 ? [a, -1.6, b] : [a, 1.6, b]) : [a, -1.6, -fo, fo, 1.6, b];
+      for (let c = 0; c < joints.length - 1; c++) part(piece, look.panel, softBox(-hx, hx, y0 + gap, y1 - gap, joints[c] + gap, joints[c + 1] - gap, stone));
+    }
+  }
+  // the frame: jambs and head standing 12 mm proud of the panels, lining the reveal back to the leaves' front face
+  const fx1 = hx + 0.012;
+  const fx0 = leaf + 0.004;
+  const steelFrame = { r: 0.006, e: 0.005, steps: 2, corner: 2 };
+  for (const s of [-1, 1]) part(piece, look.frame, softBox(fx0, fx1, 0, head, Math.min(s * door, s * fo), Math.max(s * door, s * fo), steelFrame));
+  part(piece, look.frame, softBox(fx0, fx1, doorH, head, -fo, fo, steelFrame));
+  // a fine bead where the frame meets the panels, and on the garage's painted frame the screws of its anchors
+  for (const s of [-1, 1]) fine(piece, look.frame, softBox(hx, hx + 0.006, 0, head + 0.006, s > 0 ? fo : -fo - 0.006, s > 0 ? fo + 0.006 : -fo, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  fine(piece, look.frame, softBox(hx, hx + 0.006, head, head + 0.006, -fo, fo, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  if (style === "garage") for (const s of [-1, 1]) for (const y of [0.3, 1.1, 1.9]) fine(piece, "chrome", oriented(boltHead(0.005), [1, 0, 0], [fx1, y, s * (door + frame / 2)]));
+  // the sill: an aluminium threshold from under the leaves to the hall floor, its door-guide groove and anti-slip ribs
+  part(piece, "alu", softBox(leaf - EL.leafT - 0.005, fx1 + 0.01, 0, 0.012, -door, door, { r: 0.003, e: 0.003, steps: 1, corner: 1 }));
+  fine(piece, "steel", softBox(leaf - EL.leafT / 2 - 0.007, leaf - EL.leafT / 2 + 0.007, 0.0105, 0.0125, -door + 0.01, door - 0.01, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  for (let x = leaf + 0.02; x < fx1; x += 0.025) fine(piece, "alu", softBox(x - 0.004, x + 0.004, 0.012, 0.0145, -door + 0.02, door - 0.02, { r: 0.0015, e: 0.001, steps: 1, corner: 1 }));
+  // the floor indicator over the door: a housing with a dark glass face (the game lights the floor number on it), screwed on
+  const I = LANDING_INDICATOR;
+  part(piece, look.frame, softBox(hx, hx + 0.035, I.y - 0.11, I.y + 0.11, -0.26, 0.26, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+  part(piece, "display", softBox(hx + 0.03, I.x - 0.001, I.y - 0.08, I.y + 0.08, -0.21, 0.21, { r: 0.006, e: 0.002, steps: 1, corner: 2 }));
+  for (const z of [-0.235, 0.235]) for (const y of [I.y - 0.085, I.y + 0.085]) fine(piece, "chrome", oriented(boltHead(0.004, false), [1, 0, 0], [hx + 0.035, y, z]));
+  // the call panel beside the door: a stainless plate, up and down buttons in chrome rings (the game lights them), four screws
+  const pz = CALL.z;
+  part(piece, "brushed", softBox(hx, hx + 0.006, 0.95, 1.42, pz - 0.065, pz + 0.065, { r: 0.008, e: 0.003, steps: 1, corner: 2 }));
+  for (const y of [CALL.y - 0.07, CALL.y + 0.07]) {
+    fine(piece, "chrome", oriented(lathe(0, 0, [[0, -0.002], [0.022, -0.002], [0.022, 0.004], [0.017, 0.007], [0, 0.007]], 16), [1, 0, 0], [hx + 0.006, y, pz])); // (sunk 2 mm into the plate: a back face on its face flickered)
+    fine(piece, "sign", oriented(lathe(0, 0, [[0, 0.004], [0.015, 0.004], [0.015, 0.009], [0.011, 0.011], [0, 0.011]], 16), [1, 0, 0], [hx + 0.006, y, pz]));
+  }
+  for (const z of [pz - 0.048, pz + 0.048]) for (const y of [0.975, 1.395]) fine(piece, "chrome", oriented(boltHead(0.0035, false), [1, 0, 0], [hx + 0.006, y, z]));
+  // the fire service key switch above it: a small plate and a key cylinder
+  part(piece, "brushed", softBox(hx, hx + 0.005, 1.62, 1.74, pz - 0.045, pz + 0.045, { r: 0.006, e: 0.002, steps: 1, corner: 2 }));
+  fine(piece, "chrome", oriented(lathe(0, 0, [[0, -0.002], [0.012, -0.002], [0.012, 0.007], [0.009, 0.01], [0, 0.01]], 12), [1, 0, 0], [hx + 0.005, 1.68, pz]));
+  fine(piece, "steel", oriented(softBox(-0.0012, 0.0012, 0.009, 0.0105, -0.005, 0.005, { r: 0.0005, e: 0.0004, steps: 1, corner: 1 }), [1, 0, 0], [hx + 0.005, 1.68, pz]));
+  if (style === "garage") {
+    // the lobby's checkerboard tiles in front of the door (30 cm, grey and white), a little worn proud of the concrete
+    const T = 0.3;
+    for (let i = 0; i < 6; i++)
+      for (let k = -5; k < 5; k++) {
+        const x0 = fx1 + 0.012 + i * T;
+        part(piece, (i + k) % 2 === 0 ? "tile_white" : "tile_grey", softBox(x0 + 0.002, x0 + T - 0.002, 0, 0.008, k * T + 0.002, (k + 1) * T - 0.002, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+      }
+    // and the yellow-and-black hazard band painted on the sill's edge
+    for (let k = -5; k < 5; k++) fine(piece, k % 2 ? "esc_yellow" : "steel", softBox(fx1 + 0.002, fx1 + 0.012, 0.0005, 0.0125, k * 0.11 + 0.001, (k + 1) * 0.11 - 0.001, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  }
+  return piece;
+}
+
+/** One leaf of a centre-opening door, centred on its own origin (x through its thickness, z across its width), so the
+ *  same piece turned half round is the other leaf: both faces are finished (the back is seen from inside the car),
+ *  with a rubber nosing on the meeting edge (+z). */
+function elevatorLeaf(style: LandingStyle = "mall"): Piece {
+  const t = EL.leafT / 2;
+  const w = EL.door / 2 + 0.0015; // half the leaf's width: it meets the other leaf at the centre, 3 mm short
+  const mat = style === "garage" ? "elev_grey" : "brushed";
+  const piece: Piece = { parts: {}, collider: { hx: t, hz: w, h: EL.doorH }, radius: w, companion: true, coarse: {} };
+  part(piece, mat, softBox(-t, t, 0.012, EL.doorH - 0.004, -w, w - 0.003, { r: 0.005, e: 0.004, steps: 2, corner: 2 }));
+  fine(piece, "steel", softBox(-t + 0.004, t - 0.004, 0.014, EL.doorH - 0.01, w - 0.0035, w, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  // a pressed stiffening line across both faces at hand height and the guide shoes at the foot
+  for (const s of [-1, 1]) fine(piece, mat, softBox(s > 0 ? t : -t - 0.0015, s > 0 ? t + 0.0015 : -t, 1.0, 1.012, -w + 0.04, w - 0.04, { r: 0.001, e: 0.0008, steps: 1, corner: 1 }));
+  for (const z of [-w + 0.08, w - 0.08]) fine(piece, "steel", softBox(-0.004, 0.004, 0, 0.014, z - 0.03, z + 0.03, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  return piece;
+}
+
+/** Digits and the letter S as strokes in a 1 m box centred on 0 (x right, y up), for the car's button labels. */
+const COP_GLYPHS: Record<string, [number, number][][]> = {
+  "1": NUMERALS[1],
+  "2": NUMERALS[2],
+  "3": [[...arcPts(0, 0.24, 0.25, 0.26, 150, -90, 10), ...arcPts(0, -0.24, 0.28, 0.26, 90, -150, 10)]],
+  "4": [[[0.14, -0.5], [0.14, 0.5], [-0.3, -0.16], [0.32, -0.16]]],
+  S: FONT.S.s.map((l) => l.map(([u, v]): [number, number] => [u - FONT.S.w / 2, v - 0.5])),
+};
+/** Strokes facing -x (into the car) at x = px: built facing +x, then turned half round. */
+const glyphIn = (lines: [number, number][][], px: number, zc: number, yc: number, size: number, w: number) =>
+  placed(strokes(lines.map((l) => l.map(([u, v]): [number, number] => [u * size, v * size])), -px, -zc, yc, w), Math.PI, 0, 0, 0);
+
+// The car, in the landing's frame (src/engine/elevators-geom.ts: CAR), behind the leaves: brushed stainless walls in framed
+// panels over black reveals, kick plates, a handrail on standoffs round three sides, a smoked mirror in a frame on the
+// back wall, a studded rubber floor, a ceiling with a lit diffuser (the car's light stays on all night: one of the few
+// stuck-on lights), a vent grille and the trap door, and by the door the operating panel: floor buttons (4 and S are
+// the sealed levels; the game makes them dead), open and close, the alarm, a key switch, the capacity plate. The
+// game draws it behind every landing and docks a copy in the garage and the office level.
+function elevatorCar(): Piece {
+  const { x0, x1, hz, h, roof, wall, floor, front } = CAR;
+  const { door, doorH } = EL;
+  const piece: Piece = { parts: {}, collider: { hx: 0.9, hz: hz + wall, h: roof }, radius: 1.2, companion: true, refine: 0.4, farError: 0.01, coarse: {} };
+  const panelBox = { r: 0.004, e: 0.004, steps: 2, corner: 1 };
+  const gap = 0.004;
+  const kick = 0.15;
+  const cove = h - 0.04;
+  // the shell behind the panels: black painted steel, closed all round (floor pan, walls, roof)
+  part(piece, "steel", softBox(x1 - wall, front, -0.06, floor - 0.012, -hz - wall, hz + wall, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+  for (const s of [-1, 1]) part(piece, "steel", softBox(x1 - wall, front, 0, roof, s > 0 ? hz + 0.02 : -hz - wall, s > 0 ? hz + wall : -hz - 0.02, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+  part(piece, "steel", softBox(x1 - wall, x1 - 0.02, 0, roof, -hz - 0.02, hz + 0.02, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+  part(piece, "steel", softBox(x1 - wall, front, h + 0.03, roof, -hz - wall, hz + wall, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+  // the front return either side of the door and the header over it
+  for (const s of [-1, 1]) part(piece, "steel", softBox(x0, front, 0, roof, s > 0 ? door + 0.025 : -hz - 0.02, s > 0 ? hz + 0.02 : -door - 0.025, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+  part(piece, "steel", softBox(x0, front, doorH + 0.025, roof, -door - 0.03, door + 0.03, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+  // the car's door frame: brushed jambs and head lining the opening
+  for (const s of [-1, 1]) part(piece, "brushed", softBox(x0 - 0.008, front + 0.004, 0, doorH + 0.025, s > 0 ? door : -door - 0.028, s > 0 ? door + 0.028 : -door, { r: 0.004, e: 0.004, steps: 2, corner: 2 }));
+  part(piece, "brushed", softBox(x0 - 0.008, front + 0.004, doorH, doorH + 0.028, -door - 0.028, door + 0.028, { r: 0.004, e: 0.004, steps: 2, corner: 2 }));
+  // the car sill: aluminium, from the shaft side of the leaves to the rubber floor, with its guide groove
+  part(piece, "alu", softBox(x0 - 0.02, EL.leaf - EL.leafT - 0.005, 0, floor, -door - 0.03, door + 0.03, { r: 0.003, e: 0.003, steps: 1, corner: 1 }));
+  fine(piece, "steel", softBox(x0 - 0.002, x0 + 0.016, floor - 0.002, floor + 0.0005, -door + 0.01, door - 0.01, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  // the rubber floor and its studs, edged with an aluminium angle round the walls
+  part(piece, "car_rubber", softBox(x1, x0 - 0.02, floor - 0.012, floor, -hz, hz, { r: 0.003, e: 0.003, steps: 1, corner: 1 }));
+  for (let x = x1 + 0.07; x < x0 - 0.06; x += 0.1)
+    for (let z = -hz + 0.07; z < hz - 0.05; z += 0.1) fine(piece, "car_rubber", lathe(x, z, [[0.014, floor], [0.014, floor + 0.0025], [0, floor + 0.0035]], 6));
+  for (const s of [-1, 1]) fine(piece, "alu", softBox(x1, x0 - 0.02, floor - 0.002, floor + 0.02, s > 0 ? hz - 0.004 : -hz, s > 0 ? hz : -hz + 0.004, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  fine(piece, "alu", softBox(x1, x1 + 0.004, floor - 0.002, floor + 0.02, -hz, hz, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  // the walls' panels: brushed, in a grid of framed panels over the black reveals, a kick plate below and a cove above.
+  // A wall is drawn in its own frame: u along it, v out of it into the car; `at(u, y, v)` places a point.
+  type Frame = { at: (u: number, y: number, v: number) => V3; box: (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, o: object) => Geo };
+  const sideWall = (s: number): Frame => ({
+    at: (u, y, v) => [u, y, s * (hz - v)],
+    box: (u0, u1, y0, y1, v0, v1, o) => softBox(u0, u1, y0, y1, s > 0 ? hz - v1 : -hz + v0, s > 0 ? hz - v0 : -hz + v1, o),
+  });
+  const backWall: Frame = {
+    at: (u, y, v) => [x1 + v, y, u],
+    box: (u0, u1, y0, y1, v0, v1, o) => softBox(x1 + v0, x1 + v1, y0, y1, u0, u1, o),
+  };
+  const wallPanels = (f: Frame, cols: number[], mirror: number) => {
+    for (let c = 0; c < cols.length - 1; c++) {
+      const [u0, u1] = [cols[c] + gap, cols[c + 1] - gap];
+      if (c === mirror) {
+        // the mirror panel: brushed below the rail, the smoked mirror above it in a brushed frame, the frame's screws
+        part(piece, "brushed", f.box(u0, u1, kick + gap, 0.84, 0, 0.018, panelBox));
+        part(piece, "brushed", f.box(u0, u1, 0.84 + gap, cove - gap, 0, 0.008, panelBox));
+        part(piece, "display", f.box(u0 + 0.05, u1 - 0.05, 0.98, cove - 0.12, 0.008, 0.013, { r: 0.002, e: 0.0015, steps: 1, corner: 1 }));
+        const bead = { r: 0.004, e: 0.004, steps: 2, corner: 2 };
+        part(piece, "brushed", f.box(u0 + 0.03, u1 - 0.03, 0.955, 0.98, 0.008, 0.024, bead));
+        part(piece, "brushed", f.box(u0 + 0.03, u1 - 0.03, cove - 0.12, cove - 0.095, 0.008, 0.024, bead));
+        for (const u of [u0 + 0.03, u1 - 0.055]) part(piece, "brushed", f.box(u, u + 0.025, 0.955, cove - 0.095, 0.008, 0.024, bead));
+        for (const u of [u0 + 0.0425, u1 - 0.0425]) for (const y of [0.9675, cove - 0.1075]) fine(piece, "chrome", oriented(boltHead(0.004, false), vsub(f.at(0, 0, 1), f.at(0, 0, 0)), f.at(u, y, 0.024)));
+        continue;
+      }
+      part(piece, "brushed", f.box(u0, u1, kick + gap, cove - gap, 0, 0.018, panelBox));
+      // a pressed bead framing the panel, an inch in from its edges
+      const c0 = [(u0 + u1) / 2, (kick + cove) / 2] as const;
+      fine(piece, "brushed", sweep(rectPath(f.at(c0[0], c0[1], 0.018), vsub(f.at(1, 0, 0), f.at(0, 0, 0)), [0, 1, 0], (u1 - u0) / 2 - 0.04, (cove - kick) / 2 - 0.05, 0.02, 2), vsub(f.at(0, 0, 1), f.at(0, 0, 0)), [[0, 0], [0.002, 0.0015], [0.004, 0]]));
+    }
+    // the kick plate (brushed, screwed) and the black cove strip into the ceiling
+    part(piece, "brushed", f.box(cols[0], cols[cols.length - 1], floor, kick, 0, 0.022, { r: 0.003, e: 0.003, steps: 1, corner: 1 }));
+    for (let u = cols[0] + 0.1; u < cols[cols.length - 1] - 0.05; u += 0.3) fine(piece, "chrome", oriented(boltHead(0.004, false), vsub(f.at(0, 0, 1), f.at(0, 0, 0)), f.at(u, kick / 2 + floor / 2, 0.022)));
+    part(piece, "steel", f.box(cols[0], cols[cols.length - 1], cove, h + 0.03, 0, 0.012, { r: 0.003, e: 0.003, steps: 1, corner: 1 }));
+  };
+  const along = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, k) => a + ((b - a) * k) / n);
+  for (const s of [-1, 1]) wallPanels(sideWall(s), along(x1, x0, 3), -1);
+  wallPanels(backWall, along(-hz, hz, 3), 1);
+  // the front return's inside face: brushed panels either side of the door and over it
+  for (const s of [-1, 1]) {
+    part(piece, "brushed", softBox(x0 - 0.016, x0, kick + gap, cove - gap, s > 0 ? door + 0.03 : -hz + gap, s > 0 ? hz - gap : -door - 0.03, panelBox));
+    part(piece, "brushed", softBox(x0 - 0.02, x0, floor, kick, s > 0 ? door + 0.03 : -hz, s > 0 ? hz : -door - 0.03, { r: 0.003, e: 0.003, steps: 1, corner: 1 }));
+  }
+  part(piece, "brushed", softBox(x0 - 0.016, x0, doorH + 0.03, cove - gap, -door - 0.03, door + 0.03, panelBox));
+  // the handrail: a round brushed rail on standoffs, round three sides, its ends turned back into the walls
+  const rail = 0.9;
+  const off = 0.075;
+  for (const s of [-1, 1]) {
+    part(piece, "brushed", tubePath([[x0 - 0.22, rail, s * hz], [x0 - 0.28, rail, s * (hz - off)], [x0 - 0.45, rail, s * (hz - off)], [x1 + 0.35, rail, s * (hz - off)], [x1 + 0.18, rail, s * (hz - off)], [x1 + 0.12, rail, s * hz]], 0.019, 0.019, 12, 6));
+    for (const x of [x0 - 0.5, (x0 + x1) / 2, x1 + 0.4]) {
+      fine(piece, "brushed", tubePath([[x, rail, s * hz], [x, rail, s * (hz - off + 0.01)]], 0.009, 0.009, 8, 1));
+      fine(piece, "brushed", oriented(lathe(0, 0, [[0, 0], [0.028, 0], [0.028, 0.004], [0.022, 0.008], [0, 0.008]], 16), [0, 0, -s], [x, rail, s * hz]));
+    }
+  }
+  part(piece, "brushed", tubePath([[x1, rail, -hz + 0.12], [x1 + off, rail, -hz + 0.18], [x1 + off, rail, -hz + 0.35], [x1 + off, rail, hz - 0.35], [x1 + off, rail, hz - 0.18], [x1, rail, hz - 0.12]], 0.019, 0.019, 12, 6));
+  for (const z of [-0.55, 0, 0.55]) {
+    fine(piece, "brushed", tubePath([[x1, rail, z], [x1 + off - 0.01, rail, z]], 0.009, 0.009, 8, 1));
+    fine(piece, "brushed", oriented(lathe(0, 0, [[0, 0], [0.028, 0], [0.028, 0.004], [0.022, 0.008], [0, 0.008]], 16), [1, 0, 0], [x1 + 0.018, rail, z]));
+  }
+  // the ceiling: a brushed soffit with the lit diffuser in a frame, a vent grille by the door, the trap door at the back
+  part(piece, "brushed", softBox(x1, x0 - 0.016, h - 0.002, h + 0.03, -hz, hz, { r: 0.003, e: 0.003, steps: 1, corner: 1 }));
+  const L = { x0: x1 + 0.45, x1: x0 - 0.42, hz: 0.5 };
+  part(piece, "car_light", softBox(L.x0, L.x1, h - 0.03, h - 0.004, -L.hz, L.hz, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+  for (const [a0, a1, b0, b1] of [[L.x0 - 0.03, L.x1 + 0.03, -L.hz - 0.03, -L.hz], [L.x0 - 0.03, L.x1 + 0.03, L.hz, L.hz + 0.03], [L.x0 - 0.03, L.x0, -L.hz, L.hz], [L.x1, L.x1 + 0.03, -L.hz, L.hz]])
+    part(piece, "brushed", softBox(a0, a1, h - 0.036, h - 0.002, b0, b1, { r: 0.004, e: 0.004, steps: 2, corner: 2 }));
+  for (let z = -L.hz + 0.2; z < L.hz; z += 0.2) fine(piece, "brushed", softBox(L.x0, L.x1, h - 0.032, h - 0.028, z - 0.006, z + 0.006, { r: 0.002, e: 0.002, steps: 1, corner: 1 })); // the diffuser's ribs
+  for (let k = 0; k < 9; k++) fine(piece, "steel", softBox(x0 - 0.2, x0 - 0.07, h - 0.006, h - 0.0015, -0.3 + k * 0.075 - 0.012, -0.3 + k * 0.075 + 0.012, { r: 0.002, e: 0.001, steps: 1, corner: 1 })); // vent slots
+  for (const [a0, a1, b0, b1] of [[x1 + 0.06, x1 + 0.39, -0.42, -0.415], [x1 + 0.06, x1 + 0.39, 0.415, 0.42], [x1 + 0.06, x1 + 0.065, -0.42, 0.42], [x1 + 0.385, x1 + 0.39, -0.42, 0.42]])
+    fine(piece, "steel", softBox(a0, a1, h - 0.004, h - 0.0015, b0, b1, { r: 0.0008, e: 0.0005, steps: 1, corner: 1 })); // the trap door's seam
+  for (const z of [-0.3, 0.3]) fine(piece, "chrome", oriented(boltHead(0.006), [0, -1, 0], [x1 + 0.34, h - 0.002, z]));
+  // the car operating panel: a brushed plate on the right-hand return, its buttons in chrome rings, the labels engraved
+  // beside them, the yellow alarm, open and close, a key switch below and the capacity plate above
+  const pz = COP.z;
+  const face = COP_FACE;
+  part(piece, "brushed", softBox(face, x0 - 0.015, COP.y0, COP.y1, pz - COP.hz, pz + COP.hz, { r: 0.004, e: 0.003, steps: 2, corner: 2 }));
+  for (const z of [pz - COP.hz + 0.015, pz + COP.hz - 0.015]) for (const y of [COP.y0 + 0.015, COP.y1 - 0.015]) fine(piece, "chrome", oriented(boltHead(0.004, false), [-1, 0, 0], [face, y, z]));
+  for (const b of CAR_BUTTONS) {
+    const ring = b.r + 0.006;
+    part(piece, "chrome", oriented(lathe(0, 0, [[0, -0.002], [ring, -0.002], [ring, 0.003], [ring - 0.004, 0.006], [0, 0.006]], 20), [-1, 0, 0], [face, b.y, b.z])); // (sunk 2 mm into the plate: a back face on its face flickered)
+    part(piece, b.id === "alarm" ? "esc_yellow" : "sign", oriented(lathe(0, 0, [[0, 0.004], [b.r, 0.004], [b.r, 0.008], [b.r - 0.004, 0.01], [0, 0.01]], 20), [-1, 0, 0], [face, b.y, b.z]));
+    const glyph = COP_GLYPHS[b.id];
+    if (glyph) fine(piece, "steel", glyphIn(glyph, face - 0.0005, b.z - 0.055, b.y, 0.026, 0.0035));
+  }
+  // open: ◀|▶, close: ▶|◀ engraved on the buttons' faces; the alarm's bell is the yellow itself
+  for (const [id, out] of [["open", 1], ["close", -1]] as const) {
+    const b = CAR_BUTTONS.find((c) => c.id === id)!;
+    for (const s of [-1, 1]) fine(piece, "steel", glyphIn([[[s * 0.2 * out, 0.25], [s * 0.6 * out, 0], [s * 0.2 * out, -0.25]], [[0, 0.3], [0, -0.3]]], face - 0.0105, b.z, b.y, 0.024, 0.003));
+  }
+  part(piece, "brushed", softBox(face, x0 - 0.015, 0.72, 0.8, pz - 0.04, pz + 0.04, { r: 0.004, e: 0.003, steps: 1, corner: 2 }));
+  fine(piece, "chrome", oriented(lathe(0, 0, [[0, -0.002], [0.012, -0.002], [0.012, 0.007], [0.009, 0.01], [0, 0.01]], 12), [-1, 0, 0], [face, 0.76, pz]));
+  part(piece, "brushed", softBox(face, x0 - 0.015, 1.67, 1.79, pz - 0.085, pz + 0.085, { r: 0.004, e: 0.003, steps: 1, corner: 2 }));
+  for (let k = 0; k < 4; k++) fine(piece, "steel", softBox(face - 0.0008, face, 1.755 - k * 0.022, 1.762 - k * 0.022, pz - 0.07 + (k % 2) * 0.01, pz + 0.07 - (k === 3 ? 0.04 : 0), { r: 0.0005, e: 0.0003, steps: 1, corner: 1 })); // "CAPACIDAD 8 PERSONAS 630 kg"
+  for (const z of [pz - 0.075, pz + 0.075]) fine(piece, "chrome", oriented(boltHead(0.003, false), [-1, 0, 0], [face, 1.73, z]));
+  // the indicator over the door inside: a brushed housing, its dark glass face (the game lights the floor on it)
+  const I = CAR_INDICATOR;
+  part(piece, "brushed", softBox(I.x - 0.01, x0 - 0.001, I.y - 0.07, I.y + 0.07, -0.16, 0.16, { r: 0.008, e: 0.005, steps: 2, corner: 2 }));
+  part(piece, "display", softBox(I.x - 0.012, I.x - 0.008, I.y - 0.05, I.y + 0.05, -0.12, 0.12, { r: 0.004, e: 0.0015, steps: 1, corner: 2 }));
+  return piece;
+}
+const vsub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
 export const PIECES: Record<string, () => Piece> = {
-  elevator_landing: elevatorLanding,
+  elevator_landing: () => elevatorLanding("mall"),
+  elevator_landing_garage: () => elevatorLanding("garage"),
+  elevator_landing_office: () => elevatorLanding("office"),
+  elevator_leaf: () => elevatorLeaf("mall"),
+  elevator_leaf_garage: () => elevatorLeaf("garage"),
+  elevator_car: elevatorCar,
   foodcourt_column: () => foodcourtColumn(false),
   foodcourt_column_tv: () => foodcourtColumn(true),
   column_half: () => wallColumn(Math.PI),

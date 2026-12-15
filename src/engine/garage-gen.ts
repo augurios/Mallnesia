@@ -22,6 +22,7 @@
  * is the strip's west). The entry cell sits at the opening, so the block runs from y - 30 to y + 18.
  */
 import { rng } from "./rng.ts";
+import { DOCK_HOLE, EL, type LandingPlace } from "./elevators-geom.ts";
 
 export interface GarageEntrance {
   id: "strip_north" | "strip_south";
@@ -318,6 +319,11 @@ export interface GarageLayout {
   ramps: { box: Box; rise: number }[];
   /** A garage the player reaches by a ramp (no booth, no payphone, no ramps of its own): the way out is the first column. */
   arrival: boolean;
+  /**
+   * Where a wrong elevator ride opens (elevators.ts docks its car here): a landing in the outer north or south wall of a
+   * cell in the second or third column, its doorway cut through the wall, the car outside the grid. Arrival garages have none.
+   */
+  elevatorDock: LandingPlace | null;
   /**
    * Arrival garages only: the ramp that comes up from below into a dead-end cell, a pit in the floor. Its top end is
    * flush with the floor and faces the cell's only doorway. It is the same shape as the ramp it continues (`rise` is the heading it climbs toward).
@@ -718,6 +724,35 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
       }
     }
 
+  // ---- the elevator dock (on a stream of its own: the rest of the layout is what the seed has always given)
+  let elevatorDock: LandingPlace | null = null;
+  if (!arrival) {
+    const r3 = rng(seed ^ 0x51ed2705);
+    const pick = (cols: number[]) => {
+      const spots: [number, number][] = [];
+      for (const i of cols) for (const j of [0, ROWS - 1]) if (!rampCells.has(`${i},${j}`) && !vanCells.has(`${i},${j}`) && !(i === goalCol && j === goalRow)) spots.push([i, j]);
+      return spots.length ? spots[Math.floor(r3() * spots.length) % spots.length] : null;
+    };
+    const at = pick([1, 2]) ?? pick([3, 4]);
+    if (at) {
+      const [i, j] = at;
+      const south = j === 0;
+      const wy = south ? 0 : ROWS * CELL;
+      elevatorDock = { x: cx(i), y: south ? wy + W / 2 + EL.hx : wy - W / 2 - EL.hx, yaw: south ? Math.PI / 2 : -Math.PI / 2 };
+      // the doorway: the car's full width, so the wall never shows inside it (the landing covers the rest)
+      const k = boxes.findIndex((b) => b.kind === "wall" && b.x0 === i * CELL && b.x1 === (i + 1) * CELL && b.y0 === wy - W / 2);
+      const half = DOCK_HOLE.half;
+      if (k >= 0) boxes.splice(k, 1, { ...boxes[k], x1: cx(i) - half }, { ...boxes[k], x0: cx(i) + half });
+      // nothing parked in front of it
+      const y0 = south ? wy : wy - 5.8;
+      const y1 = south ? wy + 5.8 : wy;
+      const hit = (ax0: number, ax1: number, ay0: number, ay1: number) => ax0 < cx(i) + 2.6 && ax1 > cx(i) - 2.6 && ay0 < y1 && ay1 > y0;
+      for (let n = cars.length - 1; n >= 0; n--) if (hit(cars[n].x - 0.95, cars[n].x + 0.95, cars[n].y - cars[n].l / 2, cars[n].y + cars[n].l / 2)) cars.splice(n, 1);
+      for (let n = boxes.length - 1; n >= 0; n--) if ((boxes[n].kind === "car" || boxes[n].kind === "van") && hit(boxes[n].x0, boxes[n].x1, boxes[n].y0, boxes[n].y1)) boxes.splice(n, 1);
+      for (let n = lines.length - 1; n >= 0; n--) if (hit(Math.min(lines[n].x0, lines[n].x1), Math.max(lines[n].x0, lines[n].x1), Math.min(lines[n].y0, lines[n].y1), Math.max(lines[n].y0, lines[n].y1))) lines.splice(n, 1);
+    }
+  }
+
   // ---- signs along the guided path: normal at first, then wrong
   const p0 = path[0];
   signs.push({ x: 0.9, y: cy(p0[1]) + 1.6, facing: 0, kind: "stairs", text: "Escalera" });
@@ -761,6 +796,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
     exitZone,
     ramps,
     arrival,
+    elevatorDock,
     landing,
     arrive: landing
       ? { x: (landing.box.x0 + landing.box.x1) / 2 + Math.cos(landing.rise) * 2.5, y: (landing.box.y0 + landing.box.y1) / 2 + Math.sin(landing.rise) * 2.5, heading: landing.rise }

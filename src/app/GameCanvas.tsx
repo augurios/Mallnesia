@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createRuntime, type PlayerStatus, type Runtime } from "@/engine/runtime";
+import { createRuntime, type ElevatorPanel, type PlayerStatus, type Runtime } from "@/engine/runtime";
+import type { CarButton } from "@/engine/elevators-geom";
 import TouchControls from "./TouchControls";
 import { QUALITY_LEVELS, type QualityLevel } from "@/engine/quality";
 import { SENSITIVITY_MAX, SENSITIVITY_MIN, SENSITIVITY_STEP, type ViewSettings } from "@/engine/view";
@@ -23,6 +24,7 @@ export default function GameCanvas() {
   const [tip, setTip] = useState<"move" | "flashlight" | null>(null);
   const [ended, setEnded] = useState<"guard" | "garage" | "main" | null>(null);
   const [note, setNote] = useState<{ title: string; body: string[] } | null>(null);
+  const [elevPanel, setElevPanel] = useState<ElevatorPanel | null>(null);
   const [monitor, setMonitor] = useState<{ label: string; index: number; total: number; glitch: number; clock: string } | null>(null);
   // Loading (the runtime reports it). ?loading=<0 to 1> holds the screen at that progress, for screenshots and design.
   const hold = typeof window !== "undefined" ? parseFloat(new URLSearchParams(window.location.search).get("loading") ?? "") : NaN;
@@ -45,6 +47,7 @@ export default function GameCanvas() {
       onNote: setNote,
       onEnding: setEnded,
       onMonitor: setMonitor,
+      onElevatorPanel: setElevPanel,
       onLoad: setLoad,
       onQualityChange: (level) => {
         setQuality(level);
@@ -137,6 +140,27 @@ export default function GameCanvas() {
           </div>
           <div className="game-monitor-bottom">
             {monitor.index + 1} / {monitor.total} · {isTouch ? es.touch.monitorHelp : es.monitorHelp}
+          </div>
+        </div>
+      )}
+      {locked && elevPanel && (
+        // The car's button panel (E inside a car): click or tap a button; a click outside it closes it.
+        <div className="game-elevator" onClick={() => runtimeRef.current?.closeElevatorPanel()}>
+          <div className="game-elevator-plate" role="dialog" aria-label={es.elevatorPanel.title} onClick={(e) => e.stopPropagation()}>
+            <div className="game-elevator-display" aria-live="polite">
+              {elevPanel.display}
+            </div>
+            <div className="game-elevator-floors">
+              {(["4", "3", "2", "1", "S"] as CarButton[]).map((id) => (
+                <PanelButton key={id} id={id} lit={elevPanel.lit === id} onPress={(b) => runtimeRef.current?.pressElevator(b)} />
+              ))}
+            </div>
+            <div className="game-elevator-doors">
+              <PanelButton id="open" lit={false} onPress={(b) => runtimeRef.current?.pressElevator(b)} />
+              <PanelButton id="close" lit={false} onPress={(b) => runtimeRef.current?.pressElevator(b)} />
+            </div>
+            <PanelButton id="alarm" lit={false} onPress={(b) => runtimeRef.current?.pressElevator(b)} />
+            <p className="game-elevator-help">{isTouch ? es.elevatorPanel.helpTouch : es.elevatorPanel.help}</p>
           </div>
         </div>
       )}
@@ -256,5 +280,15 @@ export default function GameCanvas() {
         </div>
       )}
     </div>
+  );
+}
+
+/** A button of the elevator panel: the floor's number, or the door and alarm signs, lit while it is the car's call. */
+const PANEL_GLYPH: Record<CarButton, string> = { "1": "1", "2": "2", "3": "3", "4": "4", S: "S", open: "◀ ▶", close: "▶ ◀", alarm: "🔔\uFE0E" };
+function PanelButton({ id, lit, onPress }: { id: CarButton; lit: boolean; onPress: (id: CarButton) => void }) {
+  return (
+    <button type="button" className={`game-elevator-btn game-elevator-${id === "alarm" ? "alarm" : id === "open" || id === "close" ? "door" : "floor"}${lit ? " lit" : ""}`} aria-label={es.elevatorPanel.buttons[id]} onClick={() => onPress(id)}>
+      {PANEL_GLYPH[id]}
+    </button>
   );
 }

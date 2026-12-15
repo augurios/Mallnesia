@@ -150,7 +150,7 @@ export function bakeWear(parts: Geo[], wallX?: number): number[][] {
   const allIdx: number[] = [];
   for (const g of parts) {
     const base = all.length / 3;
-    all.push(...g.pos);
+    for (const v of g.pos) all.push(v); // (not a spread: a large part overflows the call stack)
     for (const k of g.idx) allIdx.push(base + k);
   }
   const quad = (a: number[], b: number[], c: number[], d: number[]) => {

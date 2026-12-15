@@ -2,10 +2,10 @@
 // their borders, a maze where every cell can be reached and that a body can really walk, railed light wells, and an
 // arrival with a wall behind and a way on in front; the exit door; and the baked light (src/engine/offices-bake.ts).
 // Run: npm run test:offices
-import { ARRIVAL, EXIT_DOOR, OFFICES, OfficeWorld, atExitDoor, chunkAt, edgeKind, exitFaces, lineClear, officeChunk, pickExit, wellOf, type ExitSpot } from "../src/engine/offices-gen.ts";
+import { ARRIVAL, DOCK_CELL, ELEVATOR_DOCK, EXIT_DOOR, OFFICES, STRAY, STRAY_DOWN_CUT, STRAY_LEN, STRAY_UP_CUT, strayLine, OfficeWorld, atExitDoor, chunkAt, edgeKind, exitFaces, lineClear, officeChunk, pickExit, wellOf, type ExitSpot } from "../src/engine/offices-gen.ts";
 import { resolveGarage } from "../src/engine/garage-gen.ts";
 import { rng } from "../src/engine/rng.ts";
-import { TILE, bakeChunk, sampleTile } from "../src/engine/offices-bake.ts";
+import { TILE, bakeChunk, panelSpot, sampleTile } from "../src/engine/offices-bake.ts";
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -163,6 +163,45 @@ check("it is in chunk (0, 0)", chunkAt(ARRIVAL.x, ARRIVAL.y).join() === "0,0");
   check("walking back from it stops at the wall", bx > 0.4, bx.toFixed(2));
 }
 
+// stray escalators: now and then, never in a chunk with a light well nor near the arrival, inside one room, clear of
+// its ceiling panels, the cut ends out of sight, and no collision
+{
+  let count = 0;
+  let inWell = 0;
+  let outOfRoom = 0;
+  let underPanel = 0;
+  let solid = 0;
+  for (let cy = -5; cy <= 5; cy++)
+    for (let cx = -5; cx <= 5; cx++) {
+      const c = officeChunk(SEED, cx, cy);
+      for (const e of c.escalators) {
+        count++;
+        if (c.wells.length) inWell++;
+        // its drawn part stays inside one cell, clear of the walls
+        const gx = Math.floor((e.area.x0 + e.area.x1) / 2 / OFFICES.CELL);
+        const gy = Math.floor((e.area.y0 + e.area.y1) / 2 / OFFICES.CELL);
+        const w = OFFICES.WALL / 2;
+        if (e.area.x0 < gx * OFFICES.CELL + w || e.area.x1 > (gx + 1) * OFFICES.CELL - w || e.area.y0 < gy * OFFICES.CELL + w || e.area.y1 > (gy + 1) * OFFICES.CELL - w) outOfRoom++;
+        // no panel (0.6 x 1.2, at its snapped spot) over an up one
+        if (!e.down)
+          for (const l of c.lights) {
+            const p = panelSpot(l.x, l.y);
+            if (p.x + 0.3 > e.area.x0 && p.x - 0.3 < e.area.x1 && p.y + 0.6 > e.area.y0 && p.y - 0.6 < e.area.y1) underPanel++;
+          }
+        if (c.boxes.some((b) => b.x0 >= e.area.x0 && b.x1 <= e.area.x1 && b.y0 >= e.area.y0 && b.y1 <= e.area.y1)) solid++;
+      }
+    }
+  check("stray escalators stand in some rooms (11 x 11 chunks)", count >= 6 && count <= 40, `${count}`);
+  check("never in a chunk with a light well", inWell === 0, `${inWell}`);
+  check("each stays inside its room", outOfRoom === 0, `${outOfRoom}`);
+  check("no ceiling panel hangs where one goes through the ceiling", underPanel === 0, `${underPanel}`);
+  check("they add no collision", solid === 0, `${solid}`);
+  check("none in the arrival's chunk", officeChunk(SEED, 0, 0).escalators.length === 0);
+  check("an up one is all in the ceiling before the far wall", STRAY_UP_CUT <= OFFICES.CELL - OFFICES.WALL - 2 * STRAY.END + 0.25, STRAY_UP_CUT.toFixed(2));
+  check("its cut end is above the ceiling", strayLine(STRAY_UP_CUT) - STRAY.TRUSS >= OFFICES.HEIGHT);
+  check("a down one is all under the floor where it is cut", strayLine(STRAY_DOWN_CUT) + STRAY.RAIL_H <= STRAY.RISE && STRAY_LEN - STRAY_DOWN_CUT < OFFICES.CELL - 1, (STRAY_LEN - STRAY_DOWN_CUT).toFixed(2));
+}
+
 // the exit door
 {
   const world = new OfficeWorld(SEED);
@@ -292,6 +331,30 @@ check("it is in chunk (0, 0)", chunkAt(ARRIVAL.x, ARRIVAL.y).join() === "0,0");
       inner += Math.abs(a.data[(j * TILE + TILE - 2) * 4 + ch] - a.data[(j * TILE + TILE - 1) * 4 + ch]);
     }
   check("neighbouring tiles agree at their border", border <= inner * 1.5 + TILE * 4, `step ${(border / TILE).toFixed(1)} vs ${(inner / TILE).toFixed(1)} inside`);
+}
+
+// the elevator dock: a solid wall with the car's doorway, never a front, the exit or a well, the car's room free
+{
+  let bad = 0;
+  for (let k = 0; k < 21; k++) {
+    const seed = SEED + k * 7919;
+    const c = officeChunk(seed, 0, -1);
+    const s = c.segs.find((e) => e.axis === "y" && e.x0 === DOCK_CELL.gx * CELL && e.y0 === DOCK_CELL.gy * CELL);
+    if (!s || s.kind !== "wall" || !s.dock || c.shaft.length !== 3) bad++;
+    if (c.fronts.some((f) => f.ax < 0.5 && f.ax > -0.5 && f.dy === 1 && f.ay === DOCK_CELL.gy * CELL)) bad++;
+    if (exitFaces(c).some((e) => Math.abs(e.x) < 0.5 && Math.abs(e.y - ELEVATOR_DOCK.y) < 0.5)) bad++;
+    if (wellOf(seed, 0, -1) || wellOf(seed, -1, -1)) bad++;
+    if (officeChunk(seed, -1, -1).lights.some((l) => l.x > -3 && l.y > -8 && l.y < 0 && l.x < 0)) bad++;
+  }
+  check("the elevator dock's wall is shut, cut for the car, with no front, exit, well or panel over its shaft (21 seeds)", bad === 0, `${bad} wrong`);
+  const world = new OfficeWorld(SEED);
+  const boxes = world.boxesNear(ELEVATOR_DOCK.x, ELEVATOR_DOCK.y);
+  const free = (x: number, y: number) => {
+    const [fx, fy] = resolveGarage(boxes, x, y, 0.3);
+    return Math.abs(fx - x) < 1e-9 && Math.abs(fy - y) < 1e-9;
+  };
+  check("the car's room and the landing's front are free", free(ELEVATOR_DOCK.x - 0.95, ELEVATOR_DOCK.y) && free(ELEVATOR_DOCK.x + 0.7, ELEVATOR_DOCK.y));
+  check("the shaft closes the car in (no way past it into the cell behind)", !free(ELEVATOR_DOCK.x - 1.75, ELEVATOR_DOCK.y) && !free(ELEVATOR_DOCK.x - 0.95, ELEVATOR_DOCK.y + 1.15) && !free(ELEVATOR_DOCK.x - 0.95, ELEVATOR_DOCK.y - 1.15));
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall good");

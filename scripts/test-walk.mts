@@ -20,6 +20,8 @@ import { paintGrid } from "./blockout/paint.mts";
 import { PIECES } from "./kit/pieces.mts";
 import { FALSE_WALL, crossedFalseWall } from "../src/engine/false-wall.ts";
 import { NavGrid, type NavData } from "../src/engine/nav.ts";
+import { Elevators } from "../src/engine/elevators.ts";
+import { resolveGarage } from "../src/engine/garage-gen.ts";
 
 const SPEED = 3.2;
 const DT = 1 / 60;
@@ -41,6 +43,14 @@ if (!walk.ready) throw new Error(`${OUT} has no collision or ground geometry`);
 paintGrid(); // the same grid the builder emitted the GLB from
 
 const floorOf = () => Math.min(2, Math.max(0, Math.floor((player.y + 0.6) / FLOOR_HEIGHT)));
+// The shafts' doorways are open in the blockout: the elevators' own collision (elevators.ts, every door shut, as the game
+// adds it after the blockout's) closes them.
+const elevators = new Elevators();
+const elevCollide = () => {
+  const [x, y] = resolveGarage(elevators.boxes("mall", floorOf()), player.x, -player.z, 0.35);
+  player.x = x;
+  player.z = -y;
+};
 const place = (x: number, y: number, h: number) => {
   player.set(x, h, -y); // plan y is north, three.js z is -y
   walk.fallSpeed = 0;
@@ -63,6 +73,7 @@ function walkTo(x: number, y: number, maxSeconds = 20) {
     player.x += (dx / dist) * s;
     player.z += (dz / dist) * s;
     walk.collide();
+    elevCollide();
     walk.followGround(DT, floorOf());
     still = Math.hypot(player.x - px, player.z - pz) < s * 0.2 ? still + 1 : 0;
     if (still > 40) return false;
@@ -268,6 +279,7 @@ for (let fi = 0; fi < 3; fi++) {
         tried++;
         place(cx, cy, h);
         walk.collide();
+        elevCollide();
         settle();
         // Beside a wall the push-out is about 10 cm (14 in a corner). A start that is pushed 20 cm or more, or out of walkable
         // floor, was inside a pier or column stub (a cell half inside one), where a real player can't stand: skip it.
@@ -312,7 +324,9 @@ for (const [name, flat] of Object.entries(manifest.instances))
       walkTo(px, -pz, 4);
       const d = Math.hypot(player.x - px, player.z - pz);
       // the player's sphere stops against the collider box: its short half side plus the radius, less a margin for corners and the turn
-      if (d >= Math.min(colliders[name].hx, colliders[name].hz) + 0.35 - 0.15) blocked++;
+      // (an elevator landing's doorway is shut by the leaves just behind it, not by its collider: the body stays on the hall side)
+      const stop = name.startsWith("elevator_landing") ? 0.35 - 0.15 : Math.min(colliders[name].hx, colliders[name].hz) + 0.35 - 0.15;
+      if (d >= stop) blocked++;
       else loose.push(`${name} at (${px}, ${-pz}) height ${py} from side ${k}: got to ${d.toFixed(2)} m of its centre`);
     }
   }

@@ -45,6 +45,12 @@ export interface EscalatorSound {
 }
 
 /** The background score: three layers in sync, mixed by sanity and stepping back while the shadow is about. */
+/** An elevator's ride hum (elevators.ts): one, at the car the player rides. */
+export interface ElevatorHum {
+  /** Where the car is, and how loud (0 still, 1 travelling). */
+  update(x: number, y: number, z: number, level: number): void;
+}
+
 export interface Music {
   /** Starts it (from a user gesture, with `Audio.resume`); harmless if it is already playing. */
   start(): void;
@@ -78,6 +84,14 @@ export interface Audio {
   screen(x: number, y: number, z: number, frozen: boolean): ScreenSound;
   /** An escalator at a world position (call once for each; silent while it is stopped). */
   escalator(x: number, y: number, z: number): EscalatorSound;
+  /** The elevators (elevators.ts): the arrival chime, the doors' motor, the stop, a button (dead: a sealed level's, or
+   *  in a docked car), the alarm bell, and the ride's hum. */
+  elevatorChime(x: number, y: number, z: number): void;
+  elevatorDoors(x: number, y: number, z: number): void;
+  elevatorClunk(x: number, y: number, z: number): void;
+  elevatorButton(x: number, y: number, z: number, dead: boolean): void;
+  elevatorAlarm(x: number, y: number, z: number): void;
+  elevatorHum(): ElevatorHum;
   /** Starts the shadow's continuous voice (call once; the returned handle is moved every frame). */
   shadow(): ShadowSound;
   /** A low hit, in the head, for the moment the shadow notices the player. */
@@ -645,6 +659,207 @@ export function createAudio(): Audio {
           o.start(t);
           o.stop(t + 0.4);
           clack(c, nodes.out, 0.6);
+        },
+      };
+    },
+    elevatorChime(x, y, z) {
+      const c = ready();
+      if (!c) return;
+      const t = c.currentTime;
+      const out = panner(c, x, y, z, 4);
+      // one bell stroke: the note, its inharmonic partials dying faster, a soft strike on top
+      for (const [f, gain, len] of [[988, 0.2, 1.8], [988 * 2.76, 0.05, 0.6], [988 * 5.4, 0.02, 0.25], [494, 0.05, 1.2]] as const) {
+        const o = c.createOscillator();
+        o.type = "sine";
+        o.frequency.value = f;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(gain, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+        o.connect(g).connect(out);
+        o.start(t);
+        o.stop(t + len + 0.05);
+      }
+    },
+    elevatorDoors(x, y, z) {
+      const c = ready();
+      if (!c) return;
+      const t = c.currentTime;
+      const out = panner(c, x, y, z, 3);
+      // the operator's motor whining up and down under the rumble of the leaves on their track, a thud at the end
+      const src = c.createBufferSource();
+      src.buffer = noiseBuffer(c);
+      const band = c.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 520;
+      band.Q.value = 1.4;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.13, t + 0.25);
+      g.gain.setValueAtTime(0.11, t + 1.0);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 1.35);
+      src.connect(band).connect(g).connect(out);
+      src.start(t, Math.random());
+      src.stop(t + 1.4);
+      const motor = c.createOscillator();
+      motor.type = "sawtooth";
+      motor.frequency.setValueAtTime(70, t);
+      motor.frequency.linearRampToValueAtTime(140, t + 0.6);
+      motor.frequency.linearRampToValueAtTime(60, t + 1.3);
+      const lp = c.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 300;
+      const mg = c.createGain();
+      mg.gain.setValueAtTime(0.0001, t);
+      mg.gain.linearRampToValueAtTime(0.07, t + 0.2);
+      mg.gain.exponentialRampToValueAtTime(0.0005, t + 1.35);
+      motor.connect(lp).connect(mg).connect(out);
+      motor.start(t);
+      motor.stop(t + 1.4);
+      const thud = c.createOscillator();
+      thud.frequency.setValueAtTime(120, t + 1.3);
+      thud.frequency.exponentialRampToValueAtTime(50, t + 1.5);
+      const tg = c.createGain();
+      tg.gain.setValueAtTime(0.0001, t + 1.29);
+      tg.gain.linearRampToValueAtTime(0.25, t + 1.3);
+      tg.gain.exponentialRampToValueAtTime(0.0005, t + 1.55);
+      thud.connect(tg).connect(out);
+      thud.start(t + 1.28);
+      thud.stop(t + 1.6);
+    },
+    elevatorClunk(x, y, z) {
+      const c = ready();
+      if (!c) return;
+      const t = c.currentTime;
+      const out = panner(c, x, y, z, 3);
+      // the brake catching: a low knock through the car's floor and a short metallic ring
+      const o = c.createOscillator();
+      o.frequency.setValueAtTime(90, t);
+      o.frequency.exponentialRampToValueAtTime(38, t + 0.3);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.8, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      o.connect(g).connect(out);
+      o.start(t);
+      o.stop(t + 0.45);
+      const ring = c.createOscillator();
+      ring.type = "triangle";
+      ring.frequency.value = 1730;
+      const rg = c.createGain();
+      rg.gain.setValueAtTime(0.03, t);
+      rg.gain.exponentialRampToValueAtTime(0.0005, t + 0.35);
+      ring.connect(rg).connect(out);
+      ring.start(t);
+      ring.stop(t + 0.4);
+    },
+    elevatorButton(x, y, z, dead) {
+      const c = ready();
+      if (!c) return;
+      const t = c.currentTime;
+      const out = panner(c, x, y, z, 1.5);
+      // a plastic click; a live one also beeps
+      const src = c.createBufferSource();
+      src.buffer = noiseBuffer(c);
+      const bp = c.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = dead ? 1400 : 3200;
+      bp.Q.value = 3;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.25, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+      src.connect(bp).connect(g).connect(out);
+      src.start(t, Math.random());
+      src.stop(t + 0.04);
+      if (dead) return;
+      const beep = c.createOscillator();
+      beep.type = "square";
+      beep.frequency.value = 2200;
+      const bg = c.createGain();
+      bg.gain.setValueAtTime(0.0001, t + 0.02);
+      bg.gain.linearRampToValueAtTime(0.025, t + 0.025);
+      bg.gain.setValueAtTime(0.025, t + 0.1);
+      bg.gain.exponentialRampToValueAtTime(0.0005, t + 0.13);
+      beep.connect(bg).connect(out);
+      beep.start(t + 0.02);
+      beep.stop(t + 0.15);
+    },
+    elevatorAlarm(x, y, z) {
+      const c = ready();
+      if (!c) return;
+      const t = c.currentTime;
+      const out = panner(c, x, y, z, 3);
+      // an electric bell: a clapper at 22 strokes a second on a ringing gong, for a second and a half
+      const o = c.createOscillator();
+      o.type = "triangle";
+      o.frequency.value = 1350;
+      const clapper = c.createOscillator();
+      clapper.type = "square";
+      clapper.frequency.value = 22;
+      const depth = c.createGain();
+      depth.gain.value = 0.5;
+      const g = c.createGain();
+      g.gain.value = 0;
+      const env = c.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(0.14, t + 0.02);
+      env.gain.setValueAtTime(0.14, t + 1.4);
+      env.gain.exponentialRampToValueAtTime(0.0005, t + 1.7);
+      const bias = c.createConstantSource();
+      bias.offset.value = 0.5;
+      clapper.connect(depth).connect(g.gain);
+      bias.connect(g.gain);
+      o.connect(g).connect(env).connect(out);
+      for (const n of [o, clapper, bias]) {
+        n.start(t);
+        n.stop(t + 1.75);
+      }
+    },
+    elevatorHum() {
+      // Made on first use: a low rumble of the car on its guides and the motor's mains hum, positioned at the car.
+      let nodes: { out: PannerNode; level: GainNode; motor: OscillatorNode } | null = null;
+      let now = -1;
+      return {
+        update(x, y, z, level) {
+          const c = ready();
+          if (!c) return;
+          if (!nodes && level <= 0) return;
+          if (!nodes) {
+            const out = panner(c, x, y, z, 2, 1);
+            const lv = c.createGain();
+            lv.gain.value = 0;
+            lv.connect(out);
+            const rumble = c.createBufferSource();
+            rumble.buffer = noiseBuffer(c);
+            rumble.loop = true;
+            const lp = c.createBiquadFilter();
+            lp.type = "lowpass";
+            lp.frequency.value = 160;
+            const rg = c.createGain();
+            rg.gain.value = 0.6;
+            rumble.connect(lp).connect(rg).connect(lv);
+            const motor = c.createOscillator();
+            motor.type = "sine";
+            motor.frequency.value = 60;
+            const mg = c.createGain();
+            mg.gain.value = 0.18;
+            motor.connect(mg).connect(lv);
+            const whine = c.createOscillator();
+            whine.type = "sine";
+            whine.frequency.value = 410;
+            const wg = c.createGain();
+            wg.gain.value = 0.012;
+            whine.connect(wg).connect(lv);
+            rumble.start(0, Math.random() * 1.5);
+            motor.start();
+            whine.start();
+            nodes = { out, level: lv, motor };
+          }
+          place(c, nodes.out, x, y, z);
+          if (Math.abs(level - now) > 0.02) {
+            nodes.level.gain.setTargetAtTime(0.3 * level, c.currentTime, 0.15);
+            nodes.motor.frequency.setTargetAtTime(52 + 10 * level, c.currentTime, 0.3);
+            now = level;
+          }
         },
       };
     },
