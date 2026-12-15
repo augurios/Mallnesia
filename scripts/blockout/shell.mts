@@ -7,6 +7,7 @@ import { inBridgeCut } from "./bridge.mts";
 import { inWell, WELL_FI } from "./fcstair.mts";
 import { openEdges } from "./fronts.mts";
 import { FALSE_WALL } from "../../src/engine/false-wall.ts";
+import { EL, CAR, SHAFTS, SHAFT_HOLE, SHAFT_WALLS } from "../../src/engine/elevators-geom.ts";
 
 export const OPP: Record<Dir, Dir> = { N: "S", S: "N", E: "W", W: "E" };
 export const DIRS: { d: Dir; di: number; dj: number }[] = [
@@ -34,6 +35,17 @@ export const onFalseWall = (fi: number, i: number, j: number, d: Dir) => {
   const x = (d === "E" ? i + 1 : i) * CELL;
   const y = (j + 0.5) * CELL;
   return Math.abs(x - FALSE_WALL.x) < 1e-6 && y > FALSE_WALL.y0 && y < FALSE_WALL.y1;
+};
+
+/** The elevator doorways (src/engine/elevators-geom.ts): whether the edge of hall cell (i, j) toward the elevator cell
+ *  (i + di, j + dj) is one, cut in the shaft wall behind a landing's door, up to the frame's head. The game closes it
+ *  with the leaves; the car stands behind it. */
+const ELEV_HOLE_TOP = EL.doorH + EL.frame;
+const elevDoorway = (i: number, j: number, di: number, dj: number) => {
+  if (di !== 0) return false;
+  const wallY = dj > 0 ? (j + 1) * CELL : j * CELL;
+  const x = (i + 0.5) * CELL;
+  return SHAFTS.some((s) => Math.abs(SHAFT_WALLS[s.tower] - wallY) < 1e-6 && Math.abs(x - s.x) < SHAFT_HOLE);
 };
 
 export function buildShell() {
@@ -189,6 +201,7 @@ floors.forEach((f, fi) => {
           // A restaurant block's walls are plain where no unit stands in them (the units bring their own fronts): glass
           // there showed the units' unbuilt backs, e.g. from the east bathrooms (Augusto, 2026-12-14).
           // the cinema's concourse and hallways: walls painted the stand's orange (cinema-food-stand photos)
+          else if (nk === "elevator" && elevDoorway(i, j, di, dj)) edges.push({ dir: d, i, j, mat: "elev", y0: y0 + ELEV_HOLE_TOP, h: wallH - ELEV_HOLE_TOP });
           else edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : "walls", y0, h: wallH });
         } else {
           // HOLE cell: walls face into the atrium from solid or outside neighbours, full floor height
@@ -211,6 +224,13 @@ floors.forEach((f, fi) => {
           if (at(f, i + di, j + dj) === EMPTY && isOutside(i + di, j + dj)) edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0, h: FLOOR_H });
       }
   wallRuns(edges);
+
+  // The floor under each elevator car (the car's rubber floor lies on it): the ground the player stands on inside.
+  for (const sh of SHAFTS) {
+    const [ys0, ys1] = sh.tower === "a" ? [SHAFT_WALLS.a, SHAFT_WALLS.a - CAR.x1 + 0.5] : [SHAFT_WALLS.b + CAR.x1 - 0.5, SHAFT_WALLS.b];
+    const [i0, i1] = [Math.floor((sh.x - CAR.hz - 0.25) / CELL), Math.ceil((sh.x + CAR.hz + 0.25) / CELL)];
+    for (let j = Math.floor(ys0 / CELL); j < Math.ceil(ys1 / CELL); j++) flatRun("floors", i0, i1, j, y0, true);
+  }
 
   // Stair towers are open up through the floors. On floor 3 they go on to a sealed floor 4 landing (a slab
   // at y 15 over the hall-end strip) and are capped at 18.5, leaving room for an expansion.

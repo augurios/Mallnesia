@@ -334,5 +334,59 @@ for (const e of GARAGE_ENTRANCES) {
   check("60 seeds: >= 2 walkable ramps, none with cars on them; arrival garages have no ramps, booth or door, a clear arrival and an open doorway", bad === "", bad);
 }
 
+// the elevator dock (a wrong elevator ride opens here): in every door's garage and in random ones, never in an arrival
+// garage; in an outer wall of the second to fifth column, its doorway cut, nothing parked in front, reachable from the stairwell door
+{
+  let bad = "";
+  const seeds = [...GARAGE_ENTRANCES.flatMap((e) => [2, 3, 4].map((f) => entranceSeed(GARAGE.SEED, e, f))), ...Array.from({ length: 25 }, (_, k) => 100 + k)];
+  for (const seed of seeds) {
+    const h = generateGarage(seed);
+    const d = h.elevatorDock;
+    if (!d) {
+      bad += ` ${seed}: none;`;
+      continue;
+    }
+    const south = d.y < h.depth / 2;
+    const i = Math.floor(d.x / h.cell);
+    if (i < 1 || i > 4 || (south ? d.y > 1 : d.y < h.depth - 1)) bad += ` ${seed}: misplaced;`;
+    const wy = south ? 0 : h.depth;
+    const [hx, hy] = resolveGarage(h.boxes.filter((b) => b.kind === "wall"), d.x, wy, 0.3);
+    if (Math.abs(hx - d.x) > 1e-6 || Math.abs(hy - wy) > 1e-6) bad += ` ${seed}: no doorway;`;
+    const fy0 = south ? 0 : h.depth - 5.6;
+    const fy1 = south ? 5.6 : h.depth;
+    if (h.boxes.some((b) => (b.kind === "car" || b.kind === "van" || b.kind === "ramp") && b.x0 < d.x + 2.4 && b.x1 > d.x - 2.4 && b.y0 < fy1 && b.y1 > fy0)) bad += ` ${seed}: blocked;`;
+    // reachable: a flood fill from the stairwell door to the spot in front of it
+    const fr = (x: number, y: number) => {
+      if (x < R || y < R || x > h.width - R || y > h.depth - R) return false;
+      const [rx, ry] = resolveGarage(h.boxes, x, y, R);
+      return Math.abs(rx - x) < 1e-6 && Math.abs(ry - y) < 1e-6;
+    };
+    const step = 0.5;
+    const w = Math.ceil(h.width / step);
+    const dd = Math.ceil(h.depth / step);
+    const vis = new Uint8Array(w * dd);
+    const st = [Math.floor(h.spawn.y / step) * w + Math.floor(h.spawn.x / step)];
+    vis[st[0]] = 1;
+    const target = Math.floor((south ? d.y + 1.2 : d.y - 1.2) / step) * w + Math.floor(d.x / step);
+    let found = false;
+    while (st.length && !found) {
+      const k = st.pop()!;
+      if (k === target) found = true;
+      const a0 = k % w;
+      const b0 = (k - a0) / w;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = a0 + di;
+        const b = b0 + dj;
+        if (a < 0 || b < 0 || a >= w || b >= dd || vis[b * w + a]) continue;
+        vis[b * w + a] = 1;
+        if (fr((a + 0.5) * step, (b + 0.5) * step)) st.push(b * w + a);
+      }
+    }
+    if (!found) bad += ` ${seed}: unreachable;`;
+    if (generateGarage(seed, { arrival: true }).elevatorDock) bad += ` ${seed}: in an arrival garage;`;
+  }
+  check(`the elevator dock: in all ${seeds.length} garages, in an outer wall, cut, clear in front, reachable; none in arrival garages`, bad === "", bad);
+}
+
 console.log(failed ? `\n${failed} FAILED` : "\nall good");
 process.exit(failed ? 1 : 0);

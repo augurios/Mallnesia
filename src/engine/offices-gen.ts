@@ -15,6 +15,7 @@
 // solid wall behind the player, facing east.
 
 import { hash, rng, unit } from "./rng.ts";
+import { CAR, DOCK_HOLE, EL, type LandingPlace } from "./elevators-geom.ts";
 
 export const OFFICES = {
   /** The default seed (fixed, like the garage's; ?offseed=random or a number changes it). */
@@ -61,6 +62,8 @@ export interface Seg {
   kind: EdgeKind;
   /** For a doorway: where its gap starts and ends, in meters from the edge's start (x0, y0). */
   gap?: [number, number];
+  /** The elevator dock's wall (ELEVATOR_DOCK): the doorway cut for the car, in meters from the edge's start, up to DOCK_HOLE_TOP. */
+  dock?: [number, number];
 }
 export type LightState = "on" | "flicker" | "dead";
 /** A ceiling panel, on storey `storey` (0 is the player's; others are the copies seen through a well). */
@@ -106,6 +109,10 @@ export interface OfficeChunk {
   wells: Well[];
   lights: OfficeLight[];
   fronts: Front[];
+  /** The elevator dock's shaft, behind its wall (only in the chunk that owns the dock's wall): drawn as these slabs. */
+  shaft: Rect[];
+  /** Stray escalators standing in its rooms (`strayEscalator`): decor with no collision. */
+  escalators: StrayEscalator[];
 }
 
 const { CHUNK, GRID, CELL } = OFFICES;
@@ -115,6 +122,31 @@ const chunkOf = (g: number) => Math.floor(g / GRID);
 
 /** Where the player arrives: chunk (0, 0), the west end of its first cell, a solid wall behind, facing east (heading 0). */
 export const ARRIVAL = { x: OFFICES.WALL / 2 + 0.7, y: CELL / 2, heading: 0 };
+
+// The elevator dock (card "Wrong-floor elevator → the office level"): a wrong ride can open onto the office level, out of
+// an elevator in a wall near the arrival (elevators.ts docks its car here). The wall west of the cell south of the arrival
+// cell (global cell 0, -1) is always shut and has the landing on its east face, the car's doorway cut through it, and a
+// plaster shaft round the car in the cell behind it (-1, -1). Neither face of that wall gets an office front or the exit
+// door, and neither cell a light well; the panel that would hang over the shaft is left out.
+export const DOCK_CELL = { gx: 0, gy: -1 };
+/** The dock's landing: on the wall's east face, facing east (the landing's +x is plan +x at yaw 0). */
+export const ELEVATOR_DOCK: LandingPlace = { x: DOCK_CELL.gx * CELL + OFFICES.WALL / 2 + EL.hx, y: DOCK_CELL.gy * CELL + CELL / 2, yaw: 0 };
+/** The doorway's top (elevators-geom.ts: DOCK_HOLE). */
+export const DOCK_HOLE_TOP = DOCK_HOLE.top;
+const isDockEdge = (axis: "x" | "y", gx: number, gy: number) => axis === "y" && gx === DOCK_CELL.gx && gy === DOCK_CELL.gy;
+/** The shaft round the car: the back and the two sides (open toward the doorway, so it does not hide the car). */
+export function dockShaftRects(): Rect[] {
+  const x0 = ELEVATOR_DOCK.x + CAR.x1 - CAR.wall - 0.15;
+  const x1 = DOCK_CELL.gx * CELL - OFFICES.WALL / 2;
+  const y = ELEVATOR_DOCK.y;
+  const hz = CAR.hz + CAR.wall;
+  const t = 0.2;
+  return [
+    { x0, x1: x0 + 0.15, y0: y - hz - t, y1: y + hz + t },
+    { x0: x0 + 0.15, x1, y0: y - hz - t, y1: y - hz },
+    { x0: x0 + 0.15, x1, y0: y + hz, y1: y + hz + t },
+  ];
+}
 
 // The inside edges of one chunk that are open: "v<i>,<j>" is the edge west of cell (i, j) (i = 1 or 2), "h<i>,<j>" the
 // edge south of it (j = 1 or 2). Cached: every edge query of the chunk needs it.
@@ -168,6 +200,7 @@ export function edgeKind(seed: number, axis: "x" | "y", gx: number, gy: number):
   if (mod(line, GRID) === 0) {
     // a chunk border: the middle always open, the arrival's back wall always shut, the rest now and then
     if (axis === "y" && gx === 0 && gy === 0) open = false;
+    else if (isDockEdge(axis, gx, gy)) open = false;
     else open = mod(along, GRID) === 1 || unit(seed, axis === "y" ? 11 : 12, gx, gy) < OFFICES.BORDER_OPEN;
   } else {
     const cx = chunkOf(gx);
@@ -195,6 +228,8 @@ export function wellOf(seed: number, gx: number, gy: number): Well | null {
   if (rand() >= OFFICES.WELL) return null;
   let k = Math.floor(rand() * GRID * GRID);
   if (cx === 0 && cy === 0 && k === 0) k = 4; // never in the arrival cell
+  if (cx === 0 && cy === -1 && k === 6) k = 4; // nor in front of the elevator dock (cell 0, -1)
+  if (cx === -1 && cy === -1 && k === 8) k = 4; // nor round its shaft (cell -1, -1)
   if (gx - cx * GRID !== k % GRID || gy - cy * GRID !== Math.floor(k / GRID)) return null;
   const x0 = gx * CELL;
   const y0 = gy * CELL;
@@ -218,6 +253,8 @@ export function cellLights(seed: number, gx: number, gy: number, storey: number,
     { x: cxm - off, y: cym },
     { x: cxm + off, y: cym },
   ];
+  // the elevator dock's shaft stands where the second panel of the cell behind it would hang
+  if (gx === DOCK_CELL.gx - 1 && gy === DOCK_CELL.gy) spots.pop();
   return spots.map((s, k) => {
     const u = unit(seed, 41 + k, gx * 31, gy);
     const state: LightState = u < OFFICES.LIGHT_ON ? "on" : u < OFFICES.LIGHT_ON + OFFICES.LIGHT_FLICKER ? "flicker" : "dead";
@@ -228,7 +265,8 @@ export function cellLights(seed: number, gx: number, gy: number, storey: number,
 /** A wall edge as collision boxes: whole, or in two pieces either side of its doorway. Each runs WALL/2 past its ends to close the corners. */
 export function segBoxes(s: Seg): Rect[] {
   const h = OFFICES.WALL / 2;
-  const pieces: [number, number][] = s.kind === "door" && s.gap ? [[-h, s.gap[0]], [s.gap[1], CELL + h]] : [[-h, CELL + h]];
+  const cut = s.kind === "door" ? s.gap : s.dock;
+  const pieces: [number, number][] = cut ? [[-h, cut[0]], [cut[1], CELL + h]] : [[-h, CELL + h]];
   return pieces.map(([a, b]) =>
     s.axis === "y" ? { x0: s.x0 - h, x1: s.x0 + h, y0: s.y0 + a, y1: s.y0 + b } : { x0: s.x0 + a, x1: s.x0 + b, y0: s.y0 - h, y1: s.y0 + h },
   );
@@ -243,11 +281,22 @@ export function officeChunk(seed: number, cx: number, cy: number): OfficeChunk {
       const gy = cy * GRID + j;
       // the edge west of this cell (on the chunk's west border when i = 0) and the one south of it
       const v = edgeKind(seed, "y", gx, gy);
-      if (v !== "open") segs.push({ axis: "y", x0: gx * CELL, y0: gy * CELL, x1: gx * CELL, y1: (gy + 1) * CELL, kind: v, gap: v === "door" ? doorGap(seed, "y", gx, gy) : undefined });
+      if (v !== "open")
+        segs.push({
+          axis: "y",
+          x0: gx * CELL,
+          y0: gy * CELL,
+          x1: gx * CELL,
+          y1: (gy + 1) * CELL,
+          kind: v,
+          gap: v === "door" ? doorGap(seed, "y", gx, gy) : undefined,
+          dock: isDockEdge("y", gx, gy) ? [CELL / 2 - DOCK_HOLE.half, CELL / 2 + DOCK_HOLE.half] : undefined,
+        });
       const hk = edgeKind(seed, "x", gx, gy);
       if (hk !== "open") segs.push({ axis: "x", x0: gx * CELL, y0: gy * CELL, x1: (gx + 1) * CELL, y1: gy * CELL, kind: hk, gap: hk === "door" ? doorGap(seed, "x", gx, gy) : undefined });
     }
-  const sight = segs.flatMap(segBoxes);
+  const shaft = segs.some((s) => s.dock) ? dockShaftRects() : [];
+  const sight = [...segs.flatMap(segBoxes), ...shaft];
   const boxes = [...sight];
   const wells: Well[] = [];
   const lights: OfficeLight[] = [];
@@ -266,7 +315,7 @@ export function officeChunk(seed: number, cx: number, cy: number): OfficeChunk {
   // office fronts: on the faces of whole walls, now and then (both faces of a wall are rooms)
   const fronts: Front[] = [];
   for (const s of segs) {
-    if (s.kind !== "wall") continue;
+    if (s.kind !== "wall" || s.dock) continue;
     const gx = Math.round(s.x0 / CELL);
     const gy = Math.round(s.y0 / CELL);
     for (const side of [1, -1]) {
@@ -282,7 +331,125 @@ export function officeChunk(seed: number, cx: number, cy: number): OfficeChunk {
       fronts.push({ ax: s.x0 + nx * off, ay: s.y0 + ny * off, dx, dy, nx, ny, glass, door, face: faceKey(s, side) });
     }
   }
-  return { cx, cy, segs, boxes, sight, wells, lights, fronts };
+  const stray = strayEscalator(seed, cx, cy, wells.length > 0);
+  return { cx, cy, segs, boxes, sight, wells, lights, fronts, shaft, escalators: stray ? [stray] : [] };
+}
+
+// Stray escalators (asked for by Augusto, 2026-12-14): now and then a room holds a stopped mall escalator that has no
+// business there, the mall bleeding into the offices. It stands along the room, either climbing from the floor straight
+// into the ceiling or coming out of the floor and going down through it, as if the room had been cut through a mall
+// storey. No collision (the player walks through it: weirder), not in the light (it neither blocks nor casts any), and
+// never in a chunk with a light well (the storeys seen through a well would show where it goes). Its profile is the
+// mall's language (escalators-def.ts) at a steeper 35 degrees, so the part below the ceiling fits in one 8 m room.
+export const STRAY = {
+  /** Chance a chunk with no light well has one (in one of its cells). */
+  CHANCE: 0.22,
+  /** Chance it is a down one (coming out of the floor) rather than an up one (going into the ceiling). */
+  DOWN: 0.35,
+  /** One mall storey: it rises past the office's ceiling. */
+  RISE: 5,
+  PLATE: 0.9,
+  /** Flats between the comb and the curve (two steps). */
+  FLAT: 0.8,
+  R_LOW: 0.8,
+  R_TOP: 1.2,
+  ANGLE: (35 * Math.PI) / 180,
+  PITCH: 0.4,
+  /** The truss's depth under the step line (vertical), the handrail's top above it, and the half width outside the cladding. */
+  TRUSS: 0.6,
+  RAIL_H: 1.0,
+  HALF: 0.8,
+  /** From the wall's face to its end (the plate's edge). */
+  END: 0.25,
+  /** Across the room: along x it stands this far off the cell's middle line (clear of the panels, which hang on it); along y on it (between them). */
+  LATERAL: 1.8,
+} as const;
+
+const SA = Math.sin(STRAY.ANGLE);
+const CA = Math.cos(STRAY.ANGLE);
+const S_U1 = STRAY.PLATE + STRAY.FLAT; // the low curve starts
+const S_U2 = S_U1 + STRAY.R_LOW * SA; // the incline starts
+const S_H2 = STRAY.R_LOW * (1 - CA);
+const S_H3 = STRAY.RISE - STRAY.R_TOP * (1 - CA); // the incline ends
+const S_U3 = S_U2 + (S_H3 - S_H2) / Math.tan(STRAY.ANGLE);
+const S_U4 = S_U3 + STRAY.R_TOP * SA; // the top flat starts
+/** Its length, end to end (plate edge to plate edge). */
+export const STRAY_LEN = S_U4 + STRAY.FLAT + STRAY.PLATE;
+
+/** The step line's height at u (from the foot end), above its lower floor: flat, a curve up, the incline, a curve over, flat. */
+export function strayLine(u: number): number {
+  if (u <= S_U1) return 0;
+  if (u <= S_U2) return STRAY.R_LOW - Math.sqrt(Math.max(0, STRAY.R_LOW ** 2 - (u - S_U1) ** 2));
+  if (u <= S_U3) return S_H2 + (u - S_U2) * Math.tan(STRAY.ANGLE);
+  if (u <= S_U4) return STRAY.RISE - STRAY.R_TOP + Math.sqrt(Math.max(0, STRAY.R_TOP ** 2 - (S_U4 - u) ** 2));
+  return STRAY.RISE;
+}
+
+/** Up: where all of it (down to the truss's underside) has gone into the ceiling. Down: where all of it (up to the handrail) is under the floor. */
+export const STRAY_UP_CUT = (() => {
+  let u = 0;
+  while (strayLine(u) - STRAY.TRUSS < OFFICES.HEIGHT + 0.05) u += 0.01;
+  return u;
+})();
+export const STRAY_DOWN_CUT = (() => {
+  let u = STRAY_LEN;
+  while (strayLine(u) + STRAY.RAIL_H + 0.1 > STRAY.RISE) u -= 0.01;
+  return u;
+})();
+
+/**
+ * A stray escalator in its own frame: the plan point of its foot end (u = 0) and the unit direction it climbs, the height
+ * of its lower floor (0, or minus its rise for a down one, whose top end is at the room's floor), and the part of it
+ * that is drawn (u0 to u1: the rest is above the ceiling or under the floor). v runs to the left of the way up.
+ */
+export interface StrayEscalator {
+  ox: number;
+  oy: number;
+  dx: number;
+  dy: number;
+  z0: number;
+  u0: number;
+  u1: number;
+  down: boolean;
+  /** The plan rectangle the drawn part covers (with a margin): ceiling fittings are left out of it. */
+  area: Rect;
+}
+
+/** The stray escalator of a chunk, if it has one. Never in a chunk with a light well, nor in the arrival's and the elevator dock's. */
+export function strayEscalator(seed: number, cx: number, cy: number, hasWell: boolean): StrayEscalator | null {
+  if (hasWell) return null;
+  if ((cx === 0 && cy === 0) || (cx === 0 && cy === -1) || (cx === -1 && cy === -1)) return null;
+  const rand = rng(hash(seed, cx, cy, 61));
+  if (rand() >= STRAY.CHANCE) return null;
+  const k = Math.floor(rand() * GRID * GRID);
+  const gx = cx * GRID + (k % GRID);
+  const gy = cy * GRID + Math.floor(k / GRID);
+  const turn = Math.floor(rand() * 4); // which way it climbs: east, north, west, south
+  const down = rand() < STRAY.DOWN;
+  const side = rand() < 0.5 ? 1 : -1;
+  const dx = [1, 0, -1, 0][turn];
+  const dy = [0, 1, 0, -1][turn];
+  const mx = gx * CELL + CELL / 2;
+  const my = gy * CELL + CELL / 2;
+  const reach = CELL / 2 - OFFICES.WALL / 2 - STRAY.END; // from the middle to the end's place
+  // an up one starts at the wall behind it (its foot end); a down one has its top end at the wall it climbs toward
+  const ex = mx + dx * (down ? reach : -reach);
+  const ey = my + dy * (down ? reach : -reach);
+  const lat = dx ? STRAY.LATERAL * side : 0; // along x: off the middle line; along y: on it
+  const back = down ? STRAY_LEN : 0;
+  const ox = ex - dx * back;
+  const oy = ey - dy * back + lat;
+  const [u0, u1] = down ? [STRAY_DOWN_CUT, STRAY_LEN] : [0, STRAY_UP_CUT];
+  const m = STRAY.HALF + 0.1;
+  const ax = [ox + dx * u0, ox + dx * u1];
+  const ay = [oy + dy * u0, oy + dy * u1];
+  const area = {
+    x0: Math.min(...ax) - (dy ? m : 0.1),
+    x1: Math.max(...ax) + (dy ? m : 0.1),
+    y0: Math.min(...ay) - (dx ? m : 0.1),
+    y1: Math.max(...ay) + (dx ? m : 0.1),
+  };
+  return { ox, oy, dx, dy, z0: down ? -STRAY.RISE : 0, u0, u1, down, area };
 }
 
 /** Names one face of a wall edge: `side` +1 faces east or north, -1 west or south. */
@@ -320,7 +487,7 @@ export function exitFaces(c: OfficeChunk): ExitSpot[] {
   const taken = new Set(c.fronts.map((f) => f.face));
   const out: ExitSpot[] = [];
   for (const s of c.segs) {
-    if (s.kind !== "wall") continue;
+    if (s.kind !== "wall" || s.dock) continue;
     for (const side of [1, -1]) {
       if (taken.has(faceKey(s, side))) continue;
       const nx = s.axis === "y" ? side : 0;

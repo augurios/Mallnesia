@@ -22,7 +22,7 @@ import { isZone } from "./blockout/towers.mts";
 import { type Fronts, type Island, type Run, type Extra, FRONTS, ISLANDS, DOORS, frontRuns, runEdge, runBays, bayOverDoor, extraFace, extraEdges, extraBays } from "./blockout/fronts.mts";
 import { overOpening, underOpening } from "./blockout/fcstair.mts";
 import { makeMaterial } from "./blockout/write.mts";
-import { boxGeo, type Geo } from "./blockout/geo.mts";
+import { Geo, addTo, boxGeo } from "./blockout/geo.mts";
 import { PIECES } from "./kit/pieces.mts";
 import { bakeWear, refine, refineQuads } from "./kit/wear.mts";
 import { simplified } from "./kit/lod.mts";
@@ -117,7 +117,13 @@ for (const [name, piece] of Object.entries(pieces)) {
     farTris += far.g.idx.length / 3;
   }
   const { hx, hz, h } = piece.collider;
-  if (!piece.overhead && !piece.decal && !piece.companion) add("collider", "barrier", boxGeo(-hx, hx, 0, h, -hz, hz)); // the runtime keeps it for collision and never draws it
+  if (!piece.overhead && !piece.decal && !piece.companion) {
+    // the runtime keeps it for collision and never draws it
+    const boxes = piece.solids ?? [{ x0: -hx, x1: hx, z0: -hz, z1: hz, h }];
+    const solid = new Geo();
+    for (const b of boxes) addTo(solid, boxGeo(b.x0, b.x1, 0, b.h, b.z0, b.z1));
+    add("collider", "barrier", solid);
+  }
   // Vertices are shared between neighbouring quads (the generators emit four per quad), then meshopt-compressed
   // like the mall: the runtime reads the positions back as plain floats for the colliders.
   await doc.transform(weld());

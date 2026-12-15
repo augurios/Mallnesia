@@ -66,6 +66,14 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   granite: { color: hex("#2a2b2e"), rough: 0.12 }, // polished black granite cladding, as in the elevator bank photo
   brushed: { color: hex("#9b9a96"), rough: 0.3 }, // brushed stainless doors, frames and plates
   display: { color: hex("#060607"), rough: 0.08 }, // dark glass: an unlit floor indicator, a TV screen that is off
+  // the elevator cars and the garage's and office tower's landings (elevator_car, elevator_landing_* in scripts/kit/pieces.mts)
+  car_rubber: { color: hex("#1e1e1f"), rough: 0.75 }, // the cars' studded rubber floor
+  car_light: { color: hex("#d8d4c4"), rough: 0.4, glow: [1.6, 1.45, 1.1] }, // the car's ceiling diffuser: lit all night
+  elev_block: { color: hex("#8f8c86"), rough: 0.85 }, // the garage lobby's painted block wall
+  elev_grey: { color: hex("#45484b"), rough: 0.5 }, // the garage's dark grey painted elevator doors and frame
+  office_white: { color: hex("#c9c7c0"), rough: 0.85 }, // the office tower's white plaster
+  tile_white: { color: hex("#c8c6c0"), rough: 0.3 }, // the garage lobby's checkerboard
+  tile_grey: { color: hex("#5d5f61"), rough: 0.3 },
   // wall TVs
   tv_plastic: { color: hex("#151517"), rough: 0.45 }, // black molded TV housing
   mount: { color: hex("#1a1a1d"), rough: 0.5 }, // black powder-coated TV mount (thin parts: the painted chips would cover them)

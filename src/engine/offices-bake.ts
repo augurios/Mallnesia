@@ -14,7 +14,7 @@
 //
 // The storeys seen through a well repeat the same floor (offices-gen.cellLights), so one plan map serves them all.
 
-import { OFFICES, cellLights, doorGap, edgeKind, segBoxes, wellOf, type LightState, type Rect, type Seg } from "./offices-gen.ts";
+import { DOCK_CELL, OFFICES, cellLights, doorGap, dockShaftRects, edgeKind, segBoxes, wellOf, type LightState, type Rect, type Seg } from "./offices-gen.ts";
 
 export const BAKE = {
   /** Texels per meter. */
@@ -96,6 +96,12 @@ export function bakeChunk(seed: number, cx: number, cy: number): BakedTile {
               occ[k] = 1;
             });
       }
+      if (gx === DOCK_CELL.gx && gy === DOCK_CELL.gy)
+        for (const r of dockShaftRects())
+          raster(r, (k) => {
+            solid[k] = 1;
+            occ[k] = 1;
+          });
       const well = wellOf(seed, gx, gy);
       if (well) {
         const h = well.hole;

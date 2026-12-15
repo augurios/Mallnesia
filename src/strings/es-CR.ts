@@ -15,17 +15,27 @@ export const es = {
     next: "▶",
     // The touch versions of the tips, prompts and monitor help below (same keys).
     tips: { move: "Palanca izquierda para caminar · Arrastra a la derecha para mirar · Palanca hasta el borde para correr", flashlight: "Toca «Linterna» para la linterna" },
-    prompts: { interact: "Toca «Usar» para interactuar", hide: "Toca «Usar» para esconderte", leave: "Toca «Usar» para salir", read: "Toca «Usar» para leer", close: "Toca «Usar» para cerrar", monitor: "Toca «Usar» para ver las cámaras" },
+    prompts: { interact: "Toca «Usar» para interactuar", hide: "Toca «Usar» para esconderte", leave: "Toca «Usar» para salir", read: "Toca «Usar» para leer", close: "Toca «Usar» para cerrar", monitor: "Toca «Usar» para ver las cámaras", call: "Toca «Usar» para llamar el ascensor", panel: "Toca «Usar» para ver los botones" },
     monitorHelp: "◀ ▶: cambiar de cámara · «Salir»: salir",
   },
   controls: "WASD para moverse, Shift para correr, F para la linterna, E para interactuar, ratón para mirar, Esc para pausar",
   debugFloors: "1, 2, 3: saltar de piso (provisional)",
   debugDoors: "O: forzar la puerta más cercana, K: azotarla (provisional)",
   debugSanity: "Z / X: bajar / subir la cordura (provisional)",
-  prompts: { interact: "Presiona E para interactuar", hide: "Presiona E para esconderte", leave: "Presiona E para salir", read: "Presiona E para leer", close: "Presiona E para cerrar", monitor: "Presiona E para ver las cámaras" },
+  prompts: { interact: "Presiona E para interactuar", hide: "Presiona E para esconderte", leave: "Presiona E para salir", read: "Presiona E para leer", close: "Presiona E para cerrar", monitor: "Presiona E para ver las cámaras", call: "Presiona E para llamar el ascensor", panel: "Presiona E para ver los botones" },
   // Controls hints after the guard's opening: the movement ones once he has spoken, the flashlight one once he is gone.
   tips: { move: "WASD para moverse · Ratón para mirar · Shift para correr", flashlight: "F para linterna" },
   doorLocked: "No cede",
+  // The elevators: a dead button (the 4, the S, a car docked in the office level or the garage), and the alarm nobody answers.
+  elevatorDead: "No responde",
+  elevatorAlarm: "Suena la alarma. Nadie contesta.",
+  // The car's button panel on screen (E inside a car): the buttons' names for screen readers, and how to close it.
+  elevatorPanel: {
+    title: "Ascensor",
+    buttons: { "1": "Piso 1", "2": "Piso 2", "3": "Piso 3", "4": "Piso 4", S: "Sótano", open: "Abrir puertas", close: "Cerrar puertas", alarm: "Alarma" },
+    help: "Clic en un botón · E o Esc para cerrar",
+    helpTouch: "Toca un botón · fuera del panel para cerrar",
+  },
   checkpoint: "Punto de control",
   // The guard's opening (he is a real, ordinary worker). Genre neutral: usted and "le", never lo/la or señor/señora. Words for Augusto to review.
   guardOpening: ["Disculpe, ya cerramos.", "El mall cerró hace rato; no puede estar aquí.", "Voy a hacer mi ronda, Mejor que ya no le encuentre aquí."],
