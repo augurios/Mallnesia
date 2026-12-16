@@ -375,8 +375,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   if (escMode === "on" || escMode === "off") escalators.mode = escMode;
   const escSounds = new Map(
     ESCALATORS.map((e) => {
-      const [x, y] = escPlan(e, ESC.length / 2, 0);
-      return [e, audio.escalator(x, e.lower * FLOOR_HEIGHT + lineAt(ESC.length / 2) + 0.5, -y)] as const;
+      // its two ends, at the step line (half a metre up), from newel to newel
+      const end = (u: number) => {
+        const [x, y] = escPlan(e, u, 0);
+        return [x, e.lower * FLOOR_HEIGHT + lineAt(u) + 0.5, -y] as const;
+      };
+      return [e, audio.escalator(end(0), end(ESC.length))] as const;
     }),
   );
   const escFrustum = new THREE.Frustum();

@@ -36,6 +36,11 @@ export interface ScreenSound {
   stop(click: boolean): void;
 }
 
+/** How far a running escalator carries (m, from the nearest point of its truss): full up to `full`, faded out
+ *  smoothly by `zero`. The atrium column is 27 m wide with the trusses in the middle, so beyond the halls on either
+ *  side, and a floor or two away, it is silent. */
+const ESC_AUDIBLE = { full: 8, zero: 22 };
+
 /** A running escalator (escalators.ts): a low motor hum and the rhythmic clack of its steps over the combs. */
 export interface EscalatorSound {
   /** Every frame: how fast it runs (0 stopped to 1 full speed) and the frame time (s), for the clack's rhythm. */
@@ -82,8 +87,9 @@ export interface Audio {
   scrape(x: number, y: number, z: number, seconds: number): void;
   /** A screen coming on by itself at a world position: a relay click, then static (or a hum, for a frozen picture). */
   screen(x: number, y: number, z: number, frozen: boolean): ScreenSound;
-  /** An escalator at a world position (call once for each; silent while it is stopped). */
-  escalator(x: number, y: number, z: number): EscalatorSound;
+  /** An escalator, from the world positions of its two ends (call once for each; silent while it is stopped). Heard
+   *  from its nearest point, and only nearby: it fades out completely between ESC_AUDIBLE.full and ESC_AUDIBLE.zero. */
+  escalator(a: readonly [number, number, number], b: readonly [number, number, number]): EscalatorSound;
   /** The elevators (elevators.ts): the arrival chime, the doors' motor, the stop, a button (dead: a sealed level's, or
    *  in a docked car), the alarm bell, and the ride's hum. */
   elevatorChime(x: number, y: number, z: number): void;
@@ -565,14 +571,31 @@ export function createAudio(): Audio {
       src.stop(t + seconds + 0.05);
       shudder.stop(t + seconds + 0.05);
     },
-    escalator(x, y, z) {
+    escalator(a, b) {
       // Made the first time it runs with the sound on: the motor (two low tones under a lowpass, rising with its speed),
       // the chain's rumble (filtered noise), and a soft clack each time a step passes the comb.
       let nodes: { out: PannerNode; level: GainNode; motor: OscillatorNode; hum: OscillatorNode } | null = null;
       let steps = 0;
       let speedNow = 0;
+      let fadeNow = 0;
+      // the point on the truss nearest the listener, and how far it is
+      const near: [number, number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+      const nearest = () => {
+        const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+        const len2 = dx * dx + dy * dy + dz * dz;
+        const k = len2 > 0 ? Math.min(1, Math.max(0, ((listener.x - a[0]) * dx + (listener.y - a[1]) * dy + (listener.z - a[2]) * dz) / len2)) : 0;
+        near[0] = a[0] + dx * k;
+        near[1] = a[1] + dy * k;
+        near[2] = a[2] + dz * k;
+        return Math.hypot(listener.x - near[0], listener.y - near[1], listener.z - near[2]);
+      };
+      const audible = (d: number) => {
+        const u = Math.min(1, Math.max(0, (d - ESC_AUDIBLE.full) / (ESC_AUDIBLE.zero - ESC_AUDIBLE.full)));
+        return 1 - u * u * (3 - 2 * u);
+      };
       const make = (c: AudioContext) => {
-        const out = panner(c, x, y, z, 4, 1.2);
+        nearest();
+        const out = panner(c, near[0], near[1], near[2], 4, 1.2);
         const level = c.createGain();
         level.gain.value = 0;
         level.connect(out);
@@ -629,8 +652,14 @@ export function createAudio(): Audio {
           if (!nodes && speed <= 0) return;
           nodes ??= make(c);
           const t = c.currentTime;
+          const fade = audible(nearest());
+          place(c, nodes.out, near[0], near[1], near[2]);
+          if (Math.abs(fade - fadeNow) > 0.01 || (fade === 0) !== (fadeNow === 0)) {
+            nodes.level.gain.setTargetAtTime(0.32 * speed * fade, t, 0.25);
+            fadeNow = fade;
+          }
           if (Math.abs(speed - speedNow) > 0.01 || (speed === 0) !== (speedNow === 0)) {
-            nodes.level.gain.setTargetAtTime(0.32 * speed, t, 0.25);
+            nodes.level.gain.setTargetAtTime(0.32 * speed * fadeNow, t, 0.25);
             nodes.motor.frequency.setTargetAtTime(22 + 28 * speed, t, 0.3);
             nodes.hum.frequency.setTargetAtTime(70 + 30 * speed, t, 0.3);
             speedNow = speed;
@@ -639,13 +668,16 @@ export function createAudio(): Audio {
           steps += (speed * 0.5 * dt) / 0.4;
           if (steps >= 1) {
             steps -= Math.floor(steps);
-            clack(c, nodes.out, 0.12 * speed);
+            if (fadeNow > 0) clack(c, nodes.out, 0.12 * speed * fadeNow);
           }
         },
         clunk() {
           const c = ready();
           if (!c) return;
           nodes ??= make(c);
+          const fade = audible(nearest());
+          if (fade <= 0) return;
+          place(c, nodes.out, near[0], near[1], near[2]);
           const t = c.currentTime;
           // a heavy contactor and the brake letting go (or catching): a low thump and a metallic knock
           const o = c.createOscillator();
@@ -653,12 +685,12 @@ export function createAudio(): Audio {
           o.frequency.setValueAtTime(85, t);
           o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
           const g = c.createGain();
-          g.gain.setValueAtTime(0.9, t);
+          g.gain.setValueAtTime(0.9 * fade, t);
           g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
           o.connect(g).connect(nodes.out);
           o.start(t);
           o.stop(t + 0.4);
-          clack(c, nodes.out, 0.6);
+          clack(c, nodes.out, 0.6 * fade);
         },
       };
     },
