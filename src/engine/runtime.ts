@@ -1455,12 +1455,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       options.onElevatorPanel?.(panel);
     }
   };
-  /** A button on the panel: floors, open and close shut the panel; the dead ones and the alarm leave it up (try another). */
+  /** A button on the panel: floors (4 and S too), open and close shut the panel; the alarm, or any in a dead car, leaves it up. */
   const pressElevator = (id: CarButton) => {
     const c = elevators.carOf(elevBody());
     if (!c || !locked || fail.locked) return closePanel();
     for (const ev of elevators.press(elevBody(), id, sanity.level)) onElevator(ev);
-    if (id === "4" || id === "S" || id === "alarm") panelTick();
+    if (id === "alarm" || c.dead) panelTick();
     else closePanel();
   };
   /** What E would do at an elevator now, for the HUD. */

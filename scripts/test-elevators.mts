@@ -3,7 +3,7 @@
 // collision; and checks the shafts agree with the landings the props place. Run: npm run test:elevators
 // (the props check needs npm run assets)
 import { existsSync, readFileSync } from "node:fs";
-import { Elevators, ELEVATOR, pickDestination, type Body, type ElevatorEvent } from "../src/engine/elevators.ts";
+import { Elevators, ELEVATOR, pickDestination, type Body, type Dest, type ElevatorEvent } from "../src/engine/elevators.ts";
 import { SHAFTS, CAR, EL, CALL, toLocal, toPlan } from "../src/engine/elevators-geom.ts";
 import { rng } from "../src/engine/rng.ts";
 import { resolveGarage } from "../src/engine/garage-gen.ts";
@@ -115,8 +115,18 @@ const headingTo = (b: Body, lx: number, lz: number) => {
   check("it opens on floor 2 with a chime", c.floor === 1 && c.door === 1 && kinds(all).includes("chime") && kinds(all).includes("stop"));
   check("the ride is over", e.ride === null && c.lit === null);
   check("its display went 1 → ▲2 → 2", counted.has("1") && counted.has("▲2") && counted.has("2"), [...counted].join(" "));
-  check("the sealed levels' buttons do nothing", kinds(e.press(b, "4", 1)).join() === "dead" && kinds(e.press(b, "S", 1)).join() === "dead" && !e.ride);
   check("pressing the floor it is on opens the doors", (e.press(b, "2", 1), !e.ride && c.doorTarget === 1));
+
+  // 4 and S ride (always somewhere wrong)
+  e.force = null;
+  const rideDest = () => (e.ride as { dest: Dest } | null)?.dest;
+  const wrongOf = (floor: number) => { const d = rideDest(); return !!d && !(d.kind === "floor" && d.floor === floor); };
+  check("4 rides", kinds(e.press(b, "4", 1)).includes("click") && wrongOf(2), JSON.stringify(rideDest()));
+  e.ride = null;
+  c.lit = null;
+  check("S rides", kinds(e.press(b, "S", 1)).includes("click") && wrongOf(0), JSON.stringify(rideDest()));
+  e.ride = null;
+  c.lit = null;
 
   // stepping out after pressing: the car leaves empty and opens on that floor for nobody
   e.press(b, "3", 1);
@@ -144,8 +154,12 @@ const headingTo = (b: Body, lx: number, lz: number) => {
   };
   const full = tally(1);
   const empty = tally(0);
-  check("90% wrong at full sanity", near(full.wrong, 0.9, 0.012), full.wrong.toFixed(3));
-  check("97% wrong at empty", near(empty.wrong, 0.97, 0.012), empty.wrong.toFixed(3));
+  check("40% wrong at full sanity", near(full.wrong, 0.4, 0.015), full.wrong.toFixed(3));
+  check("70% wrong at empty", near(empty.wrong, 0.7, 0.015), empty.wrong.toFixed(3));
+  const sealedRight = Array.from({ length: 2000 }, () => pickDestination(2, 0, 1, r, avail, null, true)).filter((d) => d.kind === "floor" && d.floor === 2).length;
+  check("4 and S always go wrong, even at full sanity", sealedRight === 0, `${sealedRight} right of 2000`);
+  const forced = pickDestination(0, 1, 1, r, avail, "right", true);
+  check("even with ?elev=right", !(forced.kind === "floor" && forced.floor === 0));
   check("a third of the wrong rides open onto the offices", near(empty.offices / empty.of, 1 / 3, 0.02), (empty.offices / empty.of).toFixed(3));
   check("a third onto the garage", near(empty.garage / empty.of, 1 / 3, 0.02), (empty.garage / empty.of).toFixed(3));
   check("a wrong floor is never the one pressed", Array.from({ length: 500 }, () => pickDestination(2, 0, 0, r, avail, "floor")).every((d) => d.kind === "floor" && d.floor !== 2));
