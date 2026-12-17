@@ -21,7 +21,7 @@ import sharp from "sharp";
 
 const OUT = "scripts/kit/polyhaven";
 const MODELS: { id: string; node: string; out: string; texture: number }[] = [
-  // the shutter of a closed shop front (pieces.mts, shopfront_shutter): the clean copy, not the graffiti one
+  // the shutter of a closed shop front (pieces.mts, store_front_shutter and restaurant_vacant): the clean copy, not the graffiti one
   { id: "rollershutter_door", node: "rollershutter_door", out: "rollershutter_door", texture: 512 },
 ];
 

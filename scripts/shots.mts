@@ -128,6 +128,19 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "shops_hall_night", floor: 1, x: 30, y: 80, yaw: 0, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "lod_shops", floor: 1, x: 30, y: 80, yaw: 0, pitch: 2, extra: "&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "shops_close", floor: 1, x: 30.5, y: 86, yaw: 300, pitch: -4, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
+  // the stores (store_* in scripts/kit/pieces.mts): the east hall on floor 2, a unit seen square on, the hall kiosks
+  // under their discs (cross-corridor, a kiosk spot), the wood kiosk by the W2 N elevators, the entrance's multitienda
+  { name: "stores_east_f2", floor: 2, x: 80.5, y: 75, yaw: 0, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "stores_unit", floor: 1, x: 31.2, y: 95, yaw: 270, pitch: -2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=20&fov=80" },
+  { name: "stores_unit_night", floor: 1, x: 31.5, y: 101, yaw: 280, pitch: -6, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
+  // floor 3: the cross corridor's dropped ceiling with its fascia (asked by Augusto, 2026-12-16), and the wall over the
+  // stores where the halls open to the roof
+  { name: "cross_f3", floor: 3, x: 47.5, y: 117, yaw: 270, pitch: 8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "stores_f3_wall", floor: 3, x: 49.5, y: 95, yaw: 60, pitch: 22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "kiosks_cross_f1", floor: 1, x: 52, y: 119, yaw: 265, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14&fov=80" },
+  { name: "kiosk_spot_f2", floor: 2, x: 58, y: 61, yaw: 200, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "wood_kiosk", floor: 1, x: 28.5, y: 141, yaw: 325, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "multitienda", floor: 1, x: 71.5, y: 19.5, yaw: 215, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
   { name: "elevators_a", floor: 1, x: 71.25, y: 47.5, yaw: 0, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "elevators_a_night", floor: 1, x: 70, y: 47, yaw: 10, pitch: -2, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
   { name: "elevators_b_night", floor: 2, x: 73, y: 164, yaw: 160, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },

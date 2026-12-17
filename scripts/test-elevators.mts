@@ -246,7 +246,8 @@ const headingTo = (b: Body, lx: number, lz: number) => {
   d2.dead = false;
   e.force = "garage";
   e.press(inDock, "2", 1);
-  check("a ride from a garage to another garage goes down", e.ride?.dest.kind === "garage" && e.ride.steps.join() === "P3,P4", e.ride?.steps.join());
+  const deeper = e.ride as Elevators["ride"]; // read afresh: press() replaced the ride TypeScript narrowed above
+  check("a ride from a garage to another garage goes down", deeper?.dest.kind === "garage" && deeper.steps.join() === "P3,P4", deeper?.steps.join());
 }
 
 {

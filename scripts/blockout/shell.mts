@@ -22,8 +22,19 @@ export const stats = { walkable: [0, 0, 0] };
 // Floor 3: the halls and bridges around the atriums have no dropped ceiling; they open up to the roof truss.
 export const OPEN_X = [45, 84];
 export const OPEN_Y = [45, 159]; // the north hall (y 159 to 165) keeps its low ceiling, in front of the cinemas
+// Except the cross corridor between the two atriums (asked by Augusto, 2026-12-16): it keeps the 3.5 m ceiling of the
+// floors below, level with its hanging discs and the kiosks under them. Its edges get a fascia, not a wall to the roof:
+// floor 3 is the top floor, so nobody sees over it, and a wall would cut the atriums' upper space in two.
+const CROSS = { x0: 51, x1: 78, y0: 111, y1: 123 };
+const FASCIA = 1.0;
+const inCross = (i: number, j: number) => {
+  const x = (i + 0.5) * CELL;
+  const y = (j + 0.5) * CELL;
+  return x >= CROSS.x0 && x < CROSS.x1 && y >= CROSS.y0 && y < CROSS.y1;
+};
 export const isOpenCeiling = (f: Floor, fi: number, i: number, j: number) => {
   if (fi !== 2 || at(f, i, j) !== WALK || kindAt(f, i, j) !== "hall") return false;
+  if (inCross(i, j)) return false;
   const x = (i + 0.5) * CELL;
   const y = (j + 0.5) * CELL;
   return x >= OPEN_X[0] && x < OPEN_X[1] && y >= OPEN_Y[0] && y < OPEN_Y[1];
@@ -126,13 +137,13 @@ floors.forEach((f, fi) => {
           // Floor 3 has no floor above, but the open side goes on up to the roof: close it from the ceiling to the roof,
           // or from the atrium you look over the ceiling into the night. (A sealed tower closes its own sides above.)
           if (floorNo === 3 && !noCeiling && openSide && k !== "stair_landing" && nk !== "stairzone" && nk !== "stair_landing")
-            edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: y0 + ceilFor(k), h: ROOF_Y - y0 - ceilFor(k) });
+            edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: y0 + ceilFor(k), h: inCross(i, j) ? FASCIA : ROOF_Y - y0 - ceilFor(k) });
           // Floor 3's free-standing stair (the center one in Atrium B) has no ceiling either: it opens to the roof too.
           const openAbove = isOpenCeiling(f, fi, i + di, j + dj) || nk === "void" || (floorNo === 3 && (nk === "stair_landing_o" || nk === "stairzone_o"));
           const lintel = () => {
             // lintel where an open-ceiling hall meets a room that keeps its dropped ceiling
             if (open && !openAbove)
-              edges.push({ dir: d, i, j, mat: "walls", y0: y0 + CEIL_H, h: ROOF_Y - y0 - CEIL_H });
+              edges.push({ dir: d, i, j, mat: "walls", y0: y0 + CEIL_H, h: inCross(i + di, j + dj) ? FASCIA : ROOF_Y - y0 - CEIL_H });
           };
           // A sealed tower on floor 3 goes on up to its floor 4 landing and its cap at 18.5: close that volume all round.
           // Toward the atrium, the band from the cap up to the roof (or you look over the cap into the night); beside a
@@ -177,7 +188,10 @@ floors.forEach((f, fi) => {
           const wallH = k === "stairzone_o" && floorNo === 3 ? ROOF_Y - y0 : k === "stairzone" || (k === "stair_landing" && floorNo === 3) ? towerH : nearVoid ? FLOOR_H : open ? ROOF_Y - y0 : ceilFor(k);
           // A restaurant unit or a kiosk stands in this wall, its face on the wall's line: open up to its top, a plain
           // wall above it (up to the ceiling) and where a run of units leaves a gap.
-          const opened = nc === SOLIDC ? opens.get(`${i}:${j}:${di}:${dj}`) : undefined;
+          // A unit stands up to the room's ceiling (Infinity in openEdges): above it, where the hall is open to the
+          // roof (floor 3), the wall goes on up, or the shop block is see-through over the units.
+          const openedRaw = nc === SOLIDC ? opens.get(`${i}:${j}:${di}:${dj}`) : undefined;
+          const opened = openedRaw === Infinity ? ceilFor(k) : openedRaw;
           if (opened !== undefined) {
             if (opened < wallH) edges.push({ dir: d, i, j, mat: "walls", y0: y0 + opened, h: wallH - opened });
             continue;

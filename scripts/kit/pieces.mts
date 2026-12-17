@@ -10,12 +10,13 @@
 import { Geo, type V3, addTo, rockGeo, prismGeo, facedQuad } from "../blockout/geo.mts";
 import { STAGE, STAGE_H, STAGE_FOOT } from "../../src/engine/stage.ts";
 import { EL, CAR, COP, COP_FACE, CAR_BUTTONS, CALL, LANDING_INDICATOR, CAR_INDICATOR } from "../../src/engine/elevators-geom.ts";
-import { band, boltHead, cap, cord, loft, oriented, plate, placed, rectPath, roundedLoop, softBox, sweep, tubePath, turned as lathe, warped } from "./soft.mts";
+import { band, boltHead, cap, cord, loft, oriented, plate, placed, rectPath, roundedLoop, softBox, type SoftBox, sweep, tubePath, turned as lathe, warped } from "./soft.mts";
 import { importedGeo } from "./imported.mts";
 import { POSTERS } from "./posters.mts";
 import { BRANDS, type Brand, type Kitchen, fasciaSvg, signSvg, menuSvg, counterSvg, vacantFasciaSvg, vacantPaperSvg, sodaSvg, SIGN_PX, PAPER_PX, FASCIA_PX, PROMOS } from "./restaurants.mts";
 import { MEMO, MEMO_SIZE } from "./memo.mts";
 import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-signs.mts";
+import { STORE_BRANDS, STORE_PROMOS, STORE_BOX_UV, PROMO_STORE_PX, RENT_PX, type StoreBrand, type Trade, storeFasciaSvg, storeVacantFasciaSvg, eyeChartSvg, rentSvg, multitiendaSvg } from "./stores.mts";
 
 export interface Piece {
   /** Geometry by material name (see scripts/blockout/palette.mts), or by part name for a `textured` part. */
@@ -42,6 +43,12 @@ export interface Piece {
   refine?: number;
   /** The far version's error, meters (default 0.01, see scripts/build-props.mts). Large pieces seen mostly from afar can take more. */
   farError?: number;
+  /** Its share of the game's LOD distance (default 1): a store's fit-out, dense small stock seen through glass, goes
+   *  to its far version at half the distance, so a hall of stores does not draw every shelf in it. */
+  lod?: number;
+  /** How far it is drawn at most, meters (default: as far as the fog). What is only seen through a shop's dark glass
+   *  is not worth drawing from across the mall: every unit within the fog would be drawn, walls or not. */
+  draw?: number;
   /** The piece without its fine details (see fine()), by material: when set, the far version is simplified from
    *  this instead of from `parts`. For large pieces seen mostly from afar, where small parts would cost most of it. */
   coarse?: Record<string, Geo>;
@@ -399,116 +406,6 @@ function run(profile: [number, number][], z0: number, z1: number, inside: [numbe
   return loft(profile.map(([x, y]): V3[] => [[x, y, z0], [x, y, z1]]), false, [inside[0], inside[1], (z0 + z1) / 2]);
 }
 
-/** What every bay has, open or shut: two pilasters with plinths and capitals, the bulkhead with its cornice and
- *  soffit lights, and an unlit sign box on it. */
-function shopfrontShell(piece: Piece) {
-  const { hx, hz, top, head, open } = SF;
-  for (const s of [-1, 1]) {
-    const z0 = Math.min(s * open, s * (hz - 0.03));
-    const z1 = Math.max(s * open, s * (hz - 0.03));
-    const cz = (z0 + z1) / 2;
-    const half = (z1 - z0) / 2;
-    part(piece, "shop_paint", softBox(-hx, hx, 0.12, head, z0, z1, { r: 0.015, e: 0.01, steps: 2, corner: 2 })); // the pilaster
-    // two raised reeds up its face, a capital (a fillet, a cove and a lip) under the bulkhead, a dark plinth
-    for (const dz of [-0.045, 0.045]) fine(piece, "shop_paint", tubePath([[hx, 0.3, cz + dz], [hx, head - 0.25, cz + dz]], 0.006, 0.006, 6, 1));
-    for (const y of [0.3, head - 0.25]) fine(piece, "shop_paint", band(0, cz, hx, half, 0.015, cord(0.001, y, 0.008, 4), 2)); // the reeds' end beads
-    part(piece, "shop_paint", band(0, cz, hx, half, 0.015, [[0, head - 0.14], [0.006, head - 0.135], [0.008, head - 0.12], [0.014, head - 0.1], [0.022, head - 0.07], [0.026, head - 0.04], [0.027, head - 0.01], [0.027, head]], 2));
-    part(piece, "steel", band(0, cz, hx, half, 0.015, [[0, 0.135], [0.012, 0.13], [0.016, 0.12], [0.016, 0.015], [0.012, 0.004], [0.008, 0]], 2));
-  }
-  // the bulkhead: a painted panel over the whole bay, a cornice along its top edge and a bead along its foot
-  part(piece, "shop_paint", softBox(-hx, hx + 0.02, head, top, -hz, hz, { r: 0.012, e: 0.012, steps: 2, corner: 2 }));
-  const f = hx + 0.02;
-  part(piece, "shop_paint", run([[f, top - 0.09], [f + 0.012, top - 0.085], [f + 0.02, top - 0.07], [f + 0.03, top - 0.05], [f + 0.036, top - 0.03], [f + 0.036, top - 0.012], [f + 0.03, top - 0.005], [f, top - 0.005]], -hz, hz, [hx, top - 0.05]));
-  fine(piece, "shop_paint", run(cord(f, head + 0.02, 0.009).map(([o, y]): [number, number] => [o, y]), -hz, hz, [hx, head + 0.02]));
-  // two downlights in the soffit (off): a trim ring and a dark lens
-  for (const z of [-1.1, 1.1]) {
-    fine(piece, "alu", oriented(lathe(0, 0, [[0, 0], [0.075, 0], [0.078, 0.004], [0.07, 0.008], [0.05, 0.008], [0, 0.002]], 16), [0, -1, 0], [hx - 0.09, head, z]));
-    fine(piece, "lamp", oriented(lathe(0, 0, [[0, 0.003], [0.05, 0.003], [0.05, 0.0035], [0, 0.0035]], 16), [0, -1, 0], [hx - 0.09, head, z]));
-  }
-  // the sign box: an aluminium tray standing off the bulkhead, its acrylic face set in, screws round the rim
-  const sx = f + 0.012;
-  part(piece, "alu", softBox(f - 0.01, sx + 0.1, head + 0.13, top - 0.16, -1.4, 1.4, { r: 0.03, e: 0.018, steps: 2, corner: 2 }));
-  part(piece, "sign", softBox(sx + 0.09, sx + 0.106, head + 0.17, top - 0.2, -1.36, 1.36, { r: 0.02, e: 0.006, steps: 1, corner: 2 }));
-  for (const z of [-1.38, 1.38]) for (const y of [head + 0.15, top - 0.18]) fine(piece, "steel", oriented(boltHead(0.005, false), [1, 0, 0], [sx + 0.1, y, z]));
-}
-
-/** A shop front with its glass: a red kick plate under two fixed panes, a glass door between aluminium mullions
- *  (pull handles, floor lock, pivots), and the dark shop behind with a window plinth, two dress forms and a shelf. */
-function shopfrontGlass(): Piece {
-  const { hx, hz, top, head, open } = SF;
-  const piece: Piece = { parts: {}, collider: { hx, hz, h: top }, radius: hz, wall: true, front: true, refine: 0.5, farError: 0.06, coarse: {} };
-  shopfrontShell(piece);
-  const gx = 0.12; // the glass line
-  const fx0 = 0.06; // the frame's back and front
-  const fx1 = 0.19;
-  const jamb = open - 0.06;
-  const frame = { r: 0.01, e: 0.008, steps: 2, corner: 2 };
-  const mullions: [number, number][] = [[-open, -jamb], [0.19, 0.25], [1.25, 1.31], [jamb, open]];
-  for (const [z0, z1] of mullions) part(piece, "alu", softBox(fx0, fx1, 0, head - 0.15, z0, z1, frame));
-  part(piece, "alu", softBox(fx0, fx1, head - 0.15, head, -open, open, frame)); // the head
-  // the fixed panes: kick plate, sill, glass in a rubber gasket
-  for (const [z0, z1] of [[-jamb, 0.19], [1.31, jamb]]) {
-    part(piece, "kick", softBox(fx0 + 0.01, fx1 - 0.01, 0, 0.36, z0, z1, { r: 0.006, e: 0.006, steps: 1, corner: 2 }));
-    part(piece, "alu", softBox(fx0, fx1 + 0.012, 0.36, 0.42, z0, z1, frame));
-    fine(piece, "alu", run(cord(fx1 + 0.012, 0.39, 0.012), z0, z1, [fx1, 0.39])); // a rounded nosing on the sill
-    part(piece, "shop_glass", softBox(gx - 0.004, gx + 0.004, 0.42, head - 0.15, z0, z1, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
-    const cz = (z0 + z1) / 2;
-    const hv = (head - 0.15 - 0.42) / 2;
-    for (const sideX of [1, -1]) fine(piece, "steel", sweep(rectPath([gx + sideX * 0.004, 0.42 + hv, cz], [0, 1, 0], [0, 0, 1], hv - 0.008, (z1 - z0) / 2 - 0.008, 0.006, 1), [sideX, 0, 0], [[-0.004, 0], [-0.002, 0.003], [0.002, 0.003], [0.004, 0]]));
-  }
-  // the door, shut: aluminium stiles and rails round a pane, a pull handle on each face by the lock stile
-  const [d0, d1] = [0.25, 1.25];
-  const leaf = { r: 0.008, e: 0.006, steps: 2, corner: 2 };
-  part(piece, "alu", softBox(0.095, 0.155, 0.01, head - 0.17, d0 + 0.005, d0 + 0.09, leaf));
-  part(piece, "alu", softBox(0.095, 0.155, 0.01, head - 0.17, d1 - 0.09, d1 - 0.005, leaf));
-  part(piece, "alu", softBox(0.095, 0.155, head - 0.27, head - 0.17, d0 + 0.005, d1 - 0.005, leaf));
-  part(piece, "alu", softBox(0.095, 0.155, 0.01, 0.24, d0 + 0.005, d1 - 0.005, leaf));
-  part(piece, "shop_glass", softBox(gx - 0.004, gx + 0.004, 0.24, head - 0.27, d0 + 0.09, d1 - 0.09, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
-  const hz0 = d0 + 0.17;
-  for (const side of [1, -1]) {
-    const face = side > 0 ? 0.155 : 0.095;
-    const bar = face + side * 0.065;
-    fine(piece, "chrome", tubePath([[bar, 0.82, hz0], [bar + side * 0.004, 1.1, hz0], [bar, 1.38, hz0]], 0.016, 0.016, 10, 3));
-    for (const y of [0.88, 1.32]) {
-      fine(piece, "chrome", tubePath([[face, y, hz0], [bar, y, hz0]], 0.009, 0.009, 8, 1)); // a standoff
-      fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.02, 0], [0.02, 0.003], [0.013, 0.006], [0, 0.006]], 12), [side, 0, 0], [face, y, hz0])); // its rose
-    }
-    fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.012, 0], [0.012, 0.002], [0, 0.01]], 8), [0, side, 0], [bar, side > 0 ? 1.38 + 0.016 : 0.82 - 0.016, hz0])); // the bar's end caps
-  }
-  // the floor lock in the bottom rail: a plate and a key cylinder
-  fine(piece, "chrome", oriented(softBox(-0.03, 0.03, 0, 0.003, -0.022, 0.022, { r: 0.008, e: 0.0015, steps: 1, corner: 2 }), [1, 0, 0], [0.155, 0.12, d0 + 0.3]));
-  fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.013, 0], [0.013, 0.008], [0.011, 0.011], [0, 0.011]], 12), [1, 0, 0], [0.155, 0.12, d0 + 0.3]));
-  fine(piece, "steel", oriented(softBox(-0.0015, 0.0015, 0, 0.0115, -0.005, 0.005, { r: 0.001, e: 0.0005, steps: 1, corner: 1 }), [1, 0, 0], [0.155, 0.12, d0 + 0.3]));
-  // the pivots, top and bottom of the hinge stile
-  for (const [y, n] of [[0.01, -1], [head - 0.17, 1]] as const) fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.025, 0], [0.025, 0.012], [0.018, 0.018], [0, 0.018]], 12), [0, n, 0], [0.125, y, d1 - 0.05]));
-  // behind the glass: the shop's dark, a slatwall on its back wall, a window plinth with two dress forms, a shelf
-  part(piece, "interior", softBox(-hx, -hx + 0.02, 0, head, -open, open, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
-  for (let y = 0.7; y < head - 0.2; y += 0.24) {
-    fine(piece, "alu", run([[-hx + 0.02, y], [-hx + 0.032, y + 0.002], [-hx + 0.034, y + 0.012], [-hx + 0.032, y + 0.02], [-hx + 0.02, y + 0.022]], -jamb + 0.05, 0.1, [-hx, y + 0.011]));
-    fine(piece, "alu", run([[-hx + 0.02, y], [-hx + 0.032, y + 0.002], [-hx + 0.034, y + 0.012], [-hx + 0.032, y + 0.02], [-hx + 0.02, y + 0.022]], 1.4, jamb - 0.05, [-hx, y + 0.011]));
-  }
-  part(piece, "sign", softBox(-hx + 0.02, gx - 0.04, 0, 0.4, -jamb + 0.03, 0.15, { r: 0.02, e: 0.015, steps: 2, corner: 2 })); // the window plinth
-  fine(piece, "steel", band((-hx + 0.02 + gx - 0.04) / 2, (-jamb + 0.03 + 0.15) / 2, (gx - 0.04 + hx - 0.02) / 2, (0.15 + jamb - 0.03) / 2, 0.02, [[0, 0.03], [0.004, 0.028], [0.004, 0.002], [0, 0]], 2)); // its scuffed base
-  for (const z of [-1.4, -0.55]) {
-    // a dress form: a weighted foot, a pole, a torso (flatter front to back than side to side) and a turned cap
-    const fx = (-hx + gx) / 2 - 0.02;
-    part(piece, "steel", lathe(fx, z, [[0, 0.4], [0.11, 0.4], [0.115, 0.41], [0.1, 0.43], [0.03, 0.44], [0.012, 0.46], [0, 0.46]], 16));
-    part(piece, "chrome", lathe(fx, z, [[0.009, 0.46], [0.009, 1.07], [0, 1.07]], 8));
-    const torso = lathe(0, 0, [[0, 1.05], [0.085, 1.06], [0.125, 1.12], [0.13, 1.2], [0.115, 1.3], [0.1, 1.38], [0.112, 1.46], [0.135, 1.55], [0.14, 1.62], [0.12, 1.69], [0.06, 1.74], [0.035, 1.76], [0.033, 1.82], [0.04, 1.84], [0, 1.85]], 20);
-    part(piece, "sign", warped(torso, ([x, y, zz]) => [fx + x * 0.72, y, z + zz * 1.08]));
-    fine(piece, "steel", lathe(fx, z, [[0, 1.85], [0.03, 1.85], [0.032, 1.86], [0.02, 1.875], [0.006, 1.88], [0, 1.9]], 10)); // the cap
-  }
-  // a wall shelf behind the right pane, on two brackets, with folded stock on it
-  part(piece, "alu", softBox(-hx + 0.02, 0.02, 1.12, 1.145, 1.38, jamb - 0.04, { r: 0.006, e: 0.006, steps: 1, corner: 2 }));
-  for (const z of [1.45, jamb - 0.1]) fine(piece, "steel", softBox(-hx + 0.02, -0.02, 0.96, 1.12, z - 0.008, z + 0.008, { r: 0.004, e: 0.003, steps: 1, corner: 1 }));
-  const rnd = rng(31);
-  for (let z = 1.42; z < jamb - 0.16; z += 0.13) {
-    const h = 0.04 + rnd() * 0.05;
-    fine(piece, rnd() < 0.5 ? "sign" : "kick", softBox(-hx + 0.04, -0.03 - rnd() * 0.04, 1.145, 1.145 + h, z, z + 0.1, { r: 0.008, e: 0.012, steps: 2, corner: 2, crown: 0.004 }));
-  }
-  return piece;
-}
-
 // The shutter is Poly Haven's "rollershutter_door" (CC0, clean copy; scripts/kit/import-polyhaven.mts), 1.08 m
 // wide and 2.4 m tall: a flat curtain between 5 cm guides with its hood box on top, the slats in its normal map. It
 // is fitted to the opening by stretching the curtain and hood along the slats (where the stretch does not show)
@@ -538,24 +435,6 @@ function fittedShutter(open = SF.open, head = SF.head, at = SF.hx - 0.3): Geo {
   }
   g.idx = SHUTTER.idx.slice();
   return g;
-}
-
-/** A shop front shut for the night: the same pilasters and bulkhead, the roller shutter down, padlocked to the floor. */
-function shopfrontShutter(): Piece {
-  const { hx, hz, top } = SF;
-  const piece: Piece = { parts: {}, collider: { hx, hz, h: top }, radius: hz, wall: true, front: true, refine: 0.5, farError: 0.06, coarse: {}, textured: { shutter: SHUTTER_FILE } };
-  shopfrontShell(piece);
-  piece.parts.shutter = fittedShutter();
-  // two padlocks holding the bottom bar to staples in the floor
-  for (const z of [-1.3, 1.3]) {
-    const x = 0.03;
-    fine(piece, "steel", softBox(x - 0.03, x + 0.05, 0, 0.012, z - 0.045, z + 0.045, { r: 0.01, e: 0.004, steps: 1, corner: 2 })); // the floor plate
-    for (const dz of [-0.03, 0.03]) fine(piece, "steel", oriented(boltHead(0.006), [0, 1, 0], [x + 0.03, 0.012, z + dz]));
-    fine(piece, "steel", tubePath([[x + 0.01, 0.012, z - 0.022], [x + 0.03, 0.06, z - 0.018], [x + 0.03, 0.06, z + 0.018], [x + 0.01, 0.012, z + 0.022]], 0.006, 0.006, 6, 3)); // the staple
-    fine(piece, "chrome", tubePath([[x + 0.03, 0.04, z - 0.012], [x + 0.03, 0.085, z - 0.012], [x + 0.03, 0.095, z], [x + 0.03, 0.085, z + 0.012], [x + 0.03, 0.06, z + 0.012]], 0.0045, 0.0045, 6, 4)); // the shackle
-    fine(piece, "kick", softBox(x + 0.012, x + 0.048, 0.0, 0.045, z - 0.024, z + 0.024, { r: 0.008, e: 0.006, steps: 2, corner: 2 })); // the lock's body
-  }
-  return piece;
 }
 
 // ---- the food court's restaurants -----------------------------------------------------------------------
@@ -1679,6 +1558,7 @@ function wallColumn(open: number, R = WC.r, angles = true): Piece {
 // ones, and a big ring whose middle rises into a cove (lit in the day; off for the night). Between them the smooth
 // ceiling is dotted with small downlights (ceiling_downlight). They hang from the food courts' 4.2 m ceiling: overhead pieces.
 const CEIL = 4.2; // FOODCOURT_CEIL_H in scripts/blockout/config.mts
+const FC_CEIL = CEIL;
 
 /** A flat ring (an annulus, or a disc when rIn is 0) at height y, facing down or up. */
 function flatRing(rIn: number, rOut: number, y: number, down: boolean, sides = 64): Geo {
@@ -1709,8 +1589,10 @@ const DISCS: Record<DiscStyle, { r: number; drop: number; t: number; face: strin
   cove: { r: 2.1, drop: 0.15, t: 0.2, face: "disc_white", under: "disc_white", inner: 1.3 },
 };
 
-function ceilingDisc(style: DiscStyle): Piece {
-  const { r: R, drop, t, face, under, inner } = DISCS[style];
+/** A disc hung from a ceiling `CEIL` high (the food court's, or a hall's), `scale` its size and drop. */
+function ceilingDisc(style: DiscStyle, CEIL = FC_CEIL, scale = 1): Piece {
+  const { face, under } = DISCS[style];
+  const [R, drop, t, inner] = [DISCS[style].r * scale, DISCS[style].drop * scale, DISCS[style].t, DISCS[style].inner && DISCS[style].inner! * scale];
   const top = CEIL - drop;
   const bottom = top - t;
   const piece: Piece = { parts: {}, collider: { hx: R, hz: R, h: CEIL }, radius: R, overhead: true, refine: 0.6, farError: 0.03, coarse: {} };
@@ -2950,6 +2832,1031 @@ function elevatorCar(): Piece {
 }
 const vsub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
+// ---- the stores ---------------------------------------------------------------------------------------------------
+
+// One store per bay along the halls' shop blocks (docs/floorplans/props.json: an inset "fronts" rule that cycles the
+// brands, so each turns up about as often and two neighbours never match): a unit 4.5 m wide and 2.5 m deep standing
+// in the block, its face on the block's wall line, as the food court's restaurants do (scripts/blockout/fronts.mts
+// leaves the wall open there). From the photos of the real halls (reference/photos/hall_*): narrow units behind
+// full-height glass in thin aluminium frames, a painted bulkhead over the front carrying the sign (a printed band,
+// letters, or a lightbox), and the shop packed behind the glass: phone accessories on every hall, small boutiques with
+// mannequins, kids' clothes, shoes, opticians, jewellers behind 90s dark wood fronts, toys and plush, perfume, phone
+// repair, bags. At night some are shut behind their roller shutters, and a few units stand empty behind frosted panels.
+//
+// A unit is drawn as up to five pieces at the same place, so what they share is downloaded and drawn once: the shell
+// (store_shell: floor, partitions, back wall with its staff door, the ceiling, the bulkhead), the front
+// (store_front_glass_l/_r, store_front_wood, store_front_shutter, store_front_frosted), the fit-out of its trade
+// (store_fit_<trade>: shelving, cases, rails, stock; not behind a shutter), a window poster (store_promo_<poster>_<side>)
+// and the brand's own piece (store_<brand>: its fascia picture and sign), which the "fronts" rule places: the others
+// come with it (Piece.with). Brands and artwork: ./stores.mts. Back at local -x (inside the block), the hall at +x.
+const SU = { hx: 1.25, hz: 2.25, top: 3.499, head: 2.75, ceil: 3.0, wall: 0.05, bulk: 0.35 };
+const SU_IZ = SU.hz - 0.004 - SU.wall; // the partitions' inner faces
+const SU_GX = SU.hx - 0.075; // the glass line
+const SU_BACK = -SU.hx + 0.03; // the back wall's face
+const SU_DOOR = { z: SU_IZ - 0.62, w: 0.86, h: 2.1 }; // the staff door in the back wall (fit-outs keep clear of it)
+const SU_FREE = SU_DOOR.z - SU_DOOR.w / 2 - 0.12; // the back wall is free for shelving from -SU_IZ to here
+const storeCompanion = (): Piece => ({ parts: {}, collider: { hx: SU.hx, hz: SU.hz, h: SU.top }, radius: SU.hz, wall: true, companion: true, refine: 0.6, farError: 0.05, coarse: {} });
+const TINY = { r: 0.003, e: 0.003, steps: 1, corner: 1 };
+const SMALL = { r: 0.008, e: 0.006, steps: 1, corner: 2 };
+const FRAME = { r: 0.01, e: 0.008, steps: 2, corner: 2 };
+/** A merchandise box: few triangles, a soft edge (there are hundreds of them; left out of the far version). */
+// stock: square in plan, the top edge eased, flat on its shelf: 32 triangles (a rounded one is 80, and a shop holds
+// hundreds; at this size, behind glass, nobody sees the corners)
+const STOCK = { r: 0.004, e: 0.004, steps: 1, corner: 0, flatBottom: true };
+// a folded garment in a stack: only the top one of a stack gets the soft crown (the rest are hidden under it)
+const FOLD = (top: boolean): SoftBox => ({ r: 0.012, e: 0.012, steps: 1, corner: 1, flatBottom: true, crown: top ? 0.006 : 0 });
+const item = (piece: Piece, m: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => fine(piece, m, softBox(x0, x1, y0, y1, z0, z1, STOCK));
+const pick = <T,>(r: () => number, a: T[]): T => a[Math.floor(r() * a.length) % a.length];
+const strHash = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483647, 7);
+
+// The walls of a unit, for laying out what stands against them: u runs along the wall, v out from it, y up.
+// back: the back wall (u = z); left: the +z partition (u = x); right: the -z partition (u = x).
+type WallSide = "back" | "left" | "right";
+const wallBox = (side: WallSide, u0: number, u1: number, v0: number, v1: number, y0: number, y1: number): [number, number, number, number, number, number] =>
+  side === "back" ? [SU_BACK + v0, SU_BACK + v1, y0, y1, u0, u1] : side === "left" ? [u0, u1, y0, y1, SU_IZ - v1, SU_IZ - v0] : [u0, u1, y0, y1, -SU_IZ + v0, -SU_IZ + v1];
+const wallPt = (side: WallSide, u: number, v: number, y: number): V3 => (side === "back" ? [SU_BACK + v, y, u] : side === "left" ? [u, y, SU_IZ - v] : [u, y, -SU_IZ + v]);
+/** The yaw (placed()) that turns a thing built facing +x to face out from a wall into the shop. */
+const sideYaw = (side: WallSide) => (side === "back" ? 0 : side === "left" ? Math.PI / 2 : -Math.PI / 2);
+const wallN = (side: WallSide): V3 => (side === "back" ? [1, 0, 0] : side === "left" ? [0, 0, -1] : [0, 0, 1]);
+const wpart = (piece: Piece, m: string, side: WallSide, u0: number, u1: number, v0: number, v1: number, y0: number, y1: number, o = SMALL) => part(piece, m, softBox(...wallBox(side, u0, u1, v0, v1, y0, y1), o));
+const wfine = (piece: Piece, m: string, side: WallSide, u0: number, u1: number, v0: number, v1: number, y0: number, y1: number, o: SoftBox = STOCK) => fine(piece, m, softBox(...wallBox(side, u0, u1, v0, v1, y0, y1), o));
+
+/** What every unit has, open or shut: the floor, the partitions (painted, a skirting, a steel guard on the front
+ *  edge), the back wall with the staff door, a suspended ceiling of tiles with downlights and an AC grille (off), and
+ *  the bulkhead over the front (the brand's picture goes on its face). */
+function storeShell(): Piece {
+  const piece = storeCompanion();
+  piece.draw = 35; // the room behind the front; its bulkhead is a band among the signs from further off
+  const { hx, hz, top, head, ceil, bulk } = SU;
+  const iz = SU_IZ;
+  const lim = hz - 0.001;
+  part(piece, "store_floor", softBox(-hx, hx, 0, 0.012, -lim, lim, TINY));
+  for (const s of [-1, 1]) {
+    const [z0, z1] = [s * (hz - 0.004), s * iz].sort((a, c) => a - c);
+    part(piece, "store_wall", softBox(-hx, hx - 0.01, 0.012, ceil + 0.01, z0, z1, { r: 0.006, e: 0.006, steps: 1, corner: 2 }));
+    const inner = s > 0 ? z0 : z1;
+    const [k0, k1] = [inner, inner - s * 0.012].sort((a, c) => a - c);
+    fine(piece, "shop_paint", softBox(-hx + 0.03, hx - 0.14, 0.012, 0.1, k0, k1, TINY)); // the skirting
+    part(piece, "brushed", softBox(hx - 0.045, hx + 0.003, 0.012, head, Math.max(-lim, z0 - 0.004), Math.min(lim, z1 + 0.004), { r: 0.005, e: 0.004, steps: 2, corner: 2 })); // the corner guard
+    for (let y = 0.3; y < head - 0.1; y += 0.45) fine(piece, "steel", oriented(boltHead(0.004, false), [1, 0, 0], [hx + 0.003, y, (z0 + z1) / 2]));
+  }
+  part(piece, "store_wall", softBox(-hx, SU_BACK, 0.012, ceil + 0.01, -iz, iz, TINY)); // the back wall
+  fine(piece, "shop_paint", softBox(SU_BACK, SU_BACK + 0.012, 0.012, 0.1, -iz, iz, TINY));
+  // the suspended ceiling: tiles in a T-bar grid, two downlights and the AC's return grille
+  part(piece, "store_ceil", softBox(SU_BACK, hx - bulk, ceil, ceil + 0.01, -iz, iz, TINY));
+  for (let x = SU_BACK + 0.6; x < hx - bulk - 0.05; x += 0.6) fine(piece, "alu", softBox(x - 0.012, x + 0.012, ceil - 0.008, ceil, -iz, iz, TINY));
+  for (let z = -1.8; z <= 1.81; z += 0.6) fine(piece, "alu", softBox(SU_BACK, hx - bulk, ceil - 0.008, ceil, z - 0.012, z + 0.012, TINY));
+  for (const z of [-1.2, 1.2]) downlight(piece, -0.1, ceil - 0.002, z);
+  part(piece, "alu", softBox(-0.9, -0.3, ceil - 0.02, ceil, -0.3, 0.3, { r: 0.01, e: 0.006, steps: 1, corner: 2 }));
+  for (let x = -0.86; x < -0.33; x += 0.04) fine(piece, "steel", softBox(x, x + 0.012, ceil - 0.024, ceil - 0.02, -0.26, 0.26, TINY));
+  // the bulkhead over the front: a painted box from the front's head up to the hall's ceiling, its face the band, a
+  // cornice along its top, an aluminium bead at its foot, its back closing off the ceiling's plenum
+  part(piece, "shop_paint", run([[hx - bulk, head], [hx - 0.01, head], [hx, head + 0.01], [hx, top - 0.01], [hx - 0.01, top], [hx - bulk, top]], -hz, hz, [hx - bulk / 2, (head + top) / 2]));
+  part(piece, "shop_paint", softBox(hx - bulk - 0.02, hx - bulk, head, top, -iz, iz, TINY));
+  part(piece, "shop_paint", run([[hx, top - 0.07], [hx + 0.012, top - 0.065], [hx + 0.02, top - 0.05], [hx + 0.028, top - 0.03], [hx + 0.03, top - 0.012], [hx, top - 0.004]], -hz, hz, [hx - 0.05, top - 0.04]));
+  part(piece, "alu", run(cord(hx, head + 0.02, 0.012), -hz, hz, [hx - 0.02, head + 0.02]));
+  for (const z of [-1.3, 0, 1.3]) downlight(piece, hx - bulk / 2, head - 0.002, z);
+  // the staff door to the store room: a steel frame, a painted leaf, a lever, a kick plate and a closer
+  const { z: dz, w: dw, h: dh } = SU_DOOR;
+  const x = SU_BACK;
+  for (const s of [-1, 1]) part(piece, "steel", softBox(x, x + 0.03, 0.012, dh + 0.05, dz + s * (dw / 2) - 0.03, dz + s * (dw / 2) + 0.03, FRAME));
+  part(piece, "steel", softBox(x, x + 0.03, dh, dh + 0.06, dz - dw / 2 - 0.03, dz + dw / 2 + 0.03, FRAME));
+  part(piece, "store_door", softBox(x, x + 0.022, 0.015, dh, dz - dw / 2 + 0.005, dz + dw / 2 - 0.005, { r: 0.006, e: 0.005, steps: 2, corner: 2 }));
+  fine(piece, "brushed", softBox(x + 0.022, x + 0.025, 0.02, 0.25, dz - dw / 2 + 0.03, dz + dw / 2 - 0.03, TINY));
+  const lz = dz - dw / 2 + 0.08;
+  fine(piece, "chrome", softBox(x + 0.022, x + 0.028, 0.95, 1.15, lz - 0.02, lz + 0.02, { r: 0.008, e: 0.003, steps: 1, corner: 2 }));
+  fine(piece, "chrome", tubePath([[x + 0.04, 1.05, lz], [x + 0.06, 1.05, lz + 0.01], [x + 0.06, 1.05, lz + 0.13]], 0.009, 0.009, 8, 3));
+  fine(piece, "steel", softBox(x + 0.022, x + 0.07, dh - 0.12, dh - 0.06, dz + dw / 2 - 0.4, dz + dw / 2 - 0.06, { r: 0.01, e: 0.006, steps: 2, corner: 2 })); // the closer
+  return piece;
+}
+
+/** A door of glass in aluminium stiles and rails, its face toward +x at fx1 (back at fx0), from z0 to z1, `top` high,
+ *  with a pull handle on each face by the lock stile (at z0 or z1, `lock`), a floor lock and its pivots. */
+function glassDoor(piece: Piece, fx0: number, fx1: number, z0: number, z1: number, top: number, lock: 1 | -1) {
+  const leaf = { r: 0.008, e: 0.006, steps: 2, corner: 2 };
+  const gx = (fx0 + fx1) / 2;
+  part(piece, "alu", softBox(fx0, fx1, 0.015, top, z0 + 0.005, z0 + 0.09, leaf));
+  part(piece, "alu", softBox(fx0, fx1, 0.015, top, z1 - 0.09, z1 - 0.005, leaf));
+  part(piece, "alu", softBox(fx0, fx1, top - 0.1, top, z0 + 0.005, z1 - 0.005, leaf));
+  part(piece, "alu", softBox(fx0, fx1, 0.015, 0.24, z0 + 0.005, z1 - 0.005, leaf));
+  part(piece, "shop_glass", softBox(gx - 0.004, gx + 0.004, 0.24, top - 0.1, z0 + 0.09, z1 - 0.09, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  const hz0 = lock > 0 ? z1 - 0.17 : z0 + 0.17;
+  for (const side of [1, -1]) {
+    const face = side > 0 ? fx1 : fx0;
+    const bar = face + side * 0.06;
+    fine(piece, "chrome", tubePath([[bar, 0.85, hz0], [bar + side * 0.004, 1.1, hz0], [bar, 1.35, hz0]], 0.015, 0.015, 10, 3));
+    for (const y of [0.9, 1.3]) {
+      fine(piece, "chrome", tubePath([[face, y, hz0], [bar, y, hz0]], 0.008, 0.008, 8, 1));
+      fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.02, 0], [0.02, 0.003], [0.013, 0.006], [0, 0.006]], 12), [side, 0, 0], [face, y, hz0]));
+    }
+  }
+  const lz = lock > 0 ? z1 - 0.3 : z0 + 0.3;
+  fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.013, 0], [0.013, 0.008], [0.011, 0.011], [0, 0.011]], 12), [1, 0, 0], [fx1, 0.12, lz])); // the floor lock's cylinder
+  const pz = lock > 0 ? z0 + 0.05 : z1 - 0.05;
+  for (const [y, n] of [[0.015, -1], [top, 1]] as const) fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.024, 0], [0.024, 0.01], [0.017, 0.016], [0, 0.016]], 12), [0, n, 0], [gx, y, pz]));
+}
+
+/** The glass front: an aluminium storefront (a bottom rail, a head, jambs, a mullion) round two fixed panes and a
+ *  glass door at one end (`door`: +z or -z), the panes set in grey gaskets, a doormat inside the door. */
+function storeFrontGlass(door: 1 | -1): Piece {
+  const piece = storeCompanion();
+  const { head } = SU;
+  const iz = SU_IZ;
+  const [f0, f1] = [SU_GX - 0.055, SU_GX + 0.055];
+  const gx = SU_GX;
+  part(piece, "alu", softBox(f0, f1 + 0.01, 0.012, 0.11, -iz, iz, FRAME));
+  part(piece, "alu", softBox(f0, f1, head - 0.1, head, -iz, iz, FRAME));
+  fine(piece, "alu", run(cord(f1 + 0.01, 0.08, 0.01), -iz, iz, [f1, 0.08])); // the sill's nosing
+  const jamb = iz - 0.06;
+  for (const s of [-1, 1]) part(piece, "alu", softBox(f0, f1, 0.11, head - 0.1, s > 0 ? jamb : -iz, s > 0 ? iz : -jamb, FRAME));
+  const [d0, d1] = door > 0 ? [jamb - 1.0, jamb] : [-jamb, -jamb + 1.0];
+  const mull = door > 0 ? d0 - 0.06 : d1; // the mullion beside the door
+  part(piece, "alu", softBox(f0, f1, 0.11, head - 0.1, mull, mull + 0.06, FRAME));
+  const [p0, p1] = door > 0 ? [-jamb, mull] : [mull + 0.06, jamb];
+  const mid = (p0 + p1) / 2;
+  part(piece, "alu", softBox(f0, f1, 0.11, head - 0.1, mid - 0.03, mid + 0.03, FRAME));
+  for (const [z0, z1] of [[p0, mid - 0.03], [mid + 0.03, p1]]) {
+    part(piece, "shop_glass", softBox(gx - 0.005, gx + 0.005, 0.11, head - 0.1, z0, z1, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+    const hv = (head - 0.21) / 2;
+    for (const sx of [1, -1]) fine(piece, "steel", sweep(rectPath([gx + sx * 0.005, 0.11 + hv, (z0 + z1) / 2], [0, 1, 0], [0, 0, 1], hv - 0.006, (z1 - z0) / 2 - 0.006, 0.004, 1), [sx, 0, 0], [[-0.004, 0], [-0.002, 0.003], [0.002, 0.003], [0.004, 0]]));
+  }
+  // the door's head carries a closer and the transom bar; the door itself, shut
+  glassDoor(piece, gx - 0.03, gx + 0.03, d0, d1, head - 0.12, door > 0 ? -1 : 1);
+  fine(piece, "alu", softBox(f0 - 0.06, f0, head - 0.2, head - 0.12, door > 0 ? d0 + 0.1 : d1 - 0.45, door > 0 ? d0 + 0.45 : d1 - 0.1, { r: 0.01, e: 0.006, steps: 2, corner: 2 }));
+  // a doormat inside the door
+  fine(piece, "car_rubber", softBox(gx - 0.95, gx - 0.12, 0.012, 0.024, d0 + 0.1, d1 - 0.1, { r: 0.03, e: 0.006, steps: 1, corner: 2 }));
+  return piece;
+}
+
+/** The 90s front (hall_entrance-to-atrium-east: the carved dark wood beside the optician; the wood kiosk): varnished
+ *  mahogany. A base of raised panels under a moulded sill, posts up to a transom with a dentil course, glass between
+ *  them in wood beads, and a panelled door in the middle with a glazed upper half under an arch, carved rosettes, a
+ *  brass handle and escutcheon; a crown moulding under the bulkhead. */
+function storeFrontWood(): Piece {
+  const piece = storeCompanion();
+  const { head } = SU;
+  const iz = SU_IZ;
+  const [f0, f1] = [SU_GX - 0.07, SU_GX + 0.06];
+  const gx = SU_GX - 0.005;
+  const baseH = 0.62;
+  const tr = head - 0.24; // the transom's foot
+  const dw = 1.0;
+  const posts = [-iz, -iz + 1.32, -dw / 2 - 0.1, dw / 2, iz - 1.42]; // each post 0.1 wide, from its start
+  for (const z of posts) part(piece, "wood_dark", softBox(f0, f1 + 0.01, 0.012, tr, z, z + 0.1, FRAME));
+  part(piece, "wood_dark", softBox(f0, f1 + 0.01, 0.012, tr, iz - 0.1, iz, FRAME)); // the last post, at the far end
+  // the transom across the top, with its dentils, and the crown under the bulkhead
+  part(piece, "wood_dark", softBox(f0, f1 + 0.01, tr, head, -iz, iz, FRAME));
+  for (let z = -iz + 0.04; z < iz - 0.05; z += 0.07) fine(piece, "wood_dark", softBox(f1 + 0.01, f1 + 0.03, tr + 0.04, tr + 0.08, z, z + 0.04, TINY));
+  part(piece, "wood_dark", run([[f1 + 0.01, head - 0.1], [f1 + 0.03, head - 0.09], [f1 + 0.05, head - 0.06], [f1 + 0.06, head - 0.02], [f1 + 0.06, head], [f1 + 0.01, head]], -iz, iz, [f0, head - 0.05]));
+  // the bays either side of the door: a panelled base, a moulded sill, the glass
+  const bays: [number, number][] = [[-iz + 0.1, -iz + 1.32], [-iz + 1.42, -dw / 2 - 0.1], [dw / 2 + 0.1, iz - 1.42], [iz - 1.32, iz - 0.1]];
+  for (const [z0, z1] of bays) {
+    part(piece, "wood_dark", softBox(f0, f1, 0.012, baseH, z0, z1, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+    // a raised field framed by a bolection moulding
+    const [cz, hzz, cy, hy] = [(z0 + z1) / 2, (z1 - z0) / 2 - 0.08, (0.1 + baseH - 0.06) / 2, (baseH - 0.16) / 2];
+    fine(piece, "wood_dark", sweep(rectPath([f1, cy, cz], [0, 1, 0], [0, 0, 1], hy, hzz, 0.02, 2), [1, 0, 0], [[0, 0.016], [0.008, 0.012], [0.014, 0.004], [0.016, -0.004], [0, -0.012]]));
+    part(piece, "wood_dark", softBox(f1, f1 + 0.012, cy - hy + 0.04, cy + hy - 0.04, cz - hzz + 0.04, cz + hzz - 0.04, { r: 0.02, e: 0.01, steps: 2, corner: 2 }));
+    part(piece, "wood_dark", softBox(f0 - 0.01, f1 + 0.03, baseH, baseH + 0.05, z0 - 0.005, z1 + 0.005, { r: 0.01, e: 0.012, steps: 2, corner: 2 })); // the sill
+    part(piece, "shop_glass", softBox(gx - 0.004, gx + 0.004, baseH + 0.05, tr, z0, z1, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+    for (const sx of [1, -1]) fine(piece, "wood_dark", sweep(rectPath([gx + sx * 0.004, (baseH + 0.05 + tr) / 2, (z0 + z1) / 2], [0, 1, 0], [0, 0, 1], (tr - baseH - 0.05) / 2 - 0.01, (z1 - z0) / 2 - 0.01, 0.003, 1), [sx, 0, 0], [[-0.012, 0], [-0.008, 0.012], [0.008, 0.012], [0.012, 0]]));
+  }
+  // the door: stiles and rails round a raised lower panel and an arched glass upper; brass furniture
+  const [z0, z1] = [-dw / 2, dw / 2];
+  const lx0 = gx - 0.022;
+  const lx1 = gx + 0.022;
+  part(piece, "wood_dark", softBox(lx0, lx1, 0.015, tr - 0.01, z0, z0 + 0.12, FRAME));
+  part(piece, "wood_dark", softBox(lx0, lx1, 0.015, tr - 0.01, z1 - 0.12, z1, FRAME));
+  part(piece, "wood_dark", softBox(lx0, lx1, 0.015, 0.2, z0, z1, FRAME));
+  part(piece, "wood_dark", softBox(lx0, lx1, 0.8, 0.95, z0, z1, FRAME));
+  part(piece, "wood_dark", softBox(lx0, lx1, tr - 0.2, tr - 0.01, z0, z1, FRAME));
+  part(piece, "wood_dark", softBox(lx0 + 0.005, lx1 - 0.005, 0.2, 0.8, z0 + 0.12, z1 - 0.12, { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+  part(piece, "wood_dark", softBox(lx1 - 0.005, lx1 + 0.01, 0.26, 0.74, z0 + 0.18, z1 - 0.18, { r: 0.03, e: 0.008, steps: 2, corner: 2 }));
+  // the arch: a spandrel each side of a semicircular head over the glass
+  const ar = (z1 - z0) / 2 - 0.12;
+  const ay = tr - 0.2 - ar;
+  const arc = (r: number): V3[] => Array.from({ length: 13 }, (_, k): V3 => [lx1 + 0.004, ay + Math.sin((k / 12) * Math.PI) * r, Math.cos((k / 12) * Math.PI) * r]);
+  for (const s of [-1, 1]) {
+    const pts: V3[] = [];
+    for (let k = 0; k <= 6; k++) { const a = (k / 12) * Math.PI; pts.push([0, ay + Math.sin(a) * ar, s * Math.cos(a) * ar]); }
+    const g = new Geo();
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [a, c] = [pts[k], pts[k + 1]];
+      for (const xx of [lx0, lx1]) g.quadN([xx, a[1], a[2]], [xx, tr - 0.2, a[2]], [xx, tr - 0.2, c[2]], [xx, c[1], c[2]], [xx > gx ? 1 : -1, 0, 0], [xx > gx ? 1 : -1, 0, 0], [xx > gx ? 1 : -1, 0, 0], [xx > gx ? 1 : -1, 0, 0]);
+    }
+    part(piece, "wood_dark", g);
+  }
+  fine(piece, "wood_dark", tubePath(arc(ar), 0.012, 0.012, 6, 2)); // the arch's bead
+  part(piece, "shop_glass", softBox(gx - 0.004, gx + 0.004, 0.95, ay + ar, z0 + 0.12, z1 - 0.12, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  for (const z of [z0 + 0.06, z1 - 0.06]) fine(piece, "gold", rosette([1, 0, 0], [lx1, tr - 0.1, z], 0.028));
+  fine(piece, "gold", rosette([1, 0, 0], [lx1, ay + ar + 0.08, 0], 0.04));
+  // brass: a lever on an escutcheon plate each face, the key hole, and three butt hinges
+  for (const side of [1, -1]) {
+    const face = side > 0 ? lx1 : lx0;
+    fine(piece, "gold", softBox(Math.min(face, face + side * 0.006), Math.max(face, face + side * 0.006), 0.92, 1.14, z1 - 0.1, z1 - 0.055, { r: 0.012, e: 0.002, steps: 1, corner: 3 }));
+    fine(piece, "gold", tubePath([[face + side * 0.006, 1.08, z1 - 0.078], [face + side * 0.05, 1.08, z1 - 0.078], [face + side * 0.055, 1.08, z1 - 0.2]], 0.009, 0.008, 8, 3));
+  }
+  fine(piece, "steel", softBox(lx1 + 0.006, lx1 + 0.008, 0.96, 0.99, z1 - 0.08, z1 - 0.075, TINY));
+  for (const y of [0.3, 1.2, tr - 0.35]) fine(piece, "gold", lathe(gx, z0 + 0.01, [[0, y], [0.008, y], [0.008, y + 0.1], [0, y + 0.1]], 8));
+  return piece;
+}
+
+/** Shut for the night: the roller shutter down over the whole opening (Poly Haven's, as on the restaurants), steel
+ *  guides at its ends, a granite sill and the padlocks on the floor. */
+function storeFrontShutter(): Piece {
+  const piece = storeCompanion();
+  piece.textured = { shutter: SHUTTER_FILE };
+  const { hx, head } = SU;
+  const at = hx - 0.3;
+  piece.parts.shutter = fittedShutter(SU_IZ - 0.05, head, at);
+  part(piece, "granite", softBox(at - 0.05, hx, 0, 0.014, -SU_IZ, SU_IZ, { r: 0.004, e: 0.003, steps: 1, corner: 1 }));
+  for (const s of [-1, 1]) part(piece, "steel", softBox(at - 0.04, hx - 0.02, 0.014, head, s > 0 ? SU_IZ - 0.06 : -SU_IZ, s > 0 ? SU_IZ : -SU_IZ + 0.06, FRAME));
+  for (const z of [-1.5, 1.5]) {
+    const x = at + 0.07;
+    fine(piece, "steel", softBox(x - 0.03, x + 0.05, 0.014, 0.026, z - 0.045, z + 0.045, { r: 0.01, e: 0.004, steps: 1, corner: 2 }));
+    for (const dz of [-0.03, 0.03]) fine(piece, "steel", oriented(boltHead(0.006), [0, 1, 0], [x + 0.03, 0.026, z + dz]));
+    fine(piece, "chrome", tubePath([[x + 0.03, 0.05, z - 0.012], [x + 0.03, 0.095, z - 0.012], [x + 0.03, 0.105, z], [x + 0.03, 0.095, z + 0.012], [x + 0.03, 0.07, z + 0.012]], 0.0045, 0.0045, 6, 4));
+    fine(piece, "kick", softBox(x + 0.012, x + 0.048, 0.014, 0.06, z - 0.024, z + 0.024, { r: 0.008, e: 0.006, steps: 2, corner: 2 }));
+  }
+  return piece;
+}
+
+/** An empty unit (hall_storefronts-and-led-screens, the left side): red painted posts and a red plinth round tall
+ *  white frosted panels in thin aluminium frames, two tiers each, the middle one a door with a hasp and a padlock; the
+ *  film peels off one corner, showing the dark inside. */
+function storeFrontFrosted(): Piece {
+  const piece = storeCompanion();
+  const { head } = SU;
+  const iz = SU_IZ;
+  const [f0, f1] = [SU_GX - 0.06, SU_GX + 0.06];
+  part(piece, "red_paint", softBox(f0, f1 + 0.01, 0.012, 0.16, -iz, iz, FRAME));
+  part(piece, "red_paint", softBox(f0, f1, head - 0.12, head, -iz, iz, FRAME));
+  const cuts = [-iz, -iz + 0.1, -0.7, -0.64, 0.64, 0.7, iz - 0.1, iz];
+  for (let k = 0; k < cuts.length; k += 2) part(piece, k === 0 || k === 6 ? "red_paint" : "alu", softBox(f0, f1, 0.16, head - 0.12, cuts[k], cuts[k + 1], FRAME));
+  const mid = 1.32;
+  for (const [z0, z1] of [[-iz + 0.1, -0.7], [-0.64, 0.64], [0.7, iz - 0.1]]) {
+    part(piece, "alu", softBox(f0 + 0.02, f1 - 0.02, mid - 0.025, mid + 0.025, z0, z1, FRAME));
+    for (const [y0, y1] of [[0.16, mid - 0.025], [mid + 0.025, head - 0.12]]) {
+      part(piece, "frosted", softBox(SU_GX - 0.006, SU_GX + 0.006, y0, y1, z0, z1, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+      fine(piece, "alu", sweep(rectPath([SU_GX + 0.006, (y0 + y1) / 2, (z0 + z1) / 2], [0, 1, 0], [0, 0, 1], (y1 - y0) / 2 - 0.006, (z1 - z0) / 2 - 0.006, 0.003, 1), [1, 0, 0], [[-0.012, 0], [-0.01, 0.01], [0.01, 0.01], [0.012, 0]]));
+    }
+  }
+  // the peeled corner, low on the right panel: a curl of film and the glass under it
+  const [pz, py] = [iz - 0.12, 0.2];
+  fine(piece, "frosted", leanZ(softBox(SU_GX + 0.006, SU_GX + 0.009, py, py + 0.18, pz - 0.22, pz, TINY), 0.6, SU_GX + 0.006, py));
+  // the door's hasp and padlock, the lock cylinder
+  fine(piece, "steel", softBox(f1, f1 + 0.008, 1.0, 1.12, 0.6, 0.76, { r: 0.006, e: 0.002, steps: 1, corner: 2 }));
+  fine(piece, "chrome", tubePath([[f1 + 0.03, 1.02, 0.7], [f1 + 0.03, 0.97, 0.7], [f1 + 0.03, 0.96, 0.72], [f1 + 0.03, 0.98, 0.74]], 0.004, 0.004, 6, 3));
+  fine(piece, "kick", softBox(f1 + 0.012, f1 + 0.045, 0.92, 0.965, 0.71, 0.75, { r: 0.008, e: 0.006, steps: 2, corner: 2 }));
+  fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.013, 0], [0.013, 0.008], [0, 0.01]], 12), [1, 0, 0], [f1, 1.06, 0.55]));
+  return piece;
+}
+
+// ---- what stands in the stores: fixtures and stock ----
+
+const CLOTH = ["cloth_blue", "cloth_pink", "cloth_white", "cloth_black", "cloth_khaki", "cloth_red", "cloth_green"];
+const PASTEL = ["cloth_pink", "cloth_white", "cloth_sky", "cloth_yellow", "cloth_pink", "cloth_white"];
+const BOXES = ["sign", "kick", "rest_blue", "rest_yellow", "rest_green", "rest_purple", "cloth_pink", "tv_plastic", "cloth_white", "cloth_black"];
+
+/** Shelving against a wall from u0 to u1: a back panel, uprights about every 0.9 m, a base deck, shelves at `levels`
+ *  (their tops), a crown on top. `stock` fills a shelf: (u0, u1, y its top, depth). */
+function shelving(piece: Piece, side: WallSide, u0: number, u1: number, depth: number, levels: number[], top: number, frame: string, back: string, stock?: (a0: number, a1: number, y: number, d: number) => void) {
+  wpart(piece, back, side, u0, u1, 0, 0.018, 0.012, top, TINY);
+  wpart(piece, frame, side, u0, u1, 0.018, depth, 0.012, 0.12, SMALL);
+  fine(piece, "steel", softBox(...wallBox(side, u0 + 0.01, u1 - 0.01, depth - 0.03, depth - 0.02, 0.012, 0.1), TINY)); // the kick's shadow line
+  const n = Math.max(1, Math.round((u1 - u0) / 0.9));
+  for (let k = 0; k <= n; k++) {
+    const u = u0 + ((u1 - u0) * k) / n;
+    wpart(piece, frame, side, Math.max(u0, u - 0.015), Math.min(u1, u + 0.015), 0.018, depth, 0.12, top, SMALL);
+  }
+  for (const y of levels) {
+    wpart(piece, frame, side, u0 + 0.004, u1 - 0.004, 0.018, depth, y - 0.022, y, SMALL);
+    wfine(piece, "alu", side, u0 + 0.004, u1 - 0.004, depth, depth + 0.006, y - 0.03, y - 0.002); // the price rail
+  }
+  wpart(piece, frame, side, u0 - 0.01, u1 + 0.01, 0, depth * 0.7 + 0.02, top, top + 0.05, { r: 0.01, e: 0.012, steps: 2, corner: 2 });
+  if (stock) {
+    stock(u0 + 0.02, u1 - 0.02, 0.12, depth);
+    for (const y of levels) stock(u0 + 0.02, u1 - 0.02, y, depth);
+  }
+}
+
+/** Boxes standing on a shelf along a wall, packed, a few fallen over or missing. */
+const boxRow = (piece: Piece, side: WallSide, r: () => number, palette: string[], hMin: number, hMax: number) => (a0: number, a1: number, y: number, d: number) => {
+  for (let u = a0; u < a1 - 0.08; ) {
+    const w = 0.06 + r() * 0.12;
+    if (r() < 0.1) { u += w; continue; }
+    const h = hMin + r() * (hMax - hMin);
+    const dd = d * (0.5 + r() * 0.4);
+    const m = pick(r, palette);
+    fine(piece, m, softBox(...wallBox(side, u, Math.min(a1, u + w - 0.01), 0.03, 0.03 + dd, y, y + h), { r: 0.004, e: 0.004, steps: 1, corner: 1 }));
+    u += w;
+  }
+};
+
+/** A shoe, toe toward +x, its heel at (x, y, z): a sole, the upper over the foot, a heel; turned by `yaw`. */
+function shoe(piece: Piece, m: string, x: number, y: number, z: number, yaw: number, heel = 0.02) {
+  const g = softBox(0, 0.26, 0, 0.022, -0.045, 0.045, { r: 0.04, e: 0.008, steps: 1, corner: 1, flatBottom: true });
+  addTo(g, softBox(0.0, 0.2, 0.02, 0.085, -0.04, 0.04, { r: 0.038, e: 0.025, steps: 1, corner: 1, flatBottom: true }));
+  if (heel > 0.03) addTo(g, softBox(0, 0.05, -heel, 0, -0.025, 0.025, { r: 0.012, e: 0.004, steps: 1, corner: 2 }));
+  fine(piece, m, placed(g, yaw, x, y + Math.max(0, heel), z));
+}
+
+/** A garment on a hanger along a rail on a wall: thin across the rail (u), as wide as a body along v, hanging from y.
+ *  Shoulders slope; a chrome hook over it. */
+function garment(piece: Piece, side: WallSide, u: number, vc: number, y: number, len: number, wide: number, m: string, thick = 0.022) {
+  const g = softBox(...wallBox(side, u - thick / 2, u + thick / 2, vc - wide / 2, vc + wide / 2, y - len, y - 0.03), { r: 0.006, e: 0.006, steps: 1, corner: 0 });
+  const [cx, , cz] = wallPt(side, u, vc, 0);
+  const shoulders = y - 0.13;
+  fine(piece, m, warped(g, ([x, yy, z]) => {
+    const t = Math.max(0, Math.min(1, (yy - shoulders) / 0.1));
+    const s = 1 - 0.55 * t;
+    return side === "back" ? [cx + (x - cx) * s, yy, z] : [x, yy, cz + (z - cz) * s];
+  }));
+  const hook = wallPt(side, u, vc, y);
+  fine(piece, "chrome", tubePath([[hook[0], hook[1] - 0.03, hook[2]], [hook[0], hook[1] + 0.015, hook[2]]], 0.0025, 0.0025, 5, 1));
+}
+
+/** A rail along a wall at height y, v out from it, on brackets, hung with garments from a palette. */
+function garmentRail(piece: Piece, side: WallSide, u0: number, u1: number, y: number, r: () => number, palette: string[], len: [number, number], wide = 0.44) {
+  const v = 0.3;
+  const a = wallPt(side, u0, v, y);
+  const b = wallPt(side, u1, v, y);
+  part(piece, "chrome", tubePath([a, b], 0.014, 0.014, 10, 1));
+  for (const u of [u0 + 0.05, (u0 + u1) / 2, u1 - 0.05]) {
+    fine(piece, "chrome", tubePath([wallPt(side, u, 0.02, y + 0.06), wallPt(side, u, v, y + 0.02), wallPt(side, u, v, y)], 0.01, 0.01, 8, 2));
+    fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [0.03, 0], [0.03, 0.006], [0, 0.008]], 12), wallN(side), wallPt(side, u, 0.0, y + 0.06)));
+  }
+  for (let u = u0 + 0.06; u < u1 - 0.04; u += 0.045 + r() * 0.04) {
+    if (r() < 0.08) { u += 0.1; continue; }
+    garment(piece, side, u, v, y + 0.01, len[0] + r() * (len[1] - len[0]), wide * (0.85 + r() * 0.2), pick(r, palette));
+  }
+}
+
+/** A full mannequin (white gloss), facing +x at (x, z) turned by yaw: legs, hips, torso, arms down, a head; dressed in
+ *  `top` and `bottom` (trousers, or a skirt when `skirt`). */
+function mannequin(piece: Piece, x: number, z: number, yaw: number, top: string, bottom: string, skirt = false, scale = 1) {
+  const s = scale;
+  const at = (g: Geo) => placed(g, yaw, x, 0, z);
+  part(piece, "chrome", at(lathe(0, 0, [[0, 0.012], [0.16 * s, 0.012], [0.16 * s, 0.02], [0.02, 0.03], [0, 0.03]], 18)));
+  fine(piece, "chrome", at(lathe(0, -0.09 * s, [[0.008, 0.03], [0.008, 0.4 * s], [0, 0.4 * s]], 6)));
+  for (const side of [-1, 1]) {
+    const lz = side * 0.085 * s;
+    part(piece, skirt ? "sign" : bottom, at(lathe(0, lz, [[0, 0.05], [0.045 * s, 0.05], [0.05 * s, 0.1 * s], [0.042 * s, 0.45 * s], [0.06 * s, 0.6 * s], [0.07 * s, 0.85 * s], [0.08 * s, 0.98 * s], [0, 1.0 * s]], 10)));
+    part(piece, "sign", at(placed(softBox(-0.02, 0.18 * s, 0.03, 0.08, lz - 0.04 * s, lz + 0.04 * s, { r: 0.035 * s, e: 0.02, steps: 1, corner: 2 }), 0, 0, 0, 0))); // the foot
+    // the arm: shoulder down to the hand, a little forward
+    part(piece, top, at(tubePath([[0, 1.42 * s, side * 0.2 * s], [0.02 * s, 1.2 * s, side * 0.225 * s], [0.04 * s, 1.0 * s, side * 0.22 * s]], 0.042 * s, 0.035 * s, 8, 3)));
+    part(piece, "sign", at(tubePath([[0.04 * s, 1.0 * s, side * 0.22 * s], [0.06 * s, 0.82 * s, side * 0.2 * s]], 0.03 * s, 0.025 * s, 8, 2)));
+    fine(piece, "sign", at(softBox(0.04 * s, 0.1 * s, 0.7 * s, 0.82 * s, side * 0.2 * s - 0.02, side * 0.2 * s + 0.02, { r: 0.015, e: 0.01, steps: 1, corner: 2 })));
+  }
+  const torso = lathe(0, 0, [[0, 0.95 * s], [0.15 * s, 0.97 * s], [0.17 * s, 1.05 * s], [0.14 * s, 1.15 * s], [0.13 * s, 1.25 * s], [0.16 * s, 1.36 * s], [0.18 * s, 1.42 * s], [0.12 * s, 1.47 * s], [0.04 * s, 1.5 * s], [0, 1.5 * s]], 16);
+  part(piece, top, at(warped(torso, ([px, py, pz]) => [px * 0.65, py, pz * 1.05])));
+  if (skirt) part(piece, bottom, at(lathe(0, 0, [[0, 0.55 * s], [0.26 * s, 0.55 * s], [0.2 * s, 0.8 * s], [0.16 * s, 1.0 * s], [0, 1.0 * s]], 16)));
+  else part(piece, bottom, at(warped(lathe(0, 0, [[0, 0.88 * s], [0.155 * s, 0.88 * s], [0.165 * s, 1.0 * s], [0, 1.0 * s]], 14), ([px, py, pz]) => [px * 0.7, py, pz])));
+  part(piece, "sign", at(lathe(0, 0, [[0, 1.48 * s], [0.04 * s, 1.5 * s], [0.04 * s, 1.56 * s], [0, 1.56 * s]], 8)));
+  part(piece, "sign", at(warped(lathe(0, 0, [[0, 1.55 * s], [0.06 * s, 1.57 * s], [0.085 * s, 1.63 * s], [0.085 * s, 1.7 * s], [0.07 * s, 1.76 * s], [0, 1.79 * s]], 12), ([px, py, pz]) => [px * 1.05 + 0.005, py, pz * 0.9])));
+}
+
+/** A glass case on an aluminium plinth from x0 to x1, z0 to z1: glass all round and on top in aluminium corner
+ *  sections, glass shelves at `shelves`, a mirror back, sliding doors and a lock on the staff side (-x). `stock` fills
+ *  each deck: (x0, x1, y, z0, z1). Counters are 0.95 m tall, towers taller. */
+/** A glass display case on an aluminium plinth. Its x0 side is a mirror (its back, against a wall), or glass when
+ *  `back` is "shop_glass" (a kiosk's counters, seen from all round). */
+function glassCase(piece: Piece, x0: number, x1: number, z0: number, z1: number, h: number, shelves: number[], stock?: (a: number, b: number, y: number, c: number, d: number) => void, plinth = "alu", back = "mirror") {
+  const base = 0.12;
+  part(piece, plinth, softBox(x0 + 0.01, x1 - 0.01, 0.012, base, z0 + 0.01, z1 - 0.01, SMALL));
+  part(piece, "steel", softBox(x0 + 0.02, x1 - 0.02, base, base + 0.012, z0 + 0.02, z1 - 0.02, TINY)); // the deck
+  // the corner sections and the edges round the top and the deck
+  for (const x of [x0, x1]) for (const z of [z0, z1]) part(piece, "alu", softBox(x - 0.012, x + 0.012, base, h, z - 0.012, z + 0.012, { r: 0.008, e: 0.004, steps: 1, corner: 2 }));
+  for (const y of [base, h]) {
+    for (const z of [z0, z1]) fine(piece, "alu", softBox(x0, x1, y - 0.012, y + 0.008, z - 0.01, z + 0.01, TINY));
+    for (const x of [x0, x1]) fine(piece, "alu", softBox(x - 0.01, x + 0.01, y - 0.012, y + 0.008, z0, z1, TINY));
+  }
+  const g = { r: 0.002, e: 0.002, steps: 1, corner: 1 };
+  part(piece, "shop_glass", softBox(x0 + 0.006, x1 - 0.006, h - 0.006, h, z0 + 0.006, z1 - 0.006, g));
+  for (const z of [z0, z1]) part(piece, "shop_glass", softBox(x0 + 0.012, x1 - 0.012, base + 0.012, h - 0.006, z - 0.003, z + 0.003, g));
+  part(piece, "shop_glass", softBox(x1 - 0.003, x1 + 0.003, base + 0.012, h - 0.006, z0 + 0.012, z1 - 0.012, g));
+  part(piece, back, softBox(x0 - 0.003, x0 + 0.003, base + 0.012, h - 0.006, z0 + 0.012, z1 - 0.012, g));
+  for (const y of shelves) part(piece, "shop_glass", softBox(x0 + 0.015, x1 - 0.015, y - 0.006, y, z0 + 0.015, z1 - 0.015, g));
+  fine(piece, "chrome", oriented(lathe(0, 0, [[0, 0], [0.01, 0], [0.01, 0.008], [0, 0.009]], 10), [-1, 0, 0], [x0 - 0.003, h - 0.12, (z0 + z1) / 2]));
+  if (stock) {
+    stock(x0 + 0.03, x1 - 0.03, base + 0.012, z0 + 0.03, z1 - 0.03);
+    for (const y of shelves) stock(x0 + 0.03, x1 - 0.03, y, z0 + 0.03, z1 - 0.03);
+  }
+}
+
+/** Small things in rows on a deck (x0..x1 by z0..z1 at y): `one` draws one at (x, z). */
+const rows = (step: number, r: () => number, one: (x: number, y: number, z: number) => void) => (x0: number, x1: number, y: number, z0: number, z1: number) => {
+  for (let x = x0 + step / 2; x < x1; x += step) for (let z = z0 + step / 2; z < z1; z += step) if (r() > 0.12) one(x, y, z);
+};
+
+/** A till on the counter: a screen on a stalk, a card reader, a receipt roll. */
+function till(piece: Piece, x: number, y: number, z: number) {
+  part(piece, "steel", lathe(x, z, [[0, y], [0.08, y], [0.08, y + 0.01], [0.015, y + 0.02], [0.015, y + 0.18], [0, y + 0.18]], 12));
+  part(piece, "tv_plastic", softBox(x - 0.03, x + 0.03, y + 0.13, y + 0.33, z - 0.15, z + 0.15, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+  part(piece, "display", softBox(x + 0.028, x + 0.033, y + 0.145, y + 0.315, z - 0.135, z + 0.135, { r: 0.004, e: 0.0015, steps: 1, corner: 1 }));
+  fine(piece, "tv_plastic", softBox(x + 0.1, x + 0.2, y, y + 0.03, z + 0.22, z + 0.3, { r: 0.01, e: 0.008, steps: 2, corner: 2, crown: 0.006 }));
+}
+
+/** A plush animal sitting at (x, y, z) facing +x turned by yaw: a body, a head, ears, a muzzle, two eyes. */
+function plush(piece: Piece, m: string, x: number, y: number, z: number, s: number, yaw: number) {
+  const g = ball(0, s * 0.42, 0, s * 0.42, 7);
+  addTo(g, ball(0.02 * s, s * 1.05, 0, s * 0.34, 6));
+  for (const e of [-1, 1]) addTo(g, ball(0, s * 1.36, e * s * 0.22, s * 0.12, 4));
+  for (const e of [-1, 1]) addTo(g, ball(0.18 * s, s * 0.12, e * s * 0.2, s * 0.14, 4)); // the feet
+  fine(piece, m, placed(g, yaw, x, y, z));
+  fine(piece, "food_cream", placed(ball(0.3 * s, s * 0.98, 0, s * 0.12, 4), yaw, x, y, z));
+  for (const e of [-1, 1]) fine(piece, "tv_plastic", placed(ball(0.3 * s, s * 1.12, e * s * 0.12, s * 0.035, 4), yaw, x, y, z));
+}
+
+/** A bottle of perfume: a faceted body, a collar, a cap. */
+function bottle(piece: Piece, x: number, y: number, z: number, s: number, glassM: string, capM: string) {
+  fine(piece, glassM, lathe(x, z, [[0, y], [0.031 * s, y], [0.032 * s, y + 0.08 * s], [0.012 * s, y + 0.095 * s], [0, y + 0.095 * s]], 6));
+  fine(piece, capM, lathe(x, z, [[0, y + 0.095 * s], [0.014 * s, y + 0.095 * s], [0.014 * s, y + 0.13 * s], [0, y + 0.13 * s]], 4));
+}
+
+/** A pair of glasses lying folded at (x, y, z), or (stand) hung on a rail, facing +x. */
+function spectacles(piece: Piece, m: string, x: number, y: number, z: number, n: V3 = [1, 0, 0]) {
+  for (const e of [-1, 1]) {
+    const c: V3 = [x, y, z + e * 0.032];
+    fine(piece, m, orient(lathe(0, 0, [[0.02, 0], [0.026, 0], [0.026, 0.005], [0.02, 0.005]], 6), n, c));
+  }
+  fine(piece, m, tubePath([[x, y + 0.006, z - 0.008], [x, y + 0.012, z], [x, y + 0.006, z + 0.008]], 0.003, 0.003, 4, 1));
+}
+
+/** A handbag hanging from a hook (at the top of its handle) or standing: a soft body, a flap, two handles. */
+function handbag(piece: Piece, m: string, x: number, y: number, z: number, w: number, yaw: number) {
+  const g = softBox(-0.06, 0.06, 0, w * 0.75, -w / 2, w / 2, { r: 0.04, e: 0.03, steps: 2, corner: 1, crown: 0.01 });
+  fine(piece, m, placed(g, yaw, x, y, z));
+  fine(piece, m, placed(softBox(0.055, 0.065, w * 0.45, w * 0.76, -w / 2 + 0.01, w / 2 - 0.01, { r: 0.01, e: 0.004, steps: 1, corner: 2 }), yaw, x, y, z));
+  fine(piece, m, placed(tubePath([[0, w * 0.74, -w * 0.3], [0, w * 1.05, -w * 0.15], [0, w * 1.05, w * 0.15], [0, w * 0.74, w * 0.3]], 0.007, 0.007, 6, 3), yaw, x, y, z));
+  fine(piece, "gold", placed(softBox(0.064, 0.07, w * 0.5, w * 0.56, -0.02, 0.02, TINY), yaw, x, y, z));
+}
+
+/** A display table with folded stacks of clothes on it, on four turned legs. */
+function displayTable(piece: Piece, x0: number, x1: number, z0: number, z1: number, h: number, top: string, r: () => number, palette: string[]) {
+  part(piece, top, softBox(x0, x1, h - 0.04, h, z0, z1, { r: 0.02, e: 0.012, steps: 2, corner: 2 }));
+  part(piece, top, softBox(x0 + 0.06, x1 - 0.06, h - 0.12, h - 0.04, z0 + 0.06, z1 - 0.06, SMALL)); // the apron
+  for (const x of [x0 + 0.08, x1 - 0.08]) for (const z of [z0 + 0.08, z1 - 0.08]) part(piece, top, lathe(x, z, [[0, 0.012], [0.03, 0.012], [0.03, 0.04], [0.02, 0.08], [0.022, h - 0.2], [0.03, h - 0.12], [0, h - 0.12]], 10));
+  for (let x = x0 + 0.08; x < x1 - 0.25; x += 0.32) for (let z = z0 + 0.08; z < z1 - 0.2; z += 0.3) {
+    if (r() < 0.15) continue;
+    const m = pick(r, palette);
+    const n = 2 + Math.floor(r() * 5);
+    for (let k = 0; k < n; k++) fine(piece, k % 2 ? m : pick(r, palette), softBox(x + (r() - 0.5) * 0.02, x + 0.27, h + k * 0.035, h + (k + 1) * 0.035, z, z + 0.24, FOLD(k === n - 1)));
+  }
+}
+
+/** A square plinth in the window (painted, a dark kick), for whatever the window shows. */
+const plinth = (piece: Piece, x0: number, x1: number, z0: number, z1: number, h: number, m = "shop_paint") => {
+  part(piece, m, softBox(x0, x1, 0.012, h, z0, z1, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
+  fine(piece, "steel", softBox(x0 + 0.01, x1 - 0.01, 0.012, 0.05, z0 + 0.01, z1 - 0.01, TINY));
+};
+
+// The window: the floor just inside the glass (x from WIN to the glass), left clear of tall things except what is shown.
+const WIN = SU_GX - 0.7;
+
+function storeFit(trade: Trade): Piece {
+  const piece = storeCompanion();
+  piece.lod = 0.5;
+  piece.draw = 20; // dark stock behind glass: nothing to see from further off
+  const r = rng(strHash(trade));
+  const iz = SU_IZ;
+  const back = (a0: number, a1: number) => [a0, Math.min(a1, SU_FREE)] as const;
+  switch (trade) {
+    case "celulares": {
+      // a wall of glass towers packed with boxed accessories, slatwall on the sides hung with cases on hooks, a
+      // glass counter with the till, a neon phone (off) over the towers, headphones on risers in the window
+      const [a0, a1] = back(-iz, iz);
+      const n = 3;
+      const w = (a1 - a0) / n;
+      for (let k = 0; k < n; k++) glassCase(piece, SU_BACK + 0.02, SU_BACK + 0.45, a0 + k * w + 0.02, a0 + (k + 1) * w - 0.02, 2.2, [0.55, 0.95, 1.35, 1.75], (x0, x1, y, z0, z1) => {
+        for (let z = z0; z < z1 - 0.05; ) { const ww = 0.06 + r() * 0.1; const h = 0.08 + r() * 0.22; item(piece, pick(r, BOXES), x0 + 0.05 + r() * 0.06, x1 - 0.04, y, y + Math.min(h, 0.36), z, Math.min(z1, z + ww - 0.008)); z += ww; }
+      });
+      for (const side of ["left", "right"] as WallSide[]) {
+        const [u0, u1] = [-SU.hx + 0.55, WIN - 0.1];
+        wpart(piece, "shop_paint", side, u0, u1, 0, 0.02, 0.9, 2.4, TINY);
+        for (let y = 0.95; y < 2.35; y += 0.1) wfine(piece, "alu", side, u0 + 0.01, u1 - 0.01, 0.02, 0.026, y, y + 0.012);
+        for (let y = 1.0; y < 2.3; y += 0.3) for (let u = u0 + 0.07; u < u1 - 0.06; u += 0.11) {
+          if (r() < 0.15) continue;
+          const hook = wallPt(side, u, 0.02, y + 0.21);
+          fine(piece, "chrome", tubePath([hook, wallPt(side, u, 0.12, y + 0.21)], 0.0025, 0.0025, 5, 1));
+          const m = pick(r, BOXES);
+          for (let k = 0; k < 2 + Math.floor(r() * 3); k++) wfine(piece, m, side, u - 0.045, u + 0.045, 0.03 + k * 0.016, 0.042 + k * 0.016, y, y + 0.2);
+        }
+      }
+      glassCase(piece, -0.05, 0.45, -iz + 0.15, 0.85, 0.95, [0.5], rows(0.1, r, (x, y, z) => item(piece, pick(r, ["tv_plastic", "display", "cloth_pink", "sign"]), x - 0.035, x + 0.035, y, y + 0.012, z - 0.04, z + 0.04)));
+      till(piece, 0.1, 0.95, -0.2);
+      fine(piece, "neon_off", tubePath(rectPath([SU_BACK + 0.03, 2.62, (a0 + a1) / 2], [0, 1, 0], [0, 0, 1], 0.24, 0.13, 0.05, 2), 0.008, 0.008, 6, 1));
+      fine(piece, "neon_off", tubePath(Array.from({ length: 13 }, (_, k): V3 => [SU_BACK + 0.03, 2.62 + Math.sin((k / 12) * Math.PI * 2) * 0.07, (a0 + a1) / 2 + Math.cos((k / 12) * Math.PI * 2) * 0.07]), 0.008, 0.008, 6, 1));
+      for (const [z, h] of [[-1.2, 0.3], [-0.5, 0.18], [0.4, 0.4], [1.1, 0.24]] as const) {
+        plinth(piece, WIN + 0.15, WIN + 0.5, z - 0.17, z + 0.17, h);
+        item(piece, pick(r, BOXES), WIN + 0.2, WIN + 0.42, h, h + 0.22, z - 0.1, z + 0.1);
+      }
+      break;
+    }
+    case "ropa":
+    case "infantil": {
+      const kids = trade === "infantil";
+      const pal = kids ? PASTEL : CLOTH;
+      const frame = kids ? "wood_light" : "shop_paint";
+      const [a0, a1] = back(-iz, iz);
+      shelving(piece, "back", a0, a1, 0.42, [0.5, 0.9, 1.3, 1.7, 2.1], 2.45, frame, kids ? "wood_light" : "store_wall", (u0, u1, y, d) => {
+        for (let u = u0; u < u1 - 0.3; u += 0.34) {
+          if (r() < 0.12) continue;
+          const n = 2 + Math.floor(r() * 6);
+          for (let k = 0; k < n && y + (k + 1) * 0.035 < y + 0.33; k++) fine(piece, pick(r, pal), softBox(...wallBox("back", u, u + 0.3, 0.05, d - 0.02, y + k * 0.035, y + (k + 1) * 0.035), FOLD(k === n - 1 || y + (k + 2) * 0.035 >= y + 0.33)));
+        }
+        if (kids && y > 2.0) for (let u = u0 + 0.15; u < u1 - 0.15; u += 0.35) plush(piece, pick(r, ["cloth_pink", "cloth_sky", "cloth_yellow", "food_bun"]), SU_BACK + 0.2, y, u, 0.13 + r() * 0.05, 0);
+      });
+      for (const side of ["left", "right"] as WallSide[]) {
+        garmentRail(piece, side, -SU.hx + 0.1, WIN - 0.15, kids ? 1.35 : 1.8, r, pal, kids ? [0.3, 0.5] : [0.7, 1.1], kids ? 0.32 : 0.44);
+        if (!kids && side === "left") garmentRail(piece, side, -SU.hx + 0.1, -0.2, 0.95, r, pal, [0.45, 0.6]);
+      }
+      if (kids) {
+        // a wicker pram in the window, a little dress on a small form, shoes on a plinth
+        const [px, pz] = [WIN + 0.3, 0.9];
+        part(piece, "wood_light", lathe(px, pz, [[0, 0.42], [0.22, 0.44], [0.26, 0.55], [0.27, 0.72], [0, 0.72]], 16));
+        part(piece, "cloth_pink", lathe(px, pz, [[0, 0.7], [0.24, 0.7], [0.26, 0.74], [0, 0.75]], 16));
+        part(piece, "wood_light", warped(lathe(0, 0, [[0.26, 0.72], [0.25, 0.85], [0.18, 0.95], [0.02, 0.98]], 16), ([x, y, z]) => (x < 0 ? [px + x, y, pz + z] : [px + x * 0.15, y - (y - 0.72) * 0.2, pz + z])));
+        for (const s of [-1, 1]) for (const e of [-1, 1]) part(piece, "steel", lathe(px + s * 0.18, pz + e * 0.2, [[0, 0.02], [0.1, 0.02], [0.1, 0.03], [0.09, 0.11], [0.1, 0.18], [0, 0.18]], 12)); // the wheels
+        part(piece, "steel", tubePath([[px - 0.2, 0.2, pz], [px - 0.3, 0.6, pz], [px - 0.38, 0.95, pz]], 0.01, 0.01, 6, 3));
+        mannequin(piece, WIN + 0.35, -0.6, 0, "cloth_white", "cloth_pink", true, 0.62);
+        plinth(piece, WIN + 0.15, WIN + 0.55, -1.7, -1.2, 0.25);
+        for (const z of [-1.6, -1.4]) shoe(piece, "cloth_pink", WIN + 0.2, 0.25, z, 0);
+      } else {
+        mannequin(piece, WIN + 0.35, -0.9, 0.2, pick(r, CLOTH), "cloth_blue");
+        mannequin(piece, WIN + 0.35, 0.5, -0.25, pick(r, CLOTH), pick(r, CLOTH), true);
+        displayTable(piece, -0.6, 0.2, -0.55, 0.55, 0.78, "wood_light", r, pal);
+        part(piece, "mirror", softBox(...wallBox("right", WIN - 0.75, WIN - 0.15, 0, 0.012, 0.3, 2.1), TINY));
+        wpart(piece, "alu", "right", WIN - 0.77, WIN - 0.13, 0, 0.008, 0.28, 2.12, TINY);
+      }
+      break;
+    }
+    case "zapatos": {
+      const pal = ["leather_brown", "leather_black", "cloth_white", "cloth_red", "cloth_khaki", "leather_brown"];
+      const levels = [0.42, 0.76, 1.1, 1.44, 1.78, 2.12];
+      const stock = (side: WallSide) => (u0: number, u1: number, y: number, d: number) => {
+        if (y < 0.2) { boxRow(piece, side, r, ["kick", "sign", "cloth_white", "tv_plastic"], 0.11, 0.13)(u0, u1, y, d); return; }
+        for (let u = u0 + 0.1; u < u1 - 0.1; u += 0.2) {
+          if (r() < 0.12) continue;
+          const m = pick(r, pal);
+          const heel = r() < 0.3 ? 0.07 : 0;
+          // one shoe of each style on the wall, as shops show them (the pair is in its box below)
+          const p = wallPt(side, u, 0.04, y);
+          shoe(piece, m, p[0], y, p[2], sideYaw(side), heel);
+        }
+      };
+      const [a0, a1] = back(-iz, iz);
+      shelving(piece, "back", a0, a1, 0.32, levels, 2.45, "shop_paint", "wood_light", stock("back"));
+      for (const side of ["left", "right"] as WallSide[]) shelving(piece, side, -SU.hx + 0.35, WIN - 0.1, 0.32, levels, 2.45, "shop_paint", "wood_light", stock(side));
+      // a padded bench to try them on, a floor mirror leaning on it, a stack of boxes
+      part(piece, "vinyl", softBox(-0.6, 0.0, 0.32, 0.46, -0.6, 0.6, { r: 0.06, e: 0.04, steps: 2, corner: 2, crown: 0.02 }));
+      part(piece, "steel", softBox(-0.56, -0.04, 0.012, 0.32, -0.56, 0.56, SMALL));
+      part(piece, "mirror", leanZ(softBox(0.02, 0.03, 0.012, 0.42, -0.2, 0.2, TINY), -0.25, 0.02, 0.012));
+      for (let k = 0; k < 5; k++) item(piece, k % 2 ? "sign" : "kick", -0.5 + (r() - 0.5) * 0.02, -0.15, 0.46 + k * 0.12, 0.57 + k * 0.12, 0.7, 1.0);
+      for (const [z, h] of [[-1.3, 0.35], [-0.4, 0.2], [0.6, 0.45]] as const) {
+        plinth(piece, WIN + 0.12, WIN + 0.52, z - 0.2, z + 0.2, h);
+        shoe(piece, pick(r, pal), WIN + 0.18, h, z - 0.05, 0.3, r() < 0.5 ? 0.07 : 0);
+        shoe(piece, pick(r, pal), WIN + 0.2, h, z + 0.08, -0.2);
+      }
+      break;
+    }
+    case "optica": {
+      // white panels down both sides lined with frames on rails, the eye chart and a mirror on the back wall, a desk
+      // with two chairs and the lensmeter, a low glass case in the window
+      for (const side of ["left", "right"] as WallSide[]) {
+        const [u0, u1] = [-SU.hx + 0.2, WIN - 0.1];
+        wpart(piece, "store_wall", side, u0, u1, 0, 0.03, 0.85, 2.3, { r: 0.01, e: 0.008, steps: 2, corner: 2 });
+        wfine(piece, "alu", side, u0, u1, 0, 0.035, 2.3, 2.34);
+        for (let y = 0.95; y < 2.2; y += 0.16) {
+          wfine(piece, "alu", side, u0 + 0.03, u1 - 0.03, 0.03, 0.045, y, y + 0.008);
+          for (let u = u0 + 0.08; u < u1 - 0.05; u += 0.15) if (r() > 0.15) {
+            const p = wallPt(side, u, 0.05, y + 0.03);
+            spectacles(piece, pick(r, ["tv_plastic", "leather_brown", "gold", "cloth_red", "chrome"]), p[0], p[1], p[2], wallN(side));
+          }
+        }
+      }
+      const cz = (-iz + SU_FREE) / 2;
+      picture(piece, "pic_chart", eyeChartSvg(), SU_BACK + 0.012, [{ y0: 1.2, y1: 1.2 + 0.6, z0: cz - 0.2, z1: cz + 0.2 }]);
+      part(piece, "alu", softBox(SU_BACK, SU_BACK + 0.01, 1.18, 1.82, cz - 0.22, cz + 0.22, TINY));
+      part(piece, "mirror", softBox(SU_BACK, SU_BACK + 0.01, 0.9, 2.0, cz + 0.4, cz + 0.85, TINY));
+      part(piece, "wood_light", softBox(-0.85, -0.25, 0.72, 0.76, -1.2, 0.4, { r: 0.02, e: 0.012, steps: 2, corner: 2 }));
+      for (const z of [-1.1, 0.3]) part(piece, "wood_light", softBox(-0.82, -0.28, 0.012, 0.72, z - 0.03, z + 0.03, SMALL));
+      part(piece, "sign", softBox(-0.75, -0.55, 0.76, 0.98, -0.95, -0.75, { r: 0.03, e: 0.02, steps: 2, corner: 2 })); // the lensmeter
+      fine(piece, "tv_plastic", lathe(-0.6, -0.85, [[0, 0.9], [0.03, 0.9], [0.03, 1.02], [0, 1.02]], 10));
+      for (const [x, yaw] of [[-1.0, 0], [0.0, Math.PI]] as const) {
+        part(piece, "vinyl", placed(softBox(-0.2, 0.2, 0.44, 0.5, -0.2, 0.2, { r: 0.05, e: 0.025, steps: 2, corner: 2, crown: 0.01 }), yaw, x, 0, -0.4));
+        part(piece, "vinyl", placed(softBox(-0.22, -0.17, 0.5, 0.9, -0.19, 0.19, { r: 0.04, e: 0.02, steps: 2, corner: 2 }), yaw, x, 0, -0.4));
+        part(piece, "chrome", placed(lathe(0, 0, [[0.02, 0.012], [0.02, 0.44], [0, 0.44]], 8), yaw, x, 0, -0.4));
+        part(piece, "chrome", placed(lathe(0, 0, [[0, 0.012], [0.25, 0.012], [0.25, 0.02], [0, 0.03]], 5), yaw, x, 0, -0.4));
+      }
+      glassCase(piece, WIN + 0.1, WIN + 0.55, -1.6, 0.4, 0.75, [0.42], rows(0.14, r, (x, y, z) => spectacles(piece, pick(r, ["tv_plastic", "leather_brown", "gold"]), x, y + 0.01, z, [0, 1, 0])));
+      break;
+    }
+    case "joyeria": {
+      // a U of counters, dark wood bases under glass cases of velvet trays; wall cabinets with glass doors on a mirror;
+      // clocks on the back wall; necklace busts in the window
+      const gold = (x: number, y: number, z: number) => {
+        const k = r();
+        if (k < 0.4) fine(piece, r() < 0.6 ? "gold" : "chrome", orient(lathe(0, 0, [[0.012, 0], [0.016, 0], [0.016, 0.004], [0.012, 0.004]], 10), [0, 0, 1], [x, y + 0.016, z]));
+        else if (k < 0.7) fine(piece, "gold", tubePath([[x - 0.04, y + 0.003, z - 0.03], [x, y + 0.003, z + 0.03], [x + 0.04, y + 0.003, z - 0.03]], 0.0025, 0.0025, 4, 3));
+        else { fine(piece, "chrome", lathe(x, z, [[0, y], [0.018, y], [0.018, y + 0.008], [0, y + 0.009]], 12)); fine(piece, "display", lathe(x, z, [[0, y + 0.0085], [0.015, y + 0.0085], [0, y + 0.0095]], 12)); }
+      };
+      const tray = (x0: number, x1: number, y: number, z0: number, z1: number) => {
+        fine(piece, "velvet", softBox(x0, x1, y, y + 0.02, z0, z1, { r: 0.01, e: 0.008, steps: 1, corner: 2 }));
+        rows(0.1, r, gold)(x0 + 0.01, x1 - 0.01, y + 0.02, z0 + 0.01, z1 - 0.01);
+      };
+      const counter = (x0: number, x1: number, z0: number, z1: number) => {
+        part(piece, "wood_dark", softBox(x0, x1, 0.012, 0.45, z0, z1, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
+        fine(piece, "wood_dark", band((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, 0.012, [[0, 0.06], [0.012, 0.07], [0.012, 0.1], [0, 0.11]], 2));
+        glassCase(piece, x0, x1, z0, z1, 0.98, [], tray, "wood_dark");
+      };
+      counter(-0.15, 0.4, -iz + 0.15, -0.9);
+      counter(-0.15, 0.4, 0.5, iz - 0.15);
+      counter(-0.85, -0.25, -0.75, 0.35);
+      const [a0, a1] = back(-iz, iz);
+      part(piece, "mirror", softBox(SU_BACK, SU_BACK + 0.01, 1.0, 2.3, a0 + 0.05, a1 - 0.05, TINY));
+      shelving(piece, "back", a0, a1, 0.3, [1.3, 1.7], 2.4, "wood_dark", "wood_dark");
+      for (let z = a0 + 0.25; z < a1 - 0.2; z += 0.35) {
+        const y = 2.0 + (r() - 0.5) * 0.1;
+        fine(piece, "gold", orient(lathe(0, 0, [[0, 0], [0.09, 0], [0.1, 0.01], [0.09, 0.025], [0, 0.02]], 16), [1, 0, 0], [SU_BACK + 0.32, y, z]));
+        fine(piece, "store_wall", orient(lathe(0, 0, [[0, 0.02], [0.08, 0.02], [0, 0.026]], 16), [1, 0, 0], [SU_BACK + 0.32, y, z]));
+        for (const a of [r() * 6, r() * 6]) fine(piece, "steel", tubePath([[SU_BACK + 0.35, y, z], [SU_BACK + 0.35, y + Math.cos(a) * 0.06, z + Math.sin(a) * 0.06]], 0.002, 0.002, 4, 1));
+      }
+      for (const z of [-1.0, 0.0, 1.0]) {
+        plinth(piece, WIN + 0.2, WIN + 0.5, z - 0.15, z + 0.15, 0.9, "wood_dark");
+        part(piece, "velvet", warped(lathe(0, 0, [[0, 0.9], [0.1, 0.9], [0.09, 1.0], [0.05, 1.15], [0.04, 1.3], [0, 1.31]], 12), ([x, y, zz]) => [WIN + 0.35 + x * 0.5, y, z + zz]));
+        fine(piece, "gold", tubePath([[WIN + 0.37, 1.24, z - 0.05], [WIN + 0.4, 1.12, z], [WIN + 0.37, 1.24, z + 0.05]], 0.003, 0.003, 4, 4));
+      }
+      break;
+    }
+    case "juguetes": {
+      const pal = ["rest_blue", "rest_yellow", "kick", "rest_green", "rest_purple", "cloth_pink", "cin_orange"];
+      const [a0, a1] = back(-iz, iz);
+      const stock = (side: WallSide) => (u0: number, u1: number, y: number, d: number) => {
+        if (y > 2.0) { for (let u = u0 + 0.15; u < u1 - 0.1; u += 0.28) { const p = wallPt(side, u, 0.16, 0); plush(piece, pick(r, ["food_bun", "cloth_pink", "cloth_sky", "rest_purple", "cloth_white"]), p[0], y, p[2], 0.14 + r() * 0.06, sideYaw(side)); } return; }
+        boxRow(piece, side, r, pal, 0.18, 0.32)(u0, u1, y, d);
+      };
+      shelving(piece, "back", a0, a1, 0.4, [0.5, 0.95, 1.4, 1.85, 2.25], 2.5, "shop_paint", "rest_yellow", stock("back"));
+      for (const side of ["left", "right"] as WallSide[]) shelving(piece, side, -SU.hx + 0.45, WIN - 0.1, 0.4, [0.5, 0.95, 1.4, 1.85, 2.25], 2.5, "shop_paint", "rest_yellow", stock(side));
+      // a wire bin of plush and balls in the middle, a big bear in the window
+      const [bx, bz] = [-0.3, 0];
+      part(piece, "chrome", tubePath(Array.from({ length: 17 }, (_, k): V3 => [bx + Math.cos((k / 16) * Math.PI * 2) * 0.4, 0.6, bz + Math.sin((k / 16) * Math.PI * 2) * 0.4]), 0.008, 0.008, 6, 1));
+      for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; fine(piece, "chrome", tubePath([[bx + Math.cos(a) * 0.38, 0.05, bz + Math.sin(a) * 0.38], [bx + Math.cos(a) * 0.4, 0.6, bz + Math.sin(a) * 0.4]], 0.005, 0.005, 4, 1)); }
+      part(piece, "chrome", lathe(bx, bz, [[0, 0.04], [0.38, 0.04], [0.38, 0.05], [0, 0.05]], 16));
+      for (let k = 0; k < 14; k++) { const a = r() * 6.28; const d = r() * 0.28; fine(piece, pick(r, pal), ball(bx + Math.cos(a) * d, 0.45 + r() * 0.15, bz + Math.sin(a) * d, 0.08 + r() * 0.05, 10)); }
+      plush(piece, "food_bun", WIN + 0.3, 0.012, 0.6, 0.5, 0.3);
+      plush(piece, "cloth_pink", WIN + 0.35, 0.012, -0.9, 0.3, -0.4);
+      break;
+    }
+    case "perfumeria": {
+      const glassPal = ["shop_glass", "food_pink", "rest_purple", "gold", "cloth_sky", "food_cream"];
+      const shelf = (side: WallSide) => (u0: number, u1: number, y: number, d: number) => {
+        for (let u = u0 + 0.05; u < u1 - 0.04; u += 0.1 + r() * 0.05) {
+          if (r() < 0.12) continue;
+          const p = wallPt(side, u, d * 0.5, 0);
+          bottle(piece, p[0], y, p[2], 0.8 + r() * 0.7, pick(r, glassPal), pick(r, ["gold", "tv_plastic", "chrome"]));
+        }
+      };
+      const [a0, a1] = back(-iz, iz);
+      part(piece, "mirror", softBox(SU_BACK, SU_BACK + 0.01, 0.6, 2.4, a0, a1, TINY));
+      shelving(piece, "back", a0, a1, 0.28, [0.8, 1.15, 1.5, 1.85, 2.2], 2.45, "shop_paint", "mirror", shelf("back"));
+      for (const side of ["left", "right"] as WallSide[]) shelving(piece, side, -SU.hx + 0.35, WIN - 0.2, 0.26, [0.8, 1.15, 1.5, 1.85], 2.2, "shop_paint", "store_wall", shelf(side));
+      glassCase(piece, -0.2, 0.3, -1.4, 0.6, 0.95, [0.5], rows(0.12, r, (x, y, z) => bottle(piece, x, y, z, 1, pick(r, glassPal), "gold")));
+      till(piece, -0.05, 0.95, 0.35);
+      plinth(piece, WIN + 0.15, WIN + 0.55, -0.2, 0.2, 0.7, "store_wall");
+      bottle(piece, WIN + 0.35, 0.7, 0, 3.2, "food_pink", "gold");
+      break;
+    }
+    case "servicio": {
+      // a counter across the shop, phones open on it under a lamp, stools for the customers; parts bins and phones in
+      // bags on the back wall
+      const [c0, c1] = [-0.45, 0.05];
+      part(piece, "shop_paint", softBox(c0, c1, 0.012, 0.95, -iz + 0.05, 0.75, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
+      part(piece, "laminate", softBox(c0 - 0.05, c1 + 0.08, 0.95, 0.98, -iz + 0.02, 0.8, { r: 0.015, e: 0.012, steps: 2, corner: 2 }));
+      fine(piece, "brushed", softBox(c1 - 0.004, c1 + 0.002, 0.012, 0.12, -iz + 0.05, 0.75, TINY));
+      for (let z = -1.7; z < 0.6; z += 0.28) if (r() > 0.4) {
+        fine(piece, pick(r, ["display", "tv_plastic"]), softBox(c0 + 0.1 + r() * 0.15, c0 + 0.17 + r() * 0.15, 0.98, 0.99, z, z + 0.15, { r: 0.008, e: 0.003, steps: 1, corner: 2 }));
+        if (r() < 0.5) fine(piece, "rest_green", softBox(c0 + 0.32, c0 + 0.42, 0.98, 0.983, z, z + 0.12, TINY)); // a board out of it
+      }
+      // the lamp: a weighted foot, an arm, a hood
+      part(piece, "steel", lathe(c0 + 0.1, -0.9, [[0, 0.98], [0.07, 0.98], [0.07, 1.0], [0, 1.01]], 12));
+      part(piece, "steel", tubePath([[c0 + 0.1, 1.0, -0.9], [c0 + 0.12, 1.35, -0.85], [c0 + 0.3, 1.4, -0.8]], 0.008, 0.008, 6, 3));
+      part(piece, "steel", lathe(c0 + 0.32, -0.8, [[0, 1.4], [0.02, 1.4], [0.065, 1.33], [0.06, 1.325], [0, 1.39]], 12)); // its hood
+      for (const z of [-1.2, -0.3, 0.5]) {
+        part(piece, "vinyl", lathe(0.55, z, [[0, 0.7], [0.17, 0.7], [0.18, 0.74], [0.16, 0.77], [0, 0.77]], 16));
+        part(piece, "chrome", lathe(0.55, z, [[0.025, 0.012], [0.025, 0.7], [0, 0.7]], 8));
+        part(piece, "chrome", lathe(0.55, z, [[0, 0.012], [0.2, 0.012], [0.2, 0.02], [0.05, 0.04], [0, 0.04]], 16));
+        fine(piece, "chrome", tubePath(Array.from({ length: 13 }, (_, k): V3 => [0.55 + Math.cos((k / 12) * Math.PI * 2) * 0.16, 0.3, z + Math.sin((k / 12) * Math.PI * 2) * 0.16]), 0.008, 0.008, 6, 1));
+      }
+      const [a0, a1] = back(-iz, iz);
+      shelving(piece, "back", a0, a1, 0.3, [0.6, 1.0, 1.4, 1.8, 2.2], 2.45, "steel", "store_wall", (u0, u1, y, d) => {
+        for (let u = u0; u < u1 - 0.18; u += 0.2) { wpart(piece, pick(r, ["rest_blue", "kick", "rest_yellow"]), "back", u, u + 0.18, 0.02, d - 0.02, y, y + 0.14, { r: 0.008, e: 0.006, steps: 1, corner: 2 }); }
+      });
+      break;
+    }
+    case "bolsos": {
+      const pal = ["leather_brown", "leather_black", "cloth_red", "cloth_khaki", "cloth_white", "cloth_pink"];
+      for (const side of ["left", "right"] as WallSide[]) {
+        const [u0, u1] = [-SU.hx + 0.15, WIN - 0.1];
+        for (let y = 0.5; y < 2.45; y += 0.1) wfine(piece, "chrome", side, u0, u1, 0.02, 0.026, y, y + 0.006);
+        for (let u = u0; u < u1; u += 0.1) wfine(piece, "chrome", side, u, u + 0.006, 0.026, 0.032, 0.5, 2.45);
+        for (const y of [1.0, 1.65, 2.3]) for (let u = u0 + 0.2; u < u1 - 0.15; u += 0.34) {
+          if (r() < 0.15) continue;
+          const hk = wallPt(side, u, 0.03, y);
+          fine(piece, "chrome", tubePath([hk, wallPt(side, u, 0.18, y + 0.02)], 0.003, 0.003, 5, 1));
+          const w = 0.26 + r() * 0.1;
+          const p = wallPt(side, u, 0.12, y - w * 1.05);
+          handbag(piece, pick(r, pal), p[0], p[1], p[2], w, sideYaw(side));
+        }
+      }
+      const [a0, a1] = back(-iz, iz);
+      shelving(piece, "back", a0, a1, 0.36, [0.55, 1.05, 1.55, 2.05], 2.45, "wood_dark", "store_wall", (u0, u1, y) => {
+        for (let u = u0 + 0.18; u < u1 - 0.15; u += 0.36) if (r() > 0.15) handbag(piece, pick(r, pal), SU_BACK + 0.2, y, u, 0.24 + r() * 0.08, 0);
+      });
+      // hard-shell suitcases in a stack, on their wheels
+      const suitcase = (x: number, z: number, h: number, m: string, y = 0.012) => {
+        part(piece, m, softBox(x - 0.13, x + 0.13, y + 0.04, y + 0.04 + h, z - 0.22, z + 0.22, { r: 0.04, e: 0.035, steps: 2, corner: 2 }));
+        for (const dz of [-0.12, 0, 0.12]) fine(piece, m, softBox(x + 0.125, x + 0.14, y + 0.08, y + h, z + dz - 0.012, z + dz + 0.012, { r: 0.01, e: 0.005, steps: 1, corner: 2 }));
+        for (const dx of [-0.09, 0.09]) for (const dz of [-0.17, 0.17]) fine(piece, "tv_plastic", lathe(x + dx, z + dz, [[0, y], [0.025, y], [0.025, y + 0.045], [0, y + 0.045]], 8));
+        fine(piece, "tv_plastic", tubePath([[x - 0.12, y + h + 0.04, z - 0.08], [x - 0.12, y + h + 0.1, z - 0.06], [x - 0.12, y + h + 0.1, z + 0.06], [x - 0.12, y + h + 0.04, z + 0.08]], 0.01, 0.01, 6, 3));
+      };
+      suitcase(-0.4, 0.2, 0.7, "rest_blue");
+      suitcase(-0.4, -0.35, 0.55, "cloth_red");
+      suitcase(-0.4, -0.9, 0.4, "leather_black");
+      plinth(piece, WIN + 0.15, WIN + 0.55, -1.2, 0.8, 0.45, "wood_dark");
+      for (const z of [-0.9, -0.2, 0.5]) handbag(piece, pick(r, pal), WIN + 0.35, 0.45, z, 0.3, 0);
+      break;
+    }
+  }
+  return piece;
+}
+
+/** A poster taped inside the glass of a glass front: on the fixed pane away from the door (side l: +z, r: -z), or on
+ *  the left bay of a wood front (w). */
+function storePromo(name: string, where: "l" | "r" | "w"): Piece {
+  const piece = storeCompanion();
+  piece.draw = 25;
+  const [pw, ph] = [0.46, (0.46 * PROMO_STORE_PX[1]) / PROMO_STORE_PX[0]];
+  const zc = where === "l" ? 1.1 : where === "r" ? -1.1 : 1.45;
+  const x = where === "w" ? SU_GX - 0.015 : SU_GX - 0.012;
+  const y0 = where === "w" ? 0.95 : 0.85;
+  picture(piece, "pic_promo", STORE_PROMOS[name](), x, [{ y0, y1: y0 + ph, z0: zc - pw / 2, z1: zc + pw / 2 }]);
+  return piece;
+}
+
+/** A brand's own piece: the fascia's picture on the bulkhead (and a lightbox standing off it, for a box sign), the
+ *  front, fit-out and poster it comes with. */
+function storeBrand(b: StoreBrand): Piece {
+  const { hx, hz, top, head } = SU;
+  const door: 1 | -1 = strHash(b.id) % 2 ? 1 : -1;
+  const front = b.front === "glass" ? `store_front_glass_${door > 0 ? "r" : "l"}` : `store_front_${b.front}`;
+  const withs = ["store_shell", front];
+  if (b.front !== "shutter") withs.push(`store_fit_${b.trade}`);
+  if (b.promo && b.front !== "shutter") withs.push(`store_promo_${b.promo}_${b.front === "wood" ? "w" : door > 0 ? "r" : "l"}`);
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: top }, radius: hz, wall: true, front: true, refine: 0.6, farError: 0.05, coarse: {}, with: withs };
+  const doc = storeFasciaSvg(b);
+  const [y0, y1] = [head + 0.04, top - 0.08];
+  const [z0, z1] = [-hz + 0.012, hz - 0.012];
+  const quads: { y0: number; y1: number; z0: number; z1: number; uv?: [number, number, number, number] }[] = [{ y0, y1, z0, z1 }];
+  if (b.sign === "box" || b.sign === "script") {
+    // the lightbox: an aluminium tray 9 cm proud of the band, its acrylic face the middle of the picture
+    const [u0, v0, u1, v1] = STORE_BOX_UV;
+    const [by1, by0] = [y1 - v0 * (y1 - y0), y1 - v1 * (y1 - y0)];
+    const [bz1, bz0] = [z1 - u0 * (z1 - z0), z1 - u1 * (z1 - z0)];
+    const fx = hx + 0.09;
+    part(piece, "alu", softBox(hx, fx, by0 - 0.025, by1 + 0.025, bz0 - 0.025, bz1 + 0.025, { r: 0.03, e: 0.015, steps: 2, corner: 3 }));
+    quads.push({ y0: by0, y1: by1, z0: bz0, z1: bz1, uv: [u0, v0, u1, v1] });
+    picture(piece, "pic_fascia", doc, hx + 0.002, [quads[0]]);
+    picture(piece, "pic_fascia", doc, fx + 0.0015, [quads[1]]);
+    for (const z of [bz0 - 0.012, bz1 + 0.012]) for (const y of [by0 - 0.012, by1 + 0.012]) fine(piece, "chrome", oriented(boltHead(0.005, false), [1, 0, 0], [fx, y, z]));
+  } else {
+    picture(piece, "pic_fascia", doc, hx + 0.002, quads);
+    // a thin aluminium frame round the printed band
+    fine(piece, "alu", sweep(rectPath([hx + 0.002, (y0 + y1) / 2, 0], [0, 1, 0], [0, 0, 1], (y1 - y0) / 2 + 0.006, hz - 0.006, 0.004, 1), [1, 0, 0], [[-0.008, 0], [-0.006, 0.006], [0.006, 0.006], [0.008, 0]]));
+  }
+  return piece;
+}
+
+/** A unit nobody has taken: the frosted front, the band's primer with the last sign's ghost, SE ALQUILA on a panel. */
+function storeVacant(): Piece {
+  const { hx, hz, top, head } = SU;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: top }, radius: hz, wall: true, front: true, refine: 0.6, farError: 0.05, coarse: {}, with: ["store_shell", "store_front_frosted"] };
+  picture(piece, "pic_fascia", storeVacantFasciaSvg(), hx + 0.002, [{ y0: head + 0.04, y1: top - 0.08, z0: -hz + 0.012, z1: hz - 0.012 }]);
+  const [pw, ph] = [0.42, (0.42 * RENT_PX[1]) / RENT_PX[0]];
+  picture(piece, "pic_rent", rentSvg(), SU_GX + 0.008, [{ y0: 1.45, y1: 1.45 + ph, z0: -0.25, z1: -0.25 + pw }]);
+  return piece;
+}
+
+// ---- the hall kiosks ---------------------------------------------------------------------------------------------
+
+// Free-standing kiosks down the wide halls (hall_kiosks-first-floor, entrance_concourse-near-entrance): glass counters
+// on aluminium in a ring round the vendor, two glass towers at the back, the stock of their trade on and in them, under
+// a suspended disc (hall_disc_*, placed over them in props.json). 3 m by 2 m, the long side along local x, the vendor's
+// gap at the back corner (-z). At night some stand covered with sheets tied down over the counters (kiosk_cubierto).
+const KK = { hx: 1.5, hz: 1.0, h: 1.0, tower: 2.05 };
+type KioskTrade = "celulares" | "lentes" | "peluches" | "joyeria";
+
+/** The ring of counters and the towers; `stock` fills each deck of each counter (x0, x1, y, z0, z1), `top` stands on
+ *  their tops. */
+function kioskRing(piece: Piece, stock: (a: number, b: number, y: number, c: number, d: number) => void, tops: boolean) {
+  const { hx, hz, h, tower } = KK;
+  const d = 0.55; // a counter's depth
+  glassCase(piece, -hx, hx, hz - d, hz, h, [0.55], stock, "alu", "shop_glass"); // the front
+  glassCase(piece, -hx, -hx + d, -hz, hz - d - 0.02, h, [0.55], stock, "alu", "shop_glass"); // the ends
+  glassCase(piece, hx - d, hx, -hz + 0.7, hz - d - 0.02, h, [0.55], stock, "alu", "shop_glass");
+  glassCase(piece, -hx + d + 0.02, -hx + d + 0.62, -hz, -hz + 0.6, tower, [0.55, 0.95, 1.35, 1.7], stock, "alu", "shop_glass"); // the towers, at the back
+  glassCase(piece, 0.4, 1.0, -hz, -hz + 0.6, tower, [0.55, 0.95, 1.35, 1.7], stock, "alu", "shop_glass");
+  // the vendor's stool, a power strip trailing to a floor box, a sign header on the towers
+  part(piece, "chrome", lathe(0, -0.2, [[0, 0.012], [0.2, 0.012], [0.2, 0.02], [0.03, 0.04], [0.025, 0.62], [0.17, 0.62], [0.17, 0.68], [0, 0.69]], 14));
+  fine(piece, "tv_plastic", tubePath([[-0.9, 0.013, -0.2], [-0.4, 0.013, -0.6], [0.2, 0.013, -0.55]], 0.006, 0.006, 5, 4));
+  part(piece, "shop_paint", softBox(-hx + d + 0.02, 1.0, tower, tower + 0.3, -hz + 0.25, -hz + 0.32, { r: 0.01, e: 0.008, steps: 2, corner: 2 }));
+  if (tops) for (let x = -hx + 0.2; x < hx - 0.2; x += 0.6) fine(piece, "shop_paint", softBox(x - 0.12, x + 0.12, h, h + 0.02, hz - 0.45, hz - 0.1, TINY)); // trays left on top
+}
+
+function hallKiosk(trade: KioskTrade): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: KK.hx, hz: KK.hz, h: KK.tower + 0.3 }, radius: 1.8, refine: 0.6, farError: 0.05, coarse: {}, lod: 0.5 };
+  const r = rng(strHash(trade) + 5);
+  const stock =
+    trade === "celulares" ? rows(0.11, r, (x, y, z) => { const h = 0.02 + r() * 0.12; item(piece, pick(r, BOXES), x - 0.03, x + 0.03, y, y + h, z - 0.035, z + 0.035); })
+      : trade === "lentes" ? rows(0.16, r, (x, y, z) => spectacles(piece, pick(r, ["tv_plastic", "leather_brown", "gold", "cloth_red", "cloth_white"]), x, y + 0.01, z, [0, 1, 0]))
+        : trade === "peluches" ? rows(0.24, r, (x, y, z) => plush(piece, pick(r, ["food_bun", "cloth_pink", "cloth_sky", "rest_purple", "cloth_yellow", "cloth_white"]), x, y, z, 0.09 + r() * 0.03, r() - 0.5))
+          : (x0: number, x1: number, y: number, z0: number, z1: number) => {
+            fine(piece, "velvet", softBox(x0, x1, y, y + 0.015, z0, z1, { r: 0.01, e: 0.006, steps: 1, corner: 2 }));
+            rows(0.11, r, (x, yy, z) => fine(piece, r() < 0.5 ? "gold" : "chrome", orient(lathe(0, 0, [[0.011, 0], [0.014, 0], [0.014, 0.004], [0.011, 0.004]], 6), [0, 0, 1], [x, yy + 0.014, z])))(x0, x1, y + 0.015, z0, z1);
+          };
+  kioskRing(piece, stock, true);
+  if (trade === "lentes") {
+    // a spinner stand of sunglasses at the front corner
+    // a spinner of sunglasses standing on the front counter
+    const [sx, sz, y0] = [1.05, 0.72, KK.h];
+    part(piece, "steel", lathe(sx, sz, [[0, y0], [0.12, y0], [0.12, y0 + 0.012], [0.015, y0 + 0.03], [0.012, y0 + 0.62], [0, y0 + 0.63]], 14));
+    for (let y = y0 + 0.15; y < y0 + 0.6; y += 0.11) for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + y * 3; spectacles(piece, pick(r, ["tv_plastic", "leather_brown", "gold"]), sx + Math.cos(a) * 0.07, y, sz + Math.sin(a) * 0.07, [Math.cos(a), 0, Math.sin(a)]); }
+  }
+  if (trade === "peluches") for (let k = 0; k < 7; k++) plush(piece, pick(r, ["food_bun", "cloth_pink", "rest_purple", "cloth_sky"]), -1.2 + k * 0.4, KK.h, 0.72, 0.12 + r() * 0.05, (r() - 0.5) * 0.6);
+  return piece;
+}
+
+/** A kiosk shut for the night: the same counters and towers, sheets thrown over them and tied with cord. */
+function hallKioskCovered(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: KK.hx, hz: KK.hz, h: KK.tower + 0.3 }, radius: 1.8, refine: 0.6, farError: 0.05, coarse: {} };
+  kioskRing(piece, () => {}, false);
+  const r = rng(77);
+  // a sheet: a grid laid over a box (the counter or tower) and hanging down its sides in folds
+  const drape = (x0: number, x1: number, z0: number, z1: number, h: number, m: string, hang: number) => {
+    const nx = 14;
+    const nz = 10;
+    const grid: V3[][] = [];
+    const over = 0.25 + hang;
+    for (let j = 0; j <= nz; j++) {
+      const rowPts: V3[] = [];
+      for (let i = 0; i <= nx; i++) {
+        const u = i / nx;
+        const v = j / nz;
+        let x = x0 - over + u * (x1 - x0 + 2 * over);
+        let z = z0 - over + v * (z1 - z0 + 2 * over);
+        // over the edge: what lies past the box hangs down; folds ripple where it hangs
+        const ox = Math.max(0, x0 - x, x - x1);
+        const oz = Math.max(0, z0 - z, z - z1);
+        const o = Math.hypot(ox, oz);
+        x = Math.min(Math.max(x, x0 - 0.04), x1 + 0.04); // clear of the counters' frames
+        z = Math.min(Math.max(z, z0 - 0.04), z1 + 0.04);
+        const fold = o > 0 ? Math.sin(u * 37 + v * 23) * 0.025 + (r() - 0.5) * 0.01 : 0;
+        const y = h + 0.025 + (o > 0 ? -o * 1.6 : Math.sin(u * 9) * 0.01 + Math.sin(v * 7) * 0.008);
+        rowPts.push([x + (x <= x0 ? -fold : x >= x1 ? fold : 0), Math.max(0.05, y), z + (z <= z0 ? -fold : z >= z1 ? fold : 0)]);
+      }
+      grid.push(rowPts);
+    }
+    part(piece, m, plate(grid, 0.004));
+  };
+  const { hx, hz, h, tower } = KK;
+  drape(-hx, hx, hz - 0.55, hz, h, "sheet_white", 0.6);
+  drape(-hx, -hx + 0.55, -hz, hz - 0.57, h, "sheet_blue", 0.6);
+  drape(hx - 0.55, hx, -hz + 0.7, hz - 0.57, h, "sheet_white", 0.6);
+  drape(-hx + 0.57, -hx + 1.17, -hz, -hz + 0.6, tower + 0.3, "sheet_blue", 1.2);
+  drape(0.4, 1.0, -hz, -hz + 0.6, tower, "sheet_white", 1.2);
+  for (const x of [-1.0, 0.0, 1.0]) fine(piece, "cloth_khaki", tubePath([[x, h + 0.03, hz + 0.02], [x, h - 0.2, hz + 0.05], [x + 0.05, h - 0.5, hz + 0.04]], 0.005, 0.005, 5, 3)); // the cord
+  return piece;
+}
+
+/** A disc hung from a hall's 3.5 m ceiling over the kiosks (the food court's, lower and smaller). */
+const hallDisc = (style: DiscStyle) => ceilingDisc(style, 3.5, 0.78);
+
+// The wood kiosk by the W2 N elevators (hall_elevator-bank-and-wood-kiosk; docs/floorplans: w2n_wood_kiosk, x 33 to 36,
+// y 147 to 153 on every floor, facing the west hall): a 90s jeweller's booth in varnished mahogany. A base of raised
+// panels, glass above in wood mullions with its front corners cut at 45 degrees, a cream cornice band with a gilt
+// cartouche, the shelves inside with what was left in it. Its front faces local -x (plan west), its back against the
+// shop block; built on its box (3 m by 6 m), an "islands" entry with top 3.0 (the blockout walls the rest).
+function woodKiosk(): Piece {
+  const [hx, hz] = [1.5, 3.0];
+  const top = 3.0;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: top }, radius: hz, front: true, refine: 0.6, farError: 0.05, coarse: {}, island: { sides: [[]], reach: 0 } };
+  const r = rng(91);
+  const fx = -hx + 0.05; // the front's face
+  const cut = 0.55; // the chamfer at the front corners
+  const baseH = 0.85;
+  const cH = 2.45; // the cornice's foot
+  // the plan outline, front corners chamfered, walking round from the back at -z to the back at +z
+  const outline: [number, number][] = [[hx, -hz], [fx + cut, -hz], [fx, -hz + cut], [fx, hz - cut], [fx + cut, hz], [hx, hz]];
+  part(piece, "store_floor", softBox(fx, hx, 0, 0.012, -hz + 0.001, hz - 0.001, TINY));
+  for (let k = 0; k < outline.length - 1; k++) {
+    const [[ax, az], [bx, bz]] = [outline[k], outline[k + 1]];
+    const len = Math.hypot(bx - ax, bz - az);
+    // each wall is built along local z from 0 to len, its face at x = 0 looking out along -x, its body behind (+x)
+    const yaw = Math.atan2((bx - ax) / len, (bz - az) / len);
+    const at = (g: Geo) => placed(g, yaw, ax, 0, az);
+    part(piece, "wood_dark", at(softBox(-0.03, 0.06, 0.012, 0.1, -0.01, len + 0.01, SMALL))); // the plinth
+    part(piece, "wood_dark", at(softBox(0, 0.06, 0.1, baseH, 0, len, { r: 0.004, e: 0.004, steps: 1, corner: 1 })));
+    const n = Math.max(1, Math.round(len / 0.9));
+    for (let j = 0; j < n; j++) {
+      const [p0, p1] = [(len * j) / n + 0.08, (len * (j + 1)) / n - 0.08];
+      const [cy, hy] = [(0.18 + baseH - 0.08) / 2, (baseH - 0.26) / 2];
+      fine(piece, "wood_dark", at(sweep(rectPath([0, cy, (p0 + p1) / 2], [0, 1, 0], [0, 0, 1], hy, (p1 - p0) / 2, 0.02, 2), [-1, 0, 0], [[0, 0.014], [0.008, 0.01], [0.012, 0.003], [0.012, -0.004], [0, -0.01]])));
+      part(piece, "wood_dark", at(softBox(-0.012, 0, cy - hy + 0.05, cy + hy - 0.05, p0 + 0.05, p1 - 0.05, { r: 0.02, e: 0.008, steps: 2, corner: 2 }))); // the raised field
+    }
+    part(piece, "wood_dark", at(softBox(-0.03, 0.08, baseH, baseH + 0.06, -0.01, len + 0.01, { r: 0.01, e: 0.015, steps: 2, corner: 2 }))); // the counter rail
+    const m = Math.max(1, Math.round(len / 0.75));
+    for (let j = 0; j <= m; j++) { const p = (len * j) / m; part(piece, "wood_dark", at(softBox(0, 0.06, baseH + 0.06, cH, Math.max(0, p - 0.035), Math.min(len, p + 0.035), FRAME))); }
+    part(piece, "shop_glass", at(softBox(0.026, 0.034, baseH + 0.06, cH - 0.06, 0.02, len - 0.02, { r: 0.002, e: 0.002, steps: 1, corner: 1 })));
+    part(piece, "wood_dark", at(softBox(-0.01, 0.07, cH - 0.08, cH, -0.01, len + 0.01, FRAME)));
+    // the cornice band: cream, a moulded foot and crown
+    part(piece, "cream", at(softBox(-0.02, 0.08, cH, top - 0.06, -0.02, len + 0.02, { r: 0.006, e: 0.006, steps: 1, corner: 1 })));
+    part(piece, "cream", at(run([[-0.02, cH], [-0.04, cH + 0.015], [-0.05, cH + 0.05], [-0.035, cH + 0.075], [-0.02, cH + 0.08]], -0.02, len + 0.02, [0.03, cH + 0.04])));
+    part(piece, "cream", at(run([[-0.02, top - 0.06], [-0.045, top - 0.05], [-0.065, top - 0.03], [-0.075, top - 0.005], [-0.02, top]], -0.02, len + 0.02, [0.03, top - 0.03])));
+  }
+  // the cartouche in the middle of the front's cornice: a gilt oval with scrolls either side
+  const cy = (cH + top) / 2;
+  fine(piece, "gold", orient(warped(lathe(0, 0, [[0, 0], [0.16, 0], [0.17, 0.01], [0.15, 0.025], [0, 0.03]], 20), ([x, y, z]) => [x * 0.75, y, z * 1.6]), [-1, 0, 0], [fx - 0.02, cy, 0]));
+  for (const s of [-1, 1]) fine(piece, "gold", tubePath([[fx - 0.025, cy, s * 0.26], [fx - 0.03, cy + 0.1, s * 0.34], [fx - 0.03, cy + 0.03, s * 0.44], [fx - 0.025, cy - 0.07, s * 0.38], [fx - 0.025, cy - 0.03, s * 0.31]], 0.012, 0.006, 6, 3));
+  // the roof, the back panel against the block, the shelves inside with clocks and boxes, the counter and its till
+  part(piece, "cream", softBox(fx, hx, top - 0.06, top, -hz + 0.02, hz - 0.02, TINY));
+  part(piece, "wood_dark", softBox(hx - 0.04, hx, 0.012, top - 0.06, -hz + 0.02, hz - 0.02, TINY));
+  for (const y of [1.3, 1.75, 2.15]) {
+    part(piece, "shop_glass", softBox(hx - 0.45, hx - 0.04, y - 0.008, y, -hz + 0.2, hz - 0.2, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+    for (let z = -hz + 0.3; z < hz - 0.3; z += 0.22) if (r() > 0.3) {
+      if (r() < 0.4) {
+        fine(piece, "gold", orient(lathe(0, 0, [[0, 0], [0.06, 0], [0.065, 0.01], [0, 0.015]], 14), [-1, 0, 0], [hx - 0.2, y + 0.07, z]));
+        fine(piece, "store_wall", orient(lathe(0, 0, [[0, 0.012], [0.055, 0.012], [0, 0.016]], 14), [-1, 0, 0], [hx - 0.2, y + 0.07, z]));
+      } else item(piece, pick(r, ["velvet", "wood_dark", "sign"]), hx - 0.3, hx - 0.12, y, y + 0.05 + r() * 0.08, z - 0.07, z + 0.07);
+    }
+  }
+  part(piece, "wood_dark", softBox(fx + 0.1, fx + 0.6, 0.012, 0.95, -hz + 0.7, hz - 0.7, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
+  till(piece, fx + 0.35, 0.95, 1.6);
+  fine(piece, "neon_off", tubePath([[fx + 0.08, 2.1, -0.9], [fx + 0.08, 2.25, -0.9], [fx + 0.08, 2.25, -0.4], [fx + 0.08, 2.1, -0.4], [fx + 0.08, 2.1, -0.9]], 0.007, 0.007, 6, 1)); // an "abierto" sign, off
+  return piece;
+}
+
+// The kiosk between the two folding doors of the main entrance (entrance_kiosk-and-folding-glass-wall; docs/floorplans:
+// main_entrance_kiosk, x 75.5 to 78.5, y 8.5 to 11.5, floor 1): a "multitienda" of glass cabinets packed with boxed
+// electronics and toys, its base magenta with a lattice of crossed slats, pink rounded posts at the corners and
+// between the panes, a magenta cornice on top with its sign on two faces. Shut: everything stays behind the glass. An
+// "islands" entry with top 3.0.
+function multitienda(): Piece {
+  const H = 1.5;
+  const top = 3.0;
+  const piece: Piece = { parts: {}, collider: { hx: H, hz: H, h: top }, radius: H * 1.4, front: true, refine: 0.6, farError: 0.05, coarse: {}, island: { sides: [[]], reach: 0 } };
+  const r = rng(123);
+  const baseH = 0.62;
+  const cH = 2.55;
+  part(piece, "store_floor", softBox(-H, H, 0, 0.012, -H, H, TINY));
+  part(piece, "magenta", softBox(-H + 0.1, H - 0.1, top - 0.06, top, -H + 0.1, H - 0.1, TINY)); // the roof
+  for (let k = 0; k < 4; k++) {
+    const yaw = (k * Math.PI) / 2;
+    const at = (g: Geo) => placed(g, yaw, 0, 0, 0);
+    const f = H - 0.02; // this side's face, along local +x
+    part(piece, "magenta", at(softBox(f - 0.12, f, 0.012, baseH, -H + 0.08, H - 0.08, SMALL)));
+    part(piece, "magenta", at(softBox(f - 0.13, f + 0.03, baseH - 0.06, baseH, -H + 0.06, H - 0.06, { r: 0.015, e: 0.02, steps: 2, corner: 2 }))); // a rounded sill
+    for (let j = 0; j < 3; j++) {
+      const [z0, z1] = [-H + 0.15 + j * 0.92, -H + 0.15 + (j + 1) * 0.92 - 0.08];
+      fine(piece, "magenta", at(sweep(rectPath([f, 0.33, (z0 + z1) / 2], [0, 1, 0], [0, 0, 1], 0.22, (z1 - z0) / 2, 0.01, 1), [1, 0, 0], [[0, 0.014], [0.014, 0.01], [0.014, -0.01], [0, -0.014]])));
+      fine(piece, "magenta", at(tubePath([[f + 0.008, 0.14, z0 + 0.03], [f + 0.008, 0.52, z1 - 0.03]], 0.014, 0.014, 4, 1)));
+      fine(piece, "magenta", at(tubePath([[f + 0.008, 0.52, z0 + 0.03], [f + 0.008, 0.14, z1 - 0.03]], 0.014, 0.014, 4, 1)));
+    }
+    // the glass above it, pink posts and rails, three shelves of stock behind
+    part(piece, "shop_glass", at(softBox(f - 0.09, f - 0.08, baseH, cH - 0.05, -H + 0.12, H - 0.12, { r: 0.002, e: 0.002, steps: 1, corner: 1 })));
+    for (const z of [-0.45, 0.45]) part(piece, "pink_paint", at(lathe(f - 0.07, z, [[0, baseH], [0.035, baseH], [0.035, cH], [0, cH]], 10)));
+    for (const y of [1.15, 1.6, 2.05]) part(piece, "pink_paint", at(softBox(f - 0.12, f - 0.04, y - 0.025, y + 0.025, -H + 0.12, H - 0.12, { r: 0.02, e: 0.02, steps: 2, corner: 2 })));
+    for (const y of [baseH + 0.02, 1.17, 1.62, 2.07]) for (let z = -H + 0.2; z < H - 0.3; ) {
+      const w = 0.12 + r() * 0.16;
+      if (r() > 0.12) item(piece, pick(r, BOXES), f - 0.5, f - 0.13, y, y + 0.1 + r() * 0.3, z, Math.min(H - 0.2, z + w - 0.01));
+      z += w;
+    }
+    // the cornice: magenta, a moulded crown, a pink bead at its foot; the corner post, rounded, pink
+    part(piece, "magenta", at(softBox(f - 0.1, f + 0.06, cH, top - 0.08, -H - 0.04, H + 0.04, { r: 0.008, e: 0.008, steps: 1, corner: 1 })));
+    part(piece, "magenta", at(run([[f + 0.06, top - 0.08], [f + 0.09, top - 0.07], [f + 0.11, top - 0.04], [f + 0.12, top], [f - 0.1, top]], -H - 0.08, H + 0.08, [f - 0.05, top - 0.04])));
+    fine(piece, "pink_paint", at(run(cord(f + 0.06, cH + 0.02, 0.018), -H - 0.04, H + 0.04, [f, cH + 0.02])));
+    part(piece, "pink_paint", at(lathe(f - 0.02, H - 0.02, [[0, 0.012], [0.08, 0.012], [0.08, cH], [0, cH]], 14)));
+  }
+  // the sign on the cornice of the two faces toward the lobby (+x and -z: k = 0, 1)
+  const [sx, y0, y1, sw] = [H + 0.042, cH + 0.05, top - 0.1, 1.2];
+  for (const k of [0, 1]) {
+    const yaw = (k * Math.PI) / 2;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const rot = ([x, y, z]: V3): V3 => [x * c + z * s, y, -x * s + z * c];
+    pictureQuad(piece, "pic_sign", multitiendaSvg(), [rot([sx, y1, sw / 2]), rot([sx, y1, -sw / 2]), rot([sx, y0, -sw / 2]), rot([sx, y0, sw / 2])], rot([1, 0, 0]));
+  }
+  return piece;
+}
+
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: () => elevatorLanding("mall"),
   elevator_landing_garage: () => elevatorLanding("garage"),
@@ -2987,8 +3894,27 @@ export const PIECES: Record<string, () => Piece> = {
   trash_bin: bin,
   planter_plant: planter,
   tray_stand: trayStand,
-  shopfront_glass: shopfrontGlass,
-  shopfront_shutter: shopfrontShutter,
+  // the stores (./stores.mts) and the hall kiosks
+  store_shell: storeShell,
+  store_front_glass_l: () => storeFrontGlass(-1),
+  store_front_glass_r: () => storeFrontGlass(1),
+  store_front_wood: storeFrontWood,
+  store_front_shutter: storeFrontShutter,
+  store_front_frosted: storeFrontFrosted,
+  ...Object.fromEntries((["celulares", "ropa", "infantil", "zapatos", "optica", "joyeria", "juguetes", "perfumeria", "servicio", "bolsos"] as Trade[]).map((t) => [`store_fit_${t}`, () => storeFit(t)])),
+  ...Object.fromEntries(Object.keys(STORE_PROMOS).flatMap((n) => (["l", "r", "w"] as const).map((w) => [`store_promo_${n}_${w}`, () => storePromo(n, w)]))),
+  ...Object.fromEntries(STORE_BRANDS.map((b) => [`store_${b.id}`, () => storeBrand(b)])),
+  store_vacant: storeVacant,
+  kiosk_celulares: () => hallKiosk("celulares"),
+  kiosk_lentes: () => hallKiosk("lentes"),
+  kiosk_peluches: () => hallKiosk("peluches"),
+  kiosk_joyeria: () => hallKiosk("joyeria"),
+  kiosk_cubierto: hallKioskCovered,
+  kiosk_madera: woodKiosk,
+  kiosk_multitienda: multitienda,
+  hall_disc_red: () => hallDisc("red"),
+  hall_disc_dark: () => hallDisc("dark"),
+  hall_disc_white: () => hallDisc("white"),
   ...Object.fromEntries(BRANDS.filter((b) => !KIOSK_BRANDS.includes(b.id) && !WALKIN_BRANDS.includes(b.id)).map((b) => [`restaurant_${b.id}`, () => restaurant(b)])),
   ...Object.fromEntries(BRANDS.filter((b) => KIOSK_BRANDS.includes(b.id)).flatMap((b) => [[`kiosk_${b.id}`, () => kiosk(b)], [`kiosk_case_${b.id}`, () => kioskSide(b, 0)], [`kiosk_till_${b.id}`, () => kioskSide(b, 2)]])),
   restaurant_vacant: restaurantVacant,

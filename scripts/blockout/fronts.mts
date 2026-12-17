@@ -14,7 +14,13 @@ import { isZone } from "./towers.mts";
 /** `deal`: instead of drawing by weight for each bay, the pieces (a name may be listed more than once) are shuffled once
  *  with the seed and dealt out one per bay, across all the rule's floors, so each turns up once; when they run out, the
  *  last one listed fills the rest. */
-export type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number; deal?: boolean; inset?: boolean; bay?: number; extra?: Extra[] };
+/** `cycle`: the pieces are shuffled with the seed and dealt one per bay; when they run out they are shuffled again,
+ *  and a piece never follows itself, so every piece turns up about as often and two neighbours never match (the
+ *  stores). A name listed more than once turns up that much more often.
+ *  `depth` (inset rules, m): how far the units reach into the block. A bay is left as plain wall where the block
+ *  behind it is shallower than that, where a unit facing the other way could meet it (the block is less than twice
+ *  that deep and open floor lies past it), or where it would run into a unit already laid out (a block's corner). */
+export type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number; deal?: boolean; cycle?: boolean; inset?: boolean; bay?: number; depth?: number; extra?: Extra[] };
 /** An inset rule's bays on a face that is not along the grid (the food court's diagonal corner, the diagonal hall): the
  *  face's two ends. As many bays as fit stand along it, centred, in order from its first end; the units face the open
  *  floor, and the rest of the face is plain wall. `piece`: this piece in each of its bays, instead of one dealt (the
@@ -77,6 +83,66 @@ export const bayOverDoor = (floor: number, run: Run, a0: number, a1: number) => 
   return DOORS.some((d) => d.floor === floor && (run.dx ? Math.abs(d.x - edge) < 2 && d.y > a0 - 1.5 && d.y < a1 + 1.5 : Math.abs(d.y - edge) < 2 && d.x > a0 - 1.5 && d.x < a1 + 1.5));
 };
 
+/** One bay of a rule along a run: from a0 to a1 along it (m), and why it was left out (null: a unit stands there). */
+export type Bay = { run: Run; a0: number; a1: number; drop: string | null };
+
+/** The plan rectangle a bay's unit fills: from the wall's line `depth` into the block (or out of it, `out` = 1). */
+function bayRect(run: Run, a0: number, a1: number, depth: number, out = -1): [number, number, number, number] {
+  const edge = runEdge(run);
+  const far = edge + out * (run.dx || run.dy) * depth;
+  const [lo, hi] = [Math.min(edge, far), Math.max(edge, far)];
+  return run.dx ? [lo, a0, hi, a1] : [a0, lo, a1, hi];
+}
+
+/** Is the block behind a bay deep enough for its units (see Fronts.depth)? Checked along every cell of the bay. */
+function bayFits(f: Floor, rule: Fronts, run: Run, a0: number, a1: number, depth: number): boolean {
+  const shops = new Set(rule.shops ?? ["shop"]);
+  const need = Math.ceil(depth / CELL - 1e-6);
+  for (let c = Math.round(a0 / CELL); c < Math.round(a1 / CELL); c++) {
+    let t = 0;
+    for (;;) {
+      const s = t + 1;
+      const [i, j] = run.dx ? [run.line + run.dx * s, c] : [c, run.line + run.dy * s];
+      if (at(f, i, j) !== SOLIDC || !shops.has(kindAt(f, i, j))) break;
+      t++;
+      if (t >= 2 * need) break;
+    }
+    if (t < need) return false;
+    if (t < 2 * need) {
+      const s = t + 1;
+      const [i, j] = run.dx ? [run.line + run.dx * s, c] : [c, run.line + run.dy * s];
+      if (at(f, i, j) === WALK) return false; // a unit on the far side could meet this one
+    }
+  }
+  return true;
+}
+
+const LAYOUTS = new WeakMap<Fronts, Map<number, Bay[]>>();
+/** Every bay of a rule on one floor, in the order the units are dealt, with why each bay left out was (shared by the
+ *  blockout, which opens the wall where a unit stands, and by scripts/build-props.mts, which places them). */
+export function frontLayout(floor: number, f: Floor, rule: Fronts, width: number): Bay[] {
+  const byFloor = LAYOUTS.get(rule) ?? new Map<number, Bay[]>();
+  LAYOUTS.set(rule, byFloor);
+  const known = byFloor.get(floor);
+  if (known) return known;
+  const out: Bay[] = [];
+  const taken: [number, number, number, number][] = [];
+  for (const run of frontRuns(f, rule))
+    for (const [a0, a1] of runBays(run, rule, width)) {
+      let drop: string | null = null;
+      if (bayOverDoor(floor, run, a0, a1)) drop = "over a secret door";
+      else if (rule.inset && rule.depth) {
+        const r = bayRect(run, a0, a1, rule.depth);
+        if (!bayFits(f, rule, run, a0, a1, rule.depth)) drop = "block too shallow";
+        else if (taken.some((t) => r[0] < t[2] - 1e-6 && r[2] > t[0] + 1e-6 && r[1] < t[3] - 1e-6 && r[3] > t[1] + 1e-6)) drop = "into another unit";
+        else taken.push(r);
+      }
+      out.push({ run, a0, a1, drop });
+    }
+  byFloor.set(floor, out);
+  return out;
+}
+
 /** An extra bay's face: its start, the unit vector along it, the unit vector out toward the open floor, its middle. */
 export function extraFace(f: Floor, e: Extra) {
   const [[ax, ay], [bx, by]] = e.face;
@@ -128,10 +194,10 @@ export function openEdges(floor: number, f: Floor): Map<string, number> {
   for (const rule of FRONTS) {
     if (!rule.inset || !rule.floors.includes(floor)) continue;
     if (!rule.bay) throw new Error("props.json: an inset fronts rule needs its bay width");
+    const layout = frontLayout(floor, f, rule, rule.bay);
     for (const run of frontRuns(f, rule)) {
       const open = new Set<number>();
-      for (const [a0, a1] of runBays(run, rule, rule.bay))
-        if (!bayOverDoor(floor, run, a0, a1)) for (let c = Math.round(a0 / CELL); c < Math.round(a1 / CELL); c++) open.add(c);
+      for (const b of layout) if (b.run.dx === run.dx && b.run.dy === run.dy && b.run.line === run.line && b.run.start === run.start && !b.drop) for (let c = Math.round(b.a0 / CELL); c < Math.round(b.a1 / CELL); c++) open.add(c);
       for (let s = run.start; s < run.end; s++) {
         const [i, j] = run.dx ? [run.line, s] : [s, run.line];
         out.set(`${i}:${j}:${run.dx}:${run.dy}`, open.has(s) ? Infinity : 0);
