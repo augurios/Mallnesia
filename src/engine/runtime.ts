@@ -57,7 +57,7 @@ import { GuardScene, lineTime, GUARD_SCENE, placeAhead } from "./guard-scene";
 import { createGuardView } from "./guard-view";
 import { Fail, FAIL, pickWakeSpot } from "./fail";
 import { Hiding, HIDING, headingToYaw, spotsFromProps, yawToHeading } from "./hiding";
-import { setBakedAO, setMallFrame, styleBlockout } from "./materials";
+import { fogGlass, setBakedAO, setMallFrame, styleBlockout } from "./materials";
 import { LoadProgress } from "./load-progress";
 import { NoiseDirector, pickNoiseSpot } from "./night-noise";
 import { createNoiseWorld, type NoiseWorld } from "./noise-view";
@@ -233,6 +233,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const params = new URLSearchParams(window.location.search);
   const urlQuality = params.get("quality"); // debug: ?quality=low|medium|high (not saved)
   const baseFov = parseFloat(params.get("fov") ?? "") || FOV; // debug: ?fov=<vertical degrees>
+  // debug: ?sky=holes paints the sky magenta, so any hole in the mall onto the night shows from across the halls
+  if (params.get("sky") === "holes") sky.mesh.material = new THREE.MeshBasicMaterial({ color: 0xff00ff, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false });
   camera.fov = baseFov;
   let view = loadView();
 
@@ -773,6 +775,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         const kind = (o.material as THREE.Material).name; // chunks share the material's name; node names are made unique
         if (kind === "barrier" || kind === "floor_ramp") o.visible = false; // collision only; the ramp is the ground over the escalators' steps
         if (kind === "glass" || kind === "rails") o.renderOrder = 1;
+        if (kind === "glass") fogGlass(o.material as THREE.Material);
       });
       mallRoot.add(gltf.scene);
       clipMall(gltf.scene);

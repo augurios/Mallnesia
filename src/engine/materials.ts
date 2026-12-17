@@ -692,6 +692,20 @@ function unpatch(material: THREE.Material) {
 }
 
 /**
+ * The outside glass (the blockout's "glass": the street doors, the food court's windows) turns opaque in the fog: the
+ * fog darkens its colour, and here its alpha rises with the same factor, so from past the fog a window is the fog's
+ * colour like the walls round it. Without this the sky (unfogged, behind everything) shows through it at full
+ * strength from any distance, and a far window reads as a hole in the mall onto the night.
+ */
+export function fogGlass(material: THREE.Material) {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <fog_fragment>", "#include <fog_fragment>\n#ifdef USE_FOG\ngl_FragColor.a = mix(gl_FragColor.a, 1.0, fogFactor);\n#endif");
+  };
+  material.customProgramCacheKey = () => "fogglass";
+  material.needsUpdate = true;
+}
+
+/**
  * Adds (or removes, for the low preset) the procedural surface detail on the blockout's materials.
  * Safe to call again when the quality changes.
  */

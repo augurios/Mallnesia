@@ -24,6 +24,7 @@ export function createExitView(): ExitView {
     // the doors are in the diagonal outer wall that faces south-east; the glow faces back into the lobby
     m.position.set(d.x, 1.4, -d.y);
     m.rotation.y = Math.atan2(-6, -5); // the wall's normal toward the lobby (north-west)
+    m.renderOrder = 2; // after the outside glass (1), which turns opaque in the fog (materials.ts, fogGlass)
     root.add(m);
   }
   return {

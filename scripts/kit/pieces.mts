@@ -49,6 +49,11 @@ export interface Piece {
   /** How far it is drawn at most, meters (default: as far as the fog). What is only seen through a shop's dark glass
    *  is not worth drawing from across the mall: every unit within the fog would be drawn, walls or not. */
   draw?: number;
+  /** It closes an opening the blockout leaves in a wall for it (a store's room behind its front, a restaurant's
+   *  shell): it may not have a `draw` limit (scripts/build-props.mts refuses one; shop fronts, `front`, count too), and
+   *  the game draws it even past the fog (props.ts), since culled it would leave a hole onto the night sky, which the
+   *  fog does not touch. An island and the sides drawn round it count too. */
+  closes?: boolean;
   /** The piece without its fine details (see fine()), by material: when set, the far version is simplified from
    *  this instead of from `parts`. For large pieces seen mostly from afar, where small parts would cost most of it. */
   coarse?: Record<string, Geo>;
@@ -477,6 +482,7 @@ const companion = (): Piece => ({ parts: {}, collider: { hx: RS.hx, hz: RS.hz, h
  *  downlights (the fascia's picture is the brand's). */
 function restaurantShell(): Piece {
   const piece = companion();
+  piece.closes = true; // with the units beside it, it closes the run's opening in the block's wall
   const { hx, hz, top, soffit, wall } = RS;
   // Nothing may reach the bay's end line (z = ±hz): where a run of units stops at a wall that turns away (the sub
   // shop's north wall), that wall is on this line, and anything on it flickered against it (Augusto, 2026-12-14).
@@ -2886,7 +2892,7 @@ const wfine = (piece: Piece, m: string, side: WallSide, u0: number, u1: number, 
  *  the bulkhead over the front (the brand's picture goes on its face). */
 function storeShell(): Piece {
   const piece = storeCompanion();
-  piece.draw = 35; // the room behind the front; its bulkhead is a band among the signs from further off
+  piece.closes = true; // the room behind the front fills the unit's opening in the hall's wall: drawn as far as the fog
   const { hx, hz, top, head, ceil, bulk } = SU;
   const iz = SU_IZ;
   const lim = hz - 0.001;
@@ -2927,6 +2933,21 @@ function storeShell(): Piece {
   fine(piece, "chrome", softBox(x + 0.022, x + 0.028, 0.95, 1.15, lz - 0.02, lz + 0.02, { r: 0.008, e: 0.003, steps: 1, corner: 2 }));
   fine(piece, "chrome", tubePath([[x + 0.04, 1.05, lz], [x + 0.06, 1.05, lz + 0.01], [x + 0.06, 1.05, lz + 0.13]], 0.009, 0.009, 8, 3));
   fine(piece, "steel", softBox(x + 0.022, x + 0.07, dh - 0.12, dh - 0.06, dz + dw / 2 - 0.4, dz + dw / 2 - 0.06, { r: 0.01, e: 0.006, steps: 2, corner: 2 })); // the closer
+  // The far version (from the LOD distance out to the fog) is the bare box: floor, partitions, back wall, ceiling, the
+  // bulkhead, the staff door's leaf and the corner guards, no fittings. The shell closes the unit's opening in the
+  // blockout's wall, so it has no `draw` limit (see `closes`): past one, the hall would show the night sky through it.
+  piece.coarse = {};
+  const box = (m: string, g: Geo) => addTo((piece.coarse![m] ??= new Geo()), g);
+  box("store_floor", softBox(-hx, hx, 0, 0.012, -lim, lim, TINY));
+  for (const s of [-1, 1]) {
+    const [z0, z1] = [s * (hz - 0.004), s * iz].sort((a, c) => a - c);
+    box("store_wall", softBox(-hx, hx - 0.01, 0.012, ceil + 0.01, z0, z1, TINY));
+    box("brushed", softBox(hx - 0.045, hx + 0.003, 0.012, head, Math.max(-lim, z0 - 0.004), Math.min(lim, z1 + 0.004), TINY));
+  }
+  box("store_wall", softBox(-hx, SU_BACK, 0.012, ceil + 0.01, -iz, iz, TINY));
+  box("store_ceil", softBox(SU_BACK, hx - bulk, ceil, ceil + 0.01, -iz, iz, TINY));
+  box("shop_paint", softBox(hx - bulk - 0.02, hx, head, top, -hz, hz, TINY));
+  box("store_door", softBox(x, x + 0.022, 0.015, dh, dz - dw / 2 + 0.005, dz + dw / 2 - 0.005, TINY));
   return piece;
 }
 

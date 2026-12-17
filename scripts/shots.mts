@@ -127,6 +127,13 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "shops_hall", floor: 1, x: 30, y: 80, yaw: 0, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "shops_hall_night", floor: 1, x: 30, y: 80, yaw: 0, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "lod_shops", floor: 1, x: 30, y: 80, yaw: 0, pitch: 2, extra: "&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
+  // ?sky=holes: the sky magenta, so a hole onto it shows down the whole hall (none may; the dot at the far south end
+  // of floors 2 and 3 is the food court's open balcony, really outside)
+  { name: "holes_f1_north", floor: 1, x: 30, y: 80, yaw: 0, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "holes_f1_south", floor: 1, x: 30, y: 160, yaw: 180, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "holes_f2_north", floor: 2, x: 80.5, y: 40, yaw: 0, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "holes_f2_south", floor: 2, x: 80.5, y: 160, yaw: 180, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "holes_f3_south", floor: 3, x: 80.5, y: 160, yaw: 180, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "shops_close", floor: 1, x: 30.5, y: 86, yaw: 300, pitch: -4, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
   // the stores (store_* in scripts/kit/pieces.mts): the east hall on floor 2, a unit seen square on, the hall kiosks
   // under their discs (cross-corridor, a kiosk spot), the wood kiosk by the W2 N elevators, the entrance's multitienda

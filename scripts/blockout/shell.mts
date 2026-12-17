@@ -265,7 +265,9 @@ floors.forEach((f, fi) => {
       let start = -1;
       for (let i = 0; i <= NX; i++) {
         const kind = i < NX ? f.kind[j * NX + i] : "";
-        const hole = i < NX && !inWell(fi, i, j) && (f.cls[j * NX + i] === HOLE || isOpenCeiling(f, fi, i, j) || kind === "stairzone_o" || kind === "stair_landing_o" || kind === "esczone");
+        // the cross corridor too: its own ceiling is lower, but over its fascias the roof is what the halls see
+        const crossHall = i < NX && f.cls[j * NX + i] === WALK && kind === "hall" && inCross(i, j);
+        const hole = i < NX && !inWell(fi, i, j) && (f.cls[j * NX + i] === HOLE || isOpenCeiling(f, fi, i, j) || crossHall || kind === "stairzone_o" || kind === "stair_landing_o" || kind === "esczone");
         if (hole && start < 0) start = i;
         if (!hole && start >= 0) {
           flatRun("roof", start, i, j, ROOF_Y, false);
