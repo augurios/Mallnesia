@@ -98,6 +98,7 @@ const KINDS: Record<string, Kind> = {
   car_glass: "carglass",
   car_trim: "darkplastic",
   car_metal: "brushed",
+  car_interior: "darkplastic",
   esc_red: "molded", // stop buttons
   // the bathrooms (docs/floorplans/baths.json): tiled walls, vitreous china, powder-coated partitions, mirrors
   bath_tile: "bathtile",

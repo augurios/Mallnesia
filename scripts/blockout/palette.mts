@@ -43,6 +43,7 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   car_trim: { color: hex("#151617"), rough: 0.72 }, // black plastic, rubber seals, tyres
   car_metal: { color: hex("#a9acb1"), rough: 0.26 }, // chrome, alloy rims, the lamps' reflectors
   car_lamp: { color: hex("#5c0a0b"), rough: 0.16 }, // red lenses
+  car_interior: { color: hex("#25231f"), rough: 0.85 }, // seats, dashboard and door cards, seen through the glass
   barrier: { color: [1, 1, 1, 0], rough: 1, blend: true }, // never drawn: the runtime hides it, but it still collides
   fascia: { color: hex("#5b565a"), rough: 0.7 },
   lamp: { color: hex("#c9c9c2"), rough: 0.6 },

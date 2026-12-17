@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CAR_PAINT, CAR_TYPES, VAN_PAINT, type CarType } from "./garage-cars";
-import type { Car } from "./garage-gen";
+import type { Box, Car } from "./garage-gen";
 import { styleBlockout } from "./materials";
 
 // The parked cars of the garage views (garage-view.ts): the kit pieces car_<type>.glb (scripts/kit/cars.mts), loaded
@@ -62,6 +62,8 @@ export function setGarageCars(pieces: Partial<Record<CarType, THREE.Object3D | n
       const paint = material.name === "car_paint";
       // the paint is tinted per car by the instance colour, which multiplies the material's
       if (paint) (material as THREE.MeshStandardMaterial).color.setRGB(1, 1, 1);
+      // tinted glass: the flashlight shows the seats behind it
+      if (material.name === "car_glass") Object.assign(material, { transparent: true, opacity: 0.62, depthWrite: false });
       const isFar = o.name.endsWith("_far");
       (isFar ? far : near).push({ geo, material, paint });
       if (!isFar) {
@@ -148,11 +150,35 @@ export interface CarsView {
 
 const placeMatrix = (c: Car, out: THREE.Matrix4) => out.makeRotationY(c.heading).setPosition(c.x, 0, -c.y);
 
+/** Whether the plan segment (ax, ay)-(bx, by) passes through the box (slab test). */
+function crosses(b: Box, ax: number, ay: number, bx: number, by: number): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = bx - ax;
+  const dy = by - ay;
+  if (Math.abs(dx) < 1e-9) {
+    if (ax <= b.x0 || ax >= b.x1) return false;
+  } else {
+    let a = (b.x0 - ax) / dx;
+    let c = (b.x1 - ax) / dx;
+    if (a > c) [a, c] = [c, a];
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, c);
+    if (t0 >= t1) return false;
+  }
+  if (Math.abs(dy) < 1e-9) return ay > b.y0 && ay < b.y1;
+  let a = (b.y0 - ay) / dy;
+  let c = (b.y1 - ay) / dy;
+  if (a > c) [a, c] = [c, a];
+  return Math.max(t0, a) < Math.min(t1, c);
+}
+
 /**
  * The cars of one layout, or null when no car pieces are loaded. `parent` is the view's group: the cars are placed
- * in its frame.
+ * in its frame. `walls`: the layout's walls (floor to slab), in its plan frame: a car none of whose centre and two ends
+ * can be seen past them is not drawn.
  */
-export function createCarsView(cars: readonly Car[], parent: THREE.Object3D): CarsView | null {
+export function createCarsView(cars: readonly Car[], parent: THREE.Object3D, walls: readonly Box[] = []): CarsView | null {
   if (!models.size || !cars.length) return null;
   const group = new THREE.Group();
   group.name = "garage-cars";
@@ -240,6 +266,22 @@ export function createCarsView(cars: readonly Car[], parent: THREE.Object3D): Ca
   const center = new THREE.Vector3();
   const sphere = new THREE.Sphere();
   const counts = [0, 0];
+  const local = new THREE.Vector3();
+  const inverse = new THREE.Matrix4();
+  /** Whether walls hide all of the car from the eye at plan (ex, ey). */
+  const hidden = (c: Car, ex: number, ey: number) => {
+    const reach = c.l / 2 - 0.3;
+    const hx = Math.cos(c.heading) * reach;
+    const hy = Math.sin(c.heading) * reach;
+    for (const [px, py] of [[c.x, c.y], [c.x + hx, c.y + hy], [c.x - hx, c.y - hy]]) {
+      const x0 = Math.min(ex, px);
+      const x1 = Math.max(ex, px);
+      const y0 = Math.min(ey, py);
+      const y1 = Math.max(ey, py);
+      if (!walls.some((b) => b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1 && crosses(b, ex, ey, px, py))) return false;
+    }
+    return true;
+  };
   return {
     group,
     lod(camera) {
@@ -247,12 +289,14 @@ export function createCarsView(cars: readonly Car[], parent: THREE.Object3D): Ca
       frustum.setFromProjectionMatrix(projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       eye.setFromMatrixPosition(camera.matrixWorld);
       const world = group.matrixWorld;
+      local.copy(eye).applyMatrix4(inverse.copy(world).invert()); // the eye in the layout's frame: plan (x, -z)
       for (const b of buckets) {
         counts[0] = counts[1] = 0;
         for (let k = 0; k < b.cars.length; k++) {
           center.copy(b.model.center).applyMatrix4(b.matrices[k]).applyMatrix4(world);
           const d = eye.distanceTo(center);
           if (d - b.model.radius > carLod.draw || !frustum.intersectsSphere(sphere.set(center, b.model.radius))) continue;
+          if (walls.length && hidden(b.cars[k], local.x, -local.z)) continue;
           const far = b.far.length > 0 && d > carLod.near + (b.wasFar[k] ? 0 : HYSTERESIS);
           b.wasFar[k] = far ? 1 : 0;
           const lvl = far ? 1 : 0;

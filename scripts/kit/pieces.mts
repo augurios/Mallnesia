@@ -46,6 +46,9 @@ export interface Piece {
   /** The piece without its fine details (see fine()), by material: when set, the far version is simplified from
    *  this instead of from `parts`. For large pieces seen mostly from afar, where small parts would cost most of it. */
   coarse?: Record<string, Geo>;
+  /** A far version made with the piece (by material), drawn as it is: not simplified, only given its wear bake. For
+   *  modeled pieces whose thin parts the simplifier would prune (the garage's cars, scripts/kit/cars.mts). */
+  far?: Record<string, Geo>;
   /** Hangs above head height (a TV from the ceiling): it has no collider, blocks no floor or nav cells, and may hang
    *  over other pieces. Placed by "place" entries only. */
   overhead?: boolean;

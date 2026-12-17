@@ -1,5 +1,6 @@
 // The parked cars of the garage: their kinds and sizes, shared by the generator (garage-gen.ts: stalls and collision),
-// the kit pieces that model them (scripts/kit/cars.mts: car_<type>.glb) and the view that places them
+// the kit pieces that model them (scripts/kit/cars.mts: car_<type>.glb, modeled in scripts/cars/build_cars.py, which
+// prints the plate places below) and the view that places them
 // (garage-view.ts: paint colours, number plates). No DOM and no Three.js.
 //
 // The kinds follow the cars in the reference photos (reference/photos/garage_*.jpg): a small hatchback, a compact
@@ -19,12 +20,12 @@ export interface CarSize {
 }
 
 export const CAR_TYPES: Record<CarType, CarSize> = {
-  hatch: { l: 3.6, w: 1.6, h: 1.49, plateFront: { x: 1.8, y: 0.38 }, plateRear: { x: -1.8, y: 0.47 } },
-  sedan: { l: 4.38, w: 1.71, h: 1.46, plateFront: { x: 2.19, y: 0.38 }, plateRear: { x: -2.19, y: 0.58 } },
-  suv: { l: 4.2, w: 1.76, h: 1.62, plateFront: { x: 2.1, y: 0.43 }, plateRear: { x: -2.1, y: 0.62 } },
-  "4x4": { l: 4.75, w: 1.86, h: 1.85, plateFront: { x: 2.375, y: 0.5 }, plateRear: { x: -2.375, y: 0.52 } },
-  pickup: { l: 4.5, w: 1.67, h: 1.62, plateFront: { x: 2.25, y: 0.45 }, plateRear: { x: -2.25, y: 0.58 } },
-  van: { l: 4.7, w: 1.84, h: 1.82, plateFront: { x: 2.35, y: 0.42 }, plateRear: { x: -2.35, y: 0.6 } },
+  hatch: { l: 3.6, w: 1.6, h: 1.49, plateFront: { x: 1.807, y: 0.4 }, plateRear: { x: -1.807, y: 0.5 } },
+  sedan: { l: 4.38, w: 1.71, h: 1.46, plateFront: { x: 2.197, y: 0.42 }, plateRear: { x: -2.197, y: 0.6 } },
+  suv: { l: 4.2, w: 1.76, h: 1.62, plateFront: { x: 2.107, y: 0.5 }, plateRear: { x: -2.107, y: 0.64 } },
+  "4x4": { l: 4.75, w: 1.86, h: 1.85, plateFront: { x: 2.307, y: 0.62 }, plateRear: { x: -2.207, y: 0.62 } },
+  pickup: { l: 4.5, w: 1.67, h: 1.62, plateFront: { x: 2.337, y: 0.51 }, plateRear: { x: -2.337, y: 0.51 } },
+  van: { l: 4.7, w: 1.84, h: 1.82, plateFront: { x: 2.357, y: 0.48 }, plateRear: { x: -2.35, y: 0.62 } },
 };
 
 /** How often each kind is parked (the van is placed on its own, along the guided path). */

@@ -427,6 +427,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
   };
 
   const floorMat = shaded({ color: 0xffffff }, "floor", FLOOR);
+  const rampMat = own(shaded({ color: 0xffffff, side: THREE.DoubleSide }, "ramp", FLOOR));
   const wallMat = own(shaded({ color: 0xffffff }, "wall", WALL));
   const slabMat = shaded({ color: 0xffffff }, "slab", SLAB);
   const metal = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
@@ -440,7 +441,9 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     }
     const geo = new THREE.ShapeGeometry(shape);
     geo.rotateX(-Math.PI / 2); // flat, facing up (plan y becomes -z)
-    addMerged([geo, ...layout.ramps.map((r) => wedge(r.box, r.rise))], floorMat);
+    addMerged([geo], floorMat);
+    // the ramps' wedges, open underneath and seen from both sides (the next garage looks down through the hole)
+    addMerged(layout.ramps.map((r) => wedge(r.box, r.rise)), rampMat);
   }
 
   // ---- the slab, a joist every metre (running north-south) and a deep beam on every inner grid line, cut at the ramps' holes
@@ -507,7 +510,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
   const glowGeos: THREE.BufferGeometry[] = [];
   const skyGeos: THREE.BufferGeometry[] = [];
   /** A wall piece with its round holes: the face in (along, height), pushed through its thickness. */
-  const holedWall = (b: Box, list: Win[]) => {
+  const holedWall = (b: Box, list: Win[], metalTo = metalGeos, glowTo = glowGeos) => {
     const alongX = b.y1 - b.y0 < b.x1 - b.x0;
     const [a0, a1] = alongX ? [b.x0, b.x1] : [b.y0, b.y1];
     const shape = new THREE.Shape([new THREE.Vector2(a0, 0), new THREE.Vector2(a1, 0), new THREE.Vector2(a1, b.top), new THREE.Vector2(a0, b.top)]);
@@ -537,7 +540,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
         const ring = new THREE.RingGeometry(WIN.r, WIN.r + WIN.ring, 28, 1);
         if (f < 0) ring.rotateY(Math.PI);
         ring.translate(0, WIN.y, 0);
-        metalGeos.push(tint(put(ring, f * (half + 0.006)), RED));
+        metalTo.push(tint(put(ring, f * (half + 0.006)), RED));
       }
       // the reveal: the hole's side, a tube seen from inside
       const reveal = new THREE.CylinderGeometry(WIN.r - 0.004, WIN.r - 0.004, depth, 22, 1, true);
@@ -547,7 +550,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
       const nrm = reveal.attributes.normal;
       for (let k = 0; k < nrm.count; k++) nrm.setXYZ(k, -nrm.getX(k), -nrm.getY(k), -nrm.getZ(k));
       reveal.translate(0, WIN.y, 0);
-      metalGeos.push(tint(put(reveal, 0), w.louvred ? RED : [0.4, 0.4, 0.38]));
+      metalTo.push(tint(put(reveal, 0), w.louvred ? RED : [0.4, 0.4, 0.38]));
       if (w.louvred) {
         // five slats, tilted, with a dim glow of the street between them
         for (let s = 0; s < 5; s++) {
@@ -556,12 +559,12 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
           const slat = new THREE.BoxGeometry(len, 0.012, 0.13);
           slat.rotateX(0.7);
           slat.translate(0, WIN.y + dy, 0);
-          metalGeos.push(tint(put(slat, 0), LOUVRE));
+          metalTo.push(tint(put(slat, 0), LOUVRE));
         }
         const glow = new THREE.CircleGeometry(WIN.r, 18);
         glow.translate(0, WIN.y, 0);
         const back = glow.clone().rotateY(Math.PI);
-        glowGeos.push(put(glow, -0.07), put(back, 0.07)); // each behind the slats as seen from its side
+        glowTo.push(put(glow, -0.07), put(back, 0.07)); // each behind the slats as seen from its side
       } else {
         // the night outside, a little way out (its own patch of the sky, picked by where the window is)
         const f = faces[0];
@@ -582,12 +585,21 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     layout.boxes.filter((b) => b.kind === "wall").map((b) => (windows.has(b) ? holedWall(b, windows.get(b)!) : boxGeo(b))),
     wallMat,
   );
+  // each with its own windows' rings, slats and glow, which go with it when the mall opens the doorway
+  const glowMat = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.11, 0.1, 0.09) }));
   const gapWalls = (opts.gapWalls ?? []).map((b) => {
-    const geo = windows.has(b) ? holedWall(b, windows.get(b)!) : boxGeo(b);
-    const m = new THREE.Mesh(own(merge([geo], ["position", "normal"])!), wallMat);
-    m.visible = false;
-    group.add(m);
-    return m;
+    const wall = new THREE.Group();
+    const metalHere: THREE.BufferGeometry[] = [];
+    const glowHere: THREE.BufferGeometry[] = [];
+    const geo = windows.has(b) ? holedWall(b, windows.get(b)!, metalHere, glowHere) : boxGeo(b);
+    wall.add(new THREE.Mesh(own(merge([geo], ["position", "normal"])!), wallMat));
+    const m = merge(metalHere, ["position", "normal", "color"]);
+    if (m) wall.add(new THREE.Mesh(own(m), metal));
+    const gl = merge(glowHere, ["position", "normal"]);
+    if (gl) wall.add(new THREE.Mesh(own(gl), glowMat));
+    wall.visible = false;
+    group.add(wall);
+    return wall;
   });
 
   // ---- columns: square with chamfered corners
@@ -635,7 +647,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
       else wall(l.x0 - T, l.x1 + T, l.y1, l.y1 + T);
     }
     const ramp = merge([w], ["position", "normal"]);
-    if (ramp) pit.add(new THREE.Mesh(own(ramp), floorMat));
+    if (ramp) pit.add(new THREE.Mesh(own(ramp), rampMat));
     const walls = merge(shaft, ["position", "normal"]);
     if (walls) pit.add(new THREE.Mesh(own(walls), slabMat));
   }
@@ -817,12 +829,12 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
   }
 
   // the louvred windows' glow and the night beyond the open ones (no fog: it is outside)
-  addMerged(glowGeos, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.11, 0.1, 0.09) }));
+  addMerged(glowGeos, glowMat);
   addMerged(skyGeos, new THREE.MeshBasicMaterial({ map: sky(), fog: false }), ["position", "normal", "uv"]);
   addMerged(metalGeos, metal, ["position", "normal", "color"]);
 
   // ---- the parked cars: the kit pieces, instanced (or the old boxes, if they could not be loaded)
-  const cars: CarsView | null = createCarsView(layout.cars, group);
+  const cars: CarsView | null = createCarsView(layout.cars, group, layout.boxes.filter((b) => b.kind === "wall"));
   if (cars) own(cars);
   else if (layout.cars.length) {
     const bodies: THREE.BufferGeometry[] = [];
