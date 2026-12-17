@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CAR_PAINT, VAN_PAINT } from "./garage-cars";
 import { createCarsView, type CarsView } from "./garage-cars-view";
-import { rampHole, type Box, type GarageLayout, type Mark, type Sign } from "./garage-gen";
+import { DOCK_HOLE } from "./elevators-geom";
+import { GARAGE, ceilingAt, rampHole, type Box, type GarageLayout, type Mark, type Sign } from "./garage-gen";
 
 // Draws a garage layout (garage-gen.ts), after the real garage (reference/photos/garage_*.jpg): a dark concrete
 // slab with a joist every metre and deep beams on the grid lines, walls painted white above a grey dado, chamfered
@@ -386,7 +387,7 @@ const ENAMEL: [number, number, number] = [0.5, 0.5, 0.47];
 const DARK: [number, number, number] = [0.035, 0.035, 0.04];
 const LOUVRE: [number, number, number] = [0.1, 0.1, 0.1];
 
-const WIN = { r: 0.45, y: 1.85, offsets: [-4, 0, 4], ring: 0.07 };
+const WIN = { r: 0.45, y: 1.85 /* the strip's louvred ones; the rest are half way up their wall */, offsets: [-4, 0, 4], ring: 0.07 };
 const RIB = { w: 0.14, bottom: 2.42 };
 const BEAM = { w: 0.4, bottom: 2.25 };
 
@@ -411,9 +412,17 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
   };
   const C = layout.cell;
   const H = layout.height;
+  const LOW = layout.lowHeight;
+  /** The ceiling the things under the slab were drawn for (m): they hang the same depth under any other. */
+  const BASE = 2.7;
+  /** The ceiling over plan x: column 0 low (it is the strip), the rest tall. Whatever hangs from the slab follows it. */
+  const hAt = (x: number) => ceilingAt(layout, x);
   const inView = (i: number) => (i + 1) * C <= layout.width + 0.01; // the strip's dressing is column 0 only
   const cellOf = (x: number, y: number) => `${Math.floor(x / C)},${Math.floor(y / C)}`;
-  const rampCells = new Set([...layout.ramps.map((r) => cellOf((r.box.x0 + r.box.x1) / 2, (r.box.y0 + r.box.y1) / 2)), ...(layout.landing ? [cellOf((layout.landing.box.x0 + layout.landing.box.x1) / 2, (layout.landing.box.y0 + layout.landing.box.y1) / 2)] : [])]);
+  // the cells a ramp (or an arrival garage's ramp from below) runs through: two each
+  const rampCells = new Set<string>();
+  for (const b of [...layout.ramps.map((r) => r.box), ...(layout.landing ? [layout.landing.box] : [])])
+    for (let i = 0; i < layout.cols; i++) for (let j = 0; j < layout.rows; j++) if ((i + 0.5) * C > b.x0 && (i + 0.5) * C < b.x1 && (j + 0.5) * C > b.y0 && (j + 0.5) * C < b.y1) rampCells.add(`${i},${j}`);
   const holes = layout.ramps.map(rampHole);
   /** Cuts the plan interval [a, b] along one axis around the ramp holes that cover `at` on the other axis. */
   const clip = (a: number, b: number, at: number, alongX: boolean, m = 0.15): [number, number][] => {
@@ -446,28 +455,40 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     addMerged(layout.ramps.map((r) => wedge(r.box, r.rise)), rampMat);
   }
 
-  // ---- the slab, a joist every metre (running north-south) and a deep beam on every inner grid line, cut at the ramps' holes
+  // ---- the slab, a joist every metre (running north-south) and a deep beam on every inner grid line, cut at the ramps'
+  // holes. Column 0's slab is low (the strip's), the rest's tall; a header wall on column 0's east line closes the step.
+  // Joists and beams hang the same depth under either (`RIB` and `BEAM` are given for the low one).
   {
     const geos: THREE.BufferGeometry[] = [];
-    const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(layout.width, 0), new THREE.Vector2(layout.width, -layout.depth), new THREE.Vector2(0, -layout.depth)]);
-    for (const h of holes) shape.holes.push(new THREE.Path([new THREE.Vector2(h.x0, -h.y0), new THREE.Vector2(h.x1, -h.y0), new THREE.Vector2(h.x1, -h.y1), new THREE.Vector2(h.x0, -h.y1)]));
-    const ceiling = new THREE.ShapeGeometry(shape);
-    ceiling.rotateX(Math.PI / 2); // flat, facing down
-    ceiling.translate(0, H, 0);
-    geos.push(ceiling);
+    const rect = (x0: number, x1: number) => new THREE.Shape([new THREE.Vector2(x0, 0), new THREE.Vector2(x1, 0), new THREE.Vector2(x1, -layout.depth), new THREE.Vector2(x0, -layout.depth)]);
+    const low = new THREE.ShapeGeometry(rect(0, Math.min(C, layout.width)));
+    low.rotateX(Math.PI / 2); // flat, facing down
+    low.translate(0, LOW, 0);
+    geos.push(low);
+    if (layout.width > C) {
+      const shape = rect(C, layout.width);
+      for (const h of holes) shape.holes.push(new THREE.Path([new THREE.Vector2(h.x0, -h.y0), new THREE.Vector2(h.x1, -h.y0), new THREE.Vector2(h.x1, -h.y1), new THREE.Vector2(h.x0, -h.y1)]));
+      const tall = new THREE.ShapeGeometry(shape);
+      tall.rotateX(Math.PI / 2);
+      tall.translate(0, H, 0);
+      geos.push(tall);
+    }
     for (let i = 0; i < layout.cols; i++) {
       if (!inView(i)) continue;
+      const top = i === 0 ? LOW : H;
+      const rib = top - (BASE - RIB.bottom);
+      const beam = top - (BASE - BEAM.bottom);
       for (let j = 0; j < layout.rows; j++) {
         for (let k = 1; k < 12; k++) {
           const x = i * C + (k * C) / 12;
-          for (const [y0, y1] of clip(j * C + BEAM.w / 2, (j + 1) * C - BEAM.w / 2, x, false)) geos.push(slab(x - RIB.w / 2, x + RIB.w / 2, y0, y1, RIB.bottom, H));
+          for (const [y0, y1] of clip(j * C + BEAM.w / 2, (j + 1) * C - BEAM.w / 2, x, false)) geos.push(slab(x - RIB.w / 2, x + RIB.w / 2, y0, y1, rib, top));
         }
         // the beam along the cell's south edge (inner lines only), and along its west edge
-        if (j > 0) for (const [x0, x1] of clip(i * C, (i + 1) * C, j * C, true, 0.3)) geos.push(slab(x0, x1, j * C - BEAM.w / 2, j * C + BEAM.w / 2, BEAM.bottom, H));
-        if (i > 1) for (const [y0, y1] of clip(j * C, (j + 1) * C, i * C, false, 0.3)) geos.push(slab(i * C - BEAM.w / 2, i * C + BEAM.w / 2, y0, y1, BEAM.bottom, H));
+        if (j > 0) for (const [x0, x1] of clip(i * C, (i + 1) * C, j * C, true, 0.3)) geos.push(slab(x0, x1, j * C - BEAM.w / 2, j * C + BEAM.w / 2, beam, top));
+        if (i > 1) for (const [y0, y1] of clip(j * C, (j + 1) * C, i * C, false, 0.3)) geos.push(slab(i * C - BEAM.w / 2, i * C + BEAM.w / 2, y0, y1, beam, top));
       }
       // column 0's east line: by column 0, so the strip (column 0 only) has it too
-      if (i === 0) for (let j = 0; j < layout.rows; j++) for (const [y0, y1] of clip(j * C, (j + 1) * C, C, false, 0.3)) geos.push(slab(C - BEAM.w / 2, C + BEAM.w / 2, y0, y1, BEAM.bottom, H));
+      if (i === 0) for (let j = 0; j < layout.rows; j++) for (const [y0, y1] of clip(j * C, (j + 1) * C, C, false, 0.3)) geos.push(slab(C - BEAM.w / 2, C + BEAM.w / 2, y0, y1, beam, top));
     }
     addMerged(geos, slabMat);
   }
@@ -475,7 +496,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
   // ---- round windows: three to a cell edge in the outer walls; louvred in column 0's east wall (in the mall: the
   // strip's far wall, the building's west face), open onto the night elsewhere. A window goes only where a wall piece
   // holds it whole, so doorways, the gate and the elevator's doorway never get one.
-  type Win = { at: number; louvred: boolean; inner: number }; // `inner`: the face the garage is on (+1 the high side, -1 the low, 0 both)
+  type Win = { at: number; y: number; louvred: boolean; inner: number }; // `inner`: the face the garage is on (+1 the high side, -1 the low, 0 both); `y`: the centre's height
   const windows = new Map<Box, Win[]>();
   const wallBoxes = [...layout.boxes.filter((b) => b.kind === "wall"), ...(opts.gapWalls ?? [])];
   const dockCell = layout.elevatorDock ? cellOf(layout.elevatorDock.x, Math.min(Math.max(layout.elevatorDock.y, 0.1), layout.depth - 0.1)) : "";
@@ -488,7 +509,8 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
       );
       if (!box) continue;
       if (!windows.has(box)) windows.set(box, []);
-      windows.get(box)!.push({ at, louvred, inner });
+      // the strip's louvred ones at WIN.y; out in the tall columns, half way up the wall (decided by Augusto, 2026-12-17)
+      windows.get(box)!.push({ at, y: louvred ? WIN.y : box.top / 2, louvred, inner });
     }
   };
   for (let j = 0; j < layout.rows; j++) place(false, C, (j + 0.5) * C, true, 0);
@@ -514,7 +536,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     const alongX = b.y1 - b.y0 < b.x1 - b.x0;
     const [a0, a1] = alongX ? [b.x0, b.x1] : [b.y0, b.y1];
     const shape = new THREE.Shape([new THREE.Vector2(a0, 0), new THREE.Vector2(a1, 0), new THREE.Vector2(a1, b.top), new THREE.Vector2(a0, b.top)]);
-    for (const w of list) shape.holes.push(new THREE.Path().absarc(w.at, WIN.y, WIN.r, 0, Math.PI * 2, true));
+    for (const w of list) shape.holes.push(new THREE.Path().absarc(w.at, w.y, WIN.r, 0, Math.PI * 2, true));
     const depth = alongX ? b.y1 - b.y0 : b.x1 - b.x0;
     const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 22 });
     // (along, up, through) to the scene: through runs from the low side to the high side of the wall
@@ -539,7 +561,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
       for (const f of faces) {
         const ring = new THREE.RingGeometry(WIN.r, WIN.r + WIN.ring, 28, 1);
         if (f < 0) ring.rotateY(Math.PI);
-        ring.translate(0, WIN.y, 0);
+        ring.translate(0, w.y, 0);
         metalTo.push(tint(put(ring, f * (half + 0.006)), RED));
       }
       // the reveal: the hole's side, a tube seen from inside
@@ -549,7 +571,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
       for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]];
       const nrm = reveal.attributes.normal;
       for (let k = 0; k < nrm.count; k++) nrm.setXYZ(k, -nrm.getX(k), -nrm.getY(k), -nrm.getZ(k));
-      reveal.translate(0, WIN.y, 0);
+      reveal.translate(0, w.y, 0);
       metalTo.push(tint(put(reveal, 0), w.louvred ? RED : [0.4, 0.4, 0.38]));
       if (w.louvred) {
         // five slats, tilted, with a dim glow of the street between them
@@ -558,11 +580,11 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
           const len = 2 * Math.sqrt(Math.max(0.01, WIN.r * WIN.r - dy * dy));
           const slat = new THREE.BoxGeometry(len, 0.012, 0.13);
           slat.rotateX(0.7);
-          slat.translate(0, WIN.y + dy, 0);
+          slat.translate(0, w.y + dy, 0);
           metalTo.push(tint(put(slat, 0), LOUVRE));
         }
         const glow = new THREE.CircleGeometry(WIN.r, 18);
-        glow.translate(0, WIN.y, 0);
+        glow.translate(0, w.y, 0);
         const back = glow.clone().rotateY(Math.PI);
         glowTo.push(put(glow, -0.07), put(back, 0.07)); // each behind the slats as seen from its side
       } else {
@@ -573,7 +595,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
         const shift = (Math.abs(Math.sin(w.at * 12.9898 + mid * 78.233)) * 43758.5453) % 1;
         for (let k = 0; k < uv.count; k++) uv.setXY(k, shift + uv.getX(k) * 0.45, 0.05 + uv.getY(k) * 0.9);
         if (f < 0) pane.rotateY(Math.PI); // facing the garage: toward the high side when the garage is there
-        pane.translate(0, WIN.y + 0.2, 0);
+        pane.translate(0, w.y + 0.2, 0);
         skyGeos.push(put(pane, -f * (half + 1.1)));
       }
     }
@@ -585,6 +607,19 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     layout.boxes.filter((b) => b.kind === "wall").map((b) => (windows.has(b) ? holedWall(b, windows.get(b)!) : boxGeo(b))),
     wallMat,
   );
+  // the header on column 0's east line, from its low slab up to the tall one (over the doorways too: the step in the
+  // ceiling), and the wall over the elevator dock's doorway, above the landing's top (2.68 m, scripts/kit/pieces.mts)
+  {
+    const W = GARAGE.WALL;
+    const headers: THREE.BufferGeometry[] = [];
+    if (layout.width > C) headers.push(slab(C - W / 2, C + W / 2, 0, layout.depth, LOW, H));
+    const dock = layout.elevatorDock;
+    if (dock && dock.x < layout.width) {
+      const wy = dock.y < layout.depth / 2 ? 0 : layout.depth;
+      if (hAt(dock.x) > 2.66) headers.push(slab(dock.x - DOCK_HOLE.half - 0.01, dock.x + DOCK_HOLE.half + 0.01, wy - W / 2, wy + W / 2, 2.66, hAt(dock.x)));
+    }
+    addMerged(headers, wallMat);
+  }
   // each with its own windows' rings, slats and glow, which go with it when the mall opens the doorway
   const glowMat = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.11, 0.1, 0.09) }));
   const gapWalls = (opts.gapWalls ?? []).map((b) => {
@@ -722,18 +757,19 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     if (!inView(i)) continue;
     for (let j = 0; j < layout.rows; j++) {
       if (rampCells.has(`${i},${j}`)) continue;
+      const up = hAt(i * C + C / 2) - BASE; // (the heights below are under a 2.7 m slab)
       const ys = j * C + 3.2;
-      metalGeos.push(tint(pipe(i * C, ys, (i + 1) * C, ys, 2.36, 0.035), RED));
+      metalGeos.push(tint(pipe(i * C, ys, (i + 1) * C, ys, 2.36 + up, 0.035), RED));
       for (let k = 0; k < 4; k++) {
         const x = i * C + 1.5 + k * 3;
         const drop = new THREE.CylinderGeometry(0.012, 0.012, 0.1, 5, 1, true);
-        metalGeos.push(tint(at(drop, x, 2.3, -ys), RED));
+        metalGeos.push(tint(at(drop, x, 2.3 + up, -ys), RED));
         const head = new THREE.CylinderGeometry(0.035, 0.012, 0.03, 8);
-        metalGeos.push(tint(at(head, x, 2.24, -ys), ZINC));
+        metalGeos.push(tint(at(head, x, 2.24 + up, -ys), ZINC));
       }
       const xd = i * C + 8; // clear of the fixtures (x + 3, x + 9) and the signs
-      metalGeos.push(tint(pipe(xd, j * C, xd, (j + 1) * C, 2.1, 0.055, 8), BLACK));
-      for (const y of [j * C + 3, j * C + 9]) metalGeos.push(tint(slab(xd - 0.07, xd + 0.07, y - 0.015, y + 0.015, 2.04, 2.42), DARK)); // hangers
+      metalGeos.push(tint(pipe(xd, j * C, xd, (j + 1) * C, 2.1 + up, 0.055, 8), BLACK));
+      for (const y of [j * C + 3, j * C + 9]) metalGeos.push(tint(slab(xd - 0.07, xd + 0.07, y - 0.015, y + 0.015, 2.04 + up, 2.42 + up), DARK)); // hangers
     }
   }
   // (not on a wall with windows: it would cross their rings; under the beams)
@@ -744,19 +780,20 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     if (len < 1.5) continue;
     const mid = alongX ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2;
     const half = (alongX ? b.y1 - b.y0 : b.x1 - b.x0) / 2 + 0.03;
+    const up = b.top - BASE; // under the wall's own slab (a wall on column 0's east line is low; its tall face is the header's)
     for (const s of [-1, 1]) {
       const o = mid + s * half;
-      if (alongX) metalGeos.push(tint(pipe(b.x0 + 0.3, o, b.x1 - 0.3, o, 2.18, 0.02, 5), ZINC));
-      else metalGeos.push(tint(pipe(o, b.y0 + 0.3, o, b.y1 - 0.3, 2.18, 0.02, 5), ZINC));
+      if (alongX) metalGeos.push(tint(pipe(b.x0 + 0.3, o, b.x1 - 0.3, o, 2.18 + up, 0.02, 5), ZINC));
+      else metalGeos.push(tint(pipe(o, b.y0 + 0.3, o, b.y1 - 0.3, 2.18 + up, 0.02, 5), ZINC));
       const jb = alongX ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2;
-      if (alongX) metalGeos.push(tint(slab(jb - 0.07, jb + 0.07, o - 0.03, o + 0.03, 2.1, 2.24), ZINC));
-      else metalGeos.push(tint(slab(o - 0.03, o + 0.03, jb - 0.07, jb + 0.07, 2.1, 2.24), ZINC));
+      if (alongX) metalGeos.push(tint(slab(jb - 0.07, jb + 0.07, o - 0.03, o + 0.03, 2.1 + up, 2.24 + up), ZINC));
+      else metalGeos.push(tint(slab(o - 0.03, o + 0.03, jb - 0.07, jb + 0.07, 2.1 + up, 2.24 + up), ZINC));
     }
   }
 
   // ---- fluorescent fixtures: an enamelled housing under a joist, two tubes in it; the tubes and their pools of light
   // under them are instanced, in three groups so the flicker is not in step
-  for (const l of layout.lights) metalGeos.push(tint(slab(l.x - 0.66, l.x + 0.66, l.y - 0.1, l.y + 0.1, 2.36, RIB.bottom), ENAMEL));
+  for (const l of layout.lights) metalGeos.push(tint(slab(l.x - 0.66, l.x + 0.66, l.y - 0.1, l.y + 0.1, 2.36 + hAt(l.x) - BASE, RIB.bottom + hAt(l.x) - BASE), ENAMEL));
   const tubeGeo = own(merge([slab(-0.6, 0.6, -0.065, -0.035, 2.335, 2.365), slab(-0.6, 0.6, 0.035, 0.065, 2.335, 2.365)], ["position", "normal"])!);
   const poolTex = own(poolTexture());
   const poolGeo = own(new THREE.PlaneGeometry(6.5, 6.5));
@@ -765,9 +802,10 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
   const dead = layout.lights.filter((l) => l.state === "dead");
   const flick = layout.lights.filter((l) => l.state === "flicker");
   const m4 = new THREE.Matrix4();
-  const instanced = (list: { x: number; y: number }[], geo: THREE.BufferGeometry, material: THREE.Material, height: number, order = 0) => {
+  /** `height`: added to the geometry's own, per instance (the tubes follow the slab over them; the pools lie on the floor). */
+  const instanced = (list: { x: number; y: number }[], geo: THREE.BufferGeometry, material: THREE.Material, height: number | ((x: number) => number), order = 0) => {
     const mesh = new THREE.InstancedMesh(geo, material, Math.max(1, list.length));
-    list.forEach((l, k) => mesh.setMatrixAt(k, m4.makeTranslation(l.x, height, -l.y)));
+    list.forEach((l, k) => mesh.setMatrixAt(k, m4.makeTranslation(l.x, typeof height === "number" ? height : height(l.x), -l.y)));
     mesh.count = list.length;
     mesh.visible = list.length > 0; // an empty one would still cost a draw call
     mesh.computeBoundingSphere(); // around every instance, so three.js culls the whole set when none is in view
@@ -777,16 +815,19 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
   };
   const tubeMat = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.5, 2.8) }));
   const deadMat = own(new THREE.MeshBasicMaterial({ color: 0x25282c }));
-  const poolMat = (opacity: number) => own(new THREE.MeshBasicMaterial({ map: poolTex, color: 0xdfe8ff, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  instanced(steady, tubeGeo, tubeMat, 0);
-  instanced(dead, tubeGeo, deadMat, 0);
+  // the pools are pulled toward the eye further than the floor paint is (-2): with less, the paint's own pull won the
+  // depth test from a few metres off, so stall lines and numbers in a pool were left unlit until they came close
+  const poolMat = (opacity: number) => own(new THREE.MeshBasicMaterial({ map: poolTex, color: 0xdfe8ff, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const tubeUp = (x: number) => hAt(x) - BASE;
+  instanced(steady, tubeGeo, tubeMat, tubeUp);
+  instanced(dead, tubeGeo, deadMat, tubeUp);
   instanced(steady, poolGeo, poolMat(0.34), 0.012, 1);
   const flickerGroups = [0, 1, 2].map((k) => {
     // which group a tube is in hangs on where it is (the strip and the garage flicker alike)
     const list = flick.filter((l) => Math.floor(l.x / 3 + l.y / 3) % 3 === k);
     const tube = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.5, 2.8) }));
     const pool = poolMat(0.34);
-    instanced(list, tubeGeo, tube, 0);
+    instanced(list, tubeGeo, tube, tubeUp);
     instanced(list, poolGeo, pool, 0.012, 1);
     return { tube, pool, phase: k * 2.7 };
   });
@@ -808,7 +849,8 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
       drawSign(g, s, cx + 2, cy + 2, CW - 4, CH - 4);
       const w = s.kind === "level" ? 1.0 : 1.5;
       const h = w * (208 / 512);
-      const y = s.kind === "level" ? 2.15 : 2.08;
+      // under a tall slab they hang a little higher, on longer rods (still under the joists' tubes)
+      const y = (s.kind === "level" ? 2.15 : 2.08) + (hAt(s.x) - BASE) * 0.4;
       const face = new THREE.PlaneGeometry(w, h);
       const uv = face.attributes.uv;
       for (let n = 0; n < uv.count; n++) uv.setXY(n, (cx + 2 + uv.getX(n) * (CW - 4)) / c.width, 1 - (cy + 2 + (1 - uv.getY(n)) * (CH - 4)) / c.height);
@@ -818,8 +860,9 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
       if (s.kind !== "stairs")
         for (const o of [-w * 0.4, w * 0.4]) {
           const top = y + h / 2 + 0.03;
-          const rod = new THREE.CylinderGeometry(0.008, 0.008, RIB.bottom - top, 4, 1, true);
-          metalGeos.push(tint(at(rod, s.x - Math.sin(s.facing) * o, (top + RIB.bottom) / 2, -(s.y + Math.cos(s.facing) * o)), DARK));
+          const ribAt = RIB.bottom + hAt(s.x) - BASE;
+          const rod = new THREE.CylinderGeometry(0.008, 0.008, ribAt - top, 4, 1, true);
+          metalGeos.push(tint(at(rod, s.x - Math.sin(s.facing) * o, (top + ribAt) / 2, -(s.y + Math.cos(s.facing) * o)), DARK));
         }
     });
     const tex = own(new THREE.CanvasTexture(c));

@@ -75,7 +75,9 @@ const FilmShader = {
 
       float l = dot(col.rgb, vec3(0.299, 0.587, 0.114));
       col.rgb = mix(col.rgb, vec3(l) * vec3(0.93, 0.98, 1.05), drain);
-      float v = smoothstep(0.95, 0.25, d * 1.3);
+      // round, not stretched to the screen: measured on the uv square it darkened the middle of the bottom edge by a
+      // third, so the floor dimmed as it came toward the player's feet (most of all the garage's broad lit floor)
+      float v = smoothstep(0.95, 0.25, length(vec2(c.x, c.y * resolution.y / resolution.x)) * 1.3);
       col.rgb *= mix(1.0 - vignette, 1.0, v);
       float g = hash(floor(vUv * resolution) + fract(time) * 91.7) - 0.5;
       col.rgb += g * grain * (1.0 - l * 0.7);

@@ -308,7 +308,10 @@ for (const e of GARAGE_ENTRANCES) {
       const [sx, sy] = resolveGarage(pitBoxes(arr, true), mx, my, 0.35);
       if (Math.hypot(sx - mx, sy - my) < 1) bad += ` ${seed}:pitNotShut`;
       const last2 = arr.path[arr.path.length - 1];
-      if (Math.floor(mx / arr.cell) !== last2[0] || Math.floor(my / arr.cell) !== last2[1]) bad += ` ${seed}:landingNotPathEnd`;
+      // (the run's dead end, where the foot is, ends the path; the box's middle is on the wall between its two cells)
+      const fx = mx - dir * (horizontal ? len / 2 - 1 : 0);
+      const fy = my - dir * (horizontal ? 0 : len / 2 - 1);
+      if (Math.floor(fx / arr.cell) !== last2[0] || Math.floor(fy / arr.cell) !== last2[1]) bad += ` ${seed}:landingNotPathEnd`;
       // it lines up over any ramp of any garage, turned by the difference of headings
       for (const r of lay.ramps) {
         const delta = r.rise - L.rise;

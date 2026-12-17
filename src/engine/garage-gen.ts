@@ -84,7 +84,10 @@ export function columnGaps(layout: GarageLayout): { y0: number; y1: number }[] {
 
 /** The walls that fill `columnGaps`, in the same order. */
 export const gapWalls = (layout: GarageLayout): Box[] =>
-  columnGaps(layout).map((g) => ({ kind: "wall", x0: layout.cell - GARAGE.WALL / 2, x1: layout.cell + GARAGE.WALL / 2, y0: g.y0, y1: g.y1, top: layout.height }));
+  columnGaps(layout).map((g) => ({ kind: "wall", x0: layout.cell - GARAGE.WALL / 2, x1: layout.cell + GARAGE.WALL / 2, y0: g.y0, y1: g.y1, top: layout.lowHeight }));
+
+/** The ceiling's height (m) over plan x: column 0 is low (it is the strip), the rest tall. */
+export const ceilingAt = (layout: Pick<GarageLayout, "cell" | "height" | "lowHeight">, x: number) => (x < layout.cell ? layout.lowHeight : layout.height);
 
 /**
  * The part of the garage that is dressed into the mall: column 0 only (cars, stalls, columns, tubes, walls, signs), the
@@ -112,6 +115,8 @@ export function stripPart(layout: GarageLayout, doorHole = false, closed = true)
     boxes = boxes.flatMap((b) => ((b.kind === "wall" || b.kind === "column") && b.y0 > layout.depth - 0.5 && b.x0 < cut ? (b.kind === "wall" && b.x1 > cut ? [{ ...b, x0: cut }] : []) : [b]));
   }
   if (closed) boxes = [...boxes, ...gapWalls(layout)];
+  // nothing in the strip stands above its low ceiling (the tall columns' header and column 1's corner columns do in the garage)
+  boxes = boxes.map((b) => (b.top > layout.lowHeight && (b.kind === "wall" || b.kind === "column") ? { ...b, top: layout.lowHeight } : b));
   return {
     ...layout,
     boxes,
@@ -204,7 +209,12 @@ export const GARAGE = {
   COLS: 7,
   ROWS: 4,
   CELL: 12,
-  HEIGHT: 2.7,
+  /** Ceiling height (m) from column 1 on (doubled from 2.7, decided by Augusto, 2026-12-17). */
+  HEIGHT: 5.4,
+  /** Column 0's ceiling (m): it is the mall's parking strip, at the mall's own ceiling (CEIL_H, 3.5 m; decided by
+   *  Augusto, 2026-12-17), a few cm under it so the strip's slab hides the mall's (the dressing stands 1.5 cm up). A
+   *  header wall on its east line closes the step up to the tall columns. */
+  LOW_HEIGHT: 3.45,
   /** The default seed: the same garage every time unless the debug flag asks for another. */
   SEED: 1995,
   /** The row of the entry cell, always: the strip's blocks (see GARAGE_ENTRANCES) line up with the garage's first column. */
@@ -232,12 +242,13 @@ export const GARAGE = {
   GOAL_R: 2.4,
   /** Every garage has at least this many ramps (to other garages). */
   RAMPS_MIN: 2,
-  /** A ramp rises this high (m) from its foot to the far wall, above the ceiling (2.7): it goes through a hole in it. */
-  RAMP_RISE: 3,
+  /** A ramp rises this high (m) from its foot to its top, above the ceiling (5.4) and the slab: it goes through a hole in
+   *  the ceiling. It runs through two cells in a line (about 23 m, a 24% slope like the old one-cell ramps). */
+  RAMP_RISE: 5.7,
   /** The ceiling's hole over a ramp starts where the ramp is this high (m): the head is about to reach the slab. */
-  RAMP_HOLE_FROM: 0.9,
-  /** Standing this high (m) on a ramp, the player is above the ceiling, in the dark, and the world swaps to the next garage. */
-  RAMP_SWAP: 1.9,
+  RAMP_HOLE_FROM: 3.6,
+  /** Standing this high (m) on a ramp, the player's eye is above the slab, in the dark, and the world swaps to the next garage. */
+  RAMP_SWAP: 4.4,
   /** The way out: a roll-up gate in the east wall south of the booth, this wide (m) and this far from the booth's centre line, and the ramp beyond it. */
   GATE_FROM: [-5.6, -2.2] as [number, number],
   RAMP_LENGTH: 9,
@@ -327,7 +338,9 @@ export interface GarageLayout {
   cols: number;
   rows: number;
   cell: number;
+  /** Ceiling height (m) from column 1 on; column 0 (the strip) has `lowHeight`. See `ceilingAt`. */
   height: number;
+  lowHeight: number;
   boxes: Box[];
   cars: Car[];
   lights: Light[];
@@ -467,9 +480,11 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   };
   trace();
 
-  // Ramps lead to other garages, so every garage gets at least RAMPS_MIN dead ends (a ramp needs a cell with one way in):
-  // cells off the guided path are closed off down to one doorway, as long as every cell stays reachable. This uses a
-  // stream of its own, so the rest of the layout is what the seed has always given.
+  // Ramps lead to other garages. A ramp runs straight through two cells in a line: a dead end (A, its top at A's far
+  // wall) and the cell before it (B, a corridor whose only other doorway, P's, is in line: the ramp's foot). Every
+  // garage gets at least RAMPS_MIN of them, off the guided path, by closing doorways (and opening the two the run needs)
+  // as long as every cell stays reachable. This uses a stream of its own, so the rest of the layout is what the seed
+  // has always given.
   const r2 = rng(seed ^ 0x9e3779b9);
   const reachable = () => {
     const seenC = new Set<string>([`0,${entryRow}`]);
@@ -484,61 +499,102 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
     else openN[nj][i] = open;
   };
   const onPath = new Set(path.map(([i, j]) => `${i},${j}`));
-  const isDead = (i: number, j: number) => neighbours(i, j).length === 1 && !onPath.has(`${i},${j}`);
+  type Side = "E" | "W" | "N" | "S";
+  type Cell = [number, number];
+  const STEP: Record<Side, Cell> = { E: [1, 0], W: [-1, 0], N: [0, 1], S: [0, -1] };
+  const inGrid = (i: number, j: number) => i >= 0 && i < COLS && j >= 0 && j < ROWS;
+  const isEntry = (i: number, j: number) => i === 0 && j === entryRow;
+  /**
+   * Makes `a` a dead end that opens only onto `b`, and `b` a straight corridor from `p` to `a` (the run a ramp needs).
+   * Undone, and false, if a cell would be cut off or an edge of the entry cell would have to change.
+   */
+  const makeRun = (a: Cell, b: Cell, p: Cell) => {
+    const saveE = openE.map((r) => [...r]);
+    const saveN = openN.map((r) => [...r]);
+    const restore = () => {
+      saveE.forEach((r, j) => r.forEach((v, i) => (openE[j][i] = v)));
+      saveN.forEach((r, j) => r.forEach((v, i) => (openN[j][i] = v)));
+      return false;
+    };
+    if (isEntry(...p) && b[0] === 1 && b[1] === entryRow) return false; // the entry cell's far wall is always solid
+    closeEdge(a[0], a[1], b[0], b[1], true);
+    closeEdge(b[0], b[1], p[0], p[1], true);
+    for (const [c, keep] of [[a, [b]], [b, [a, p]]] as [Cell, Cell[]][])
+      for (const [di, dj] of Object.values(STEP)) {
+        const [ni, nj] = [c[0] + di, c[1] + dj];
+        if (!inGrid(ni, nj) || keep.some((k) => k[0] === ni && k[1] === nj)) continue;
+        if (!neighbours(c[0], c[1]).some(([x, y]) => x === ni && y === nj)) continue;
+        if (isEntry(ni, nj)) return restore();
+        closeEdge(c[0], c[1], ni, nj, false);
+      }
+    return reachable() ? true : restore();
+  };
+  /** The candidate runs: A in a random order (or as given), each way B can lie, both in the tall columns. */
+  const runsFor = (cells: Cell[], ok: (c: Cell) => boolean) =>
+    cells.flatMap((a) =>
+      (Object.keys(STEP) as Side[])
+        .map((far) => {
+          // `far`: from B toward A, the way the ramp climbs
+          const b: Cell = [a[0] - STEP[far][0], a[1] - STEP[far][1]];
+          const p: Cell = [b[0] - STEP[far][0], b[1] - STEP[far][1]];
+          return { a, b, p, far, k: r2() };
+        })
+        .filter(({ a: aa, b, p }) => aa[0] >= 1 && b[0] >= 1 && inGrid(...b) && inGrid(...p) && ok(aa) && ok(b))
+        .sort((x, y) => x.k - y.k),
+    );
+  const runs: { a: Cell; b: Cell; far: Side }[] = [];
+  const used = new Set<string>();
+  const free = (c: Cell) => !used.has(`${c[0]},${c[1]}`);
+  const feet = new Set<string>();
   if (!arrival) {
-    const cells: [number, number][] = [];
+    const cells: Cell[] = [];
     for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) if (!onPath.has(`${i},${j}`)) cells.push([i, j]);
     for (let k = cells.length - 1; k > 0; k--) {
       const m = Math.floor(r2() * (k + 1));
       [cells[k], cells[m]] = [cells[m], cells[k]];
     }
-    let dead = cells.filter(([i, j]) => isDead(i, j)).length;
-    for (const [i, j] of cells) {
-      if (dead >= GARAGE.RAMPS_MIN) break;
-      const around = neighbours(i, j);
-      if (around.length < 2) continue;
-      const closed: [number, number][] = [];
-      for (const [ni, nj] of around.map((c) => [r2(), c] as const).sort((p, q) => p[0] - q[0]).map(([, c]) => c)) {
-        if (neighbours(i, j).length === 1) break;
-        closeEdge(i, j, ni, nj, false);
-        if (reachable()) closed.push([ni, nj]);
-        else closeEdge(i, j, ni, nj, true);
-      }
-      if (neighbours(i, j).length === 1) dead++;
-      else for (const [ni, nj] of closed) closeEdge(i, j, ni, nj, true); // could not get down to one doorway: leave the cell as it was
+    const want = GARAGE.RAMPS_MIN + (r2() < 0.4 ? 1 : 0);
+    for (const run of runsFor(cells, (c) => !onPath.has(`${c[0]},${c[1]}`) && !isEntry(...c))) {
+      if (runs.length >= want) break;
+      // (a run's cells never take another's, nor its foot: P keeps its doorway to B)
+      if (!free(run.a) || !free(run.b) || !free(run.p) || feet.has(`${run.a[0]},${run.a[1]}`) || feet.has(`${run.b[0]},${run.b[1]}`)) continue;
+      if (!makeRun(run.a, run.b, run.p)) continue;
+      runs.push(run);
+      for (const c of [run.a, run.b]) used.add(`${c[0]},${c[1]}`);
+      feet.add(`${run.p[0]},${run.p[1]}`);
     }
   }
+  let landingRun: { a: Cell; b: Cell; far: Side } | null = null;
   if (arrival) {
-    // A garage reached by a ramp: the ramp comes up in the farthest cell that can be made a dead end (one doorway, which the
-    // ramp's top faces). The cells of the entry keep their doorways (the strip's), so none of their edges is closed.
-    const order: [number, number][] = [];
+    // A garage reached by a ramp: the ramp comes up through a run of two cells as far from the way out as can be made
+    // one (the same shape as the ramp it continues), its top facing the run's only doorway. The entry cell keeps its doorways.
+    // Every run that can be made is tried; the one whose dead end is the longest walk from the way out is kept.
+    const order: Cell[] = [];
     for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) if (dist[j][i] > 0) order.push([i, j]);
-    order.sort((a, b) => dist[b[1]][b[0]] - dist[a[1]][a[0]]);
-    const touchesEntry = (i: number, j: number) => i === 0 && j === entryRow;
-    for (const [i, j] of order) {
-      if (neighbours(i, j).length > 1) {
-        const closed: [number, number][] = [];
-        for (const [ni, nj] of neighbours(i, j).map((c) => [r2(), c] as const).sort((p, q) => p[0] - q[0]).map(([, c]) => c)) {
-          if (neighbours(i, j).length === 1) break;
-          if (touchesEntry(ni, nj)) continue;
-          closeEdge(i, j, ni, nj, false);
-          if (reachable()) closed.push([ni, nj]);
-          else closeEdge(i, j, ni, nj, true);
-        }
-        if (neighbours(i, j).length !== 1) {
-          for (const [ni, nj] of closed) closeEdge(i, j, ni, nj, true);
-          continue;
-        }
-      }
-      goalCol = i;
-      goalRow = j;
-      break;
+    const baseE = openE.map((r) => [...r]);
+    const baseN = openN.map((r) => [...r]);
+    const setTo = (e: boolean[][], n: boolean[][]) => {
+      e.forEach((r, j) => r.forEach((v, i) => (openE[j][i] = v)));
+      n.forEach((r, j) => r.forEach((v, i) => (openN[j][i] = v)));
+    };
+    let best: { run: (typeof runs)[number]; d: number; e: boolean[][]; n: boolean[][] } | null = null;
+    for (const run of runsFor(order, (c) => !isEntry(...c))) {
+      if (!makeRun(run.a, run.b, run.p)) continue;
+      bfs();
+      const d = dist[run.a[1]][run.a[0]];
+      if (!best || d > best.d) best = { run, d, e: openE.map((r) => [...r]), n: openN.map((r) => [...r]) };
+      setTo(baseE, baseN);
+    }
+    if (best) {
+      setTo(best.e, best.n);
+      landingRun = best.run;
+      goalCol = best.run.a[0];
+      goalRow = best.run.a[1];
     }
     bfs();
     trace();
   }
-  let rampsMade = 0;
-  const rampCells = new Set<string>();
+  const rampCells = new Set<string>([...runs, ...(landingRun ? [landingRun] : [])].flatMap((r) => [`${r.a[0]},${r.a[1]}`, `${r.b[0]},${r.b[1]}`]));
   let landing: { box: Box; rise: number } | null = null;
 
   const boxes: Box[] = [];
@@ -546,8 +602,11 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   let gate: Box = { kind: "gate", x0: 0, x1: 0, y0: 0, y1: 0, top: 0 };
 
   // ---- walls: every cell edge is a wall, with a doorway (centred) where the maze opens it
-  const wallX = (x: number, y0: number, y1: number) => boxes.push({ kind: "wall", x0: x - W / 2, x1: x + W / 2, y0, y1, top: HEIGHT });
-  const wallY = (y: number, x0: number, x1: number) => boxes.push({ kind: "wall", x0, x1, y0: y - W / 2, y1: y + W / 2, top: HEIGHT });
+  // Column 0 is low (the strip), and so are the walls on its east line: the header above them closes the step up
+  // (garage-view.ts). Everything else runs up to the tall slab.
+  const LOW = GARAGE.LOW_HEIGHT;
+  const wallX = (x: number, y0: number, y1: number) => boxes.push({ kind: "wall", x0: x - W / 2, x1: x + W / 2, y0, y1, top: x <= CELL + 0.01 ? LOW : HEIGHT });
+  const wallY = (y: number, x0: number, x1: number) => boxes.push({ kind: "wall", x0, x1, y0: y - W / 2, y1: y + W / 2, top: x1 <= CELL + 0.01 ? LOW : HEIGHT });
   for (let j = 0; j < ROWS; j++)
     for (let i = 0; i <= COLS; i++) {
       const x = i * CELL;
@@ -588,7 +647,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   if (!arrival) boxes.push({ kind: "door", x0: -0.1, x1: 0.35, y0: stairDoor.y - 0.9, y1: stairDoor.y + 0.9, top: 2.2 });
   // columns at every grid corner
   const C = GARAGE.COLUMN;
-  for (let j = 0; j <= ROWS; j++) for (let i = 0; i <= COLS; i++) boxes.push({ kind: "column", x0: i * CELL - C / 2, x1: i * CELL + C / 2, y0: j * CELL - C / 2, y1: j * CELL + C / 2, top: HEIGHT });
+  for (let j = 0; j <= ROWS; j++) for (let i = 0; i <= COLS; i++) boxes.push({ kind: "column", x0: i * CELL - C / 2, x1: i * CELL + C / 2, y0: j * CELL - C / 2, y1: j * CELL + C / 2, top: i === 0 ? LOW : HEIGHT });
 
   // the ramp beyond the gate: two side walls and an end wall (collision), and the exit zone at its far end
   const rampBoxes: Box[] = [];
@@ -612,15 +671,19 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   const deadEnds: [number, number][] = [];
   const booth = { x0: 0, x1: 0, y0: 0, y1: 0 };
   const goal = { x: 0, y: 0, r: GARAGE.GOAL_R };
-  /** A ramp's plan rectangle in a cell: from the wall opposite `far` (the foot) to the wall at `far` (the top), 6 m wide. */
-  const rampRect = (i: number, j: number, far: "E" | "W" | "N" | "S") => {
-    const x0 = far === "W" ? cx(i) - 5.8 : far === "E" ? cx(i) - 5.6 : cx(i) - 3;
-    const x1 = far === "W" ? cx(i) + 5.6 : far === "E" ? cx(i) + 5.8 : cx(i) + 3;
-    const y0 = far === "S" ? cy(j) - 5.8 : far === "N" ? cy(j) - 5.6 : cy(j) - 3;
-    const y1 = far === "S" ? cy(j) + 5.6 : far === "N" ? cy(j) + 5.8 : cy(j) + 3;
+  /**
+   * A ramp's plan rectangle over a run of two cells, 6 m wide: from the foot cell's wall opposite `far` (the foot, 0.4 m
+   * in from the wall's line) to the top cell's wall at `far` (the top, at the wall's face), climbing toward `far`.
+   */
+  const rampRect = (foot: Cell, top: Cell, far: Side) => {
+    const x0 = far === "W" ? cx(top[0]) - 5.8 : far === "E" ? cx(foot[0]) - 5.6 : cx(foot[0]) - 3;
+    const x1 = far === "W" ? cx(foot[0]) + 5.6 : far === "E" ? cx(top[0]) + 5.8 : cx(foot[0]) + 3;
+    const y0 = far === "S" ? cy(top[1]) - 5.8 : far === "N" ? cy(foot[1]) - 5.6 : cy(foot[1]) - 3;
+    const y1 = far === "S" ? cy(foot[1]) + 5.6 : far === "N" ? cy(top[1]) + 5.8 : cy(foot[1]) + 3;
     const box: Box = { kind: "ramp", x0, x1, y0, y1, top: GARAGE.RAMP_RISE };
     return { box, rise: far === "E" ? 0 : far === "N" ? Math.PI / 2 : far === "W" ? Math.PI : -Math.PI / 2 };
   };
+  const BACK: Record<Side, Side> = { E: "W", W: "E", N: "S", S: "N" };
   /** Nothing else stands on a ramp: parked cars (and their stalls) and the tubes over it go. */
   const clearRamp = (b: Box) => {
     const { x0, x1, y0, y1 } = b;
@@ -653,7 +716,6 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   // row of stalls stands against. A solid wall if the cell has one, else a wall with a narrow doorway (a stall each side
   // of it), else none. The entry cell parks against its east wall, the one the player faces coming in (in the mall: the
   // strip's far wall); the booth's cell never against the east wall, where the booth is.
-  type Side = "E" | "W" | "N" | "S";
   const r4 = rng(seed ^ 0x2545f491);
   const sideOpen = (i: number, j: number, side: Side): { open: boolean; wide: boolean } => {
     if (side === "E") return i < COLS - 1 ? { open: openE[j][i], wide: wideE[j][i] } : { open: !arrival && j === goalRow, wide: true };
@@ -782,11 +844,6 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
         lights.push({ x: cx(i) + lx, y: cy(j) + ly, state: r < 0.62 ? "on" : r < 0.84 ? "flicker" : "dead" });
       }
       if (isGoalCell && arrival) {
-        // the ramp comes up from below in this dead end, its top facing the only doorway; the cell is dark like the ramp it continues
-        const open = neighbours(i, j)[0];
-        const side = open[0] !== i ? (open[0] > i ? "E" : "W") : open[1] > j ? "N" : "S";
-        landing = rampRect(i, j, side);
-        clearRamp(landing.box);
         goal.x = cx(i);
         goal.y = cy(j);
       } else if (isGoalCell) {
@@ -802,23 +859,21 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
         goal.y = cy(j) + 2.15;
         // the booth's lights are always on
         for (const l of lights.slice(-4)) l.state = "on";
-      } else if (dead) {
-        // a dead end: a ramp that climbs through the ceiling (the player walks up it), or a lone "Salida" arrow into the wall
-        const coin = rand() < 0.5;
-        if (!arrival && (coin || rampsMade < GARAGE.RAMPS_MIN)) {
-          rampsMade++;
-          const open = neighbours(i, j)[0];
-          const side = open[0] !== i ? (open[0] > i ? "E" : "W") : open[1] > j ? "N" : "S";
-          // the ramp rises away from the doorway: from the doorway wall (foot) to the far wall, 6 m wide
-          const far = side === "E" ? "W" : side === "W" ? "E" : side === "N" ? "S" : "N";
-          const r = rampRect(i, j, far);
-          boxes.push(r.box);
-          ramps.push(r);
-          rampCells.add(`${i},${j}`);
-          clearRamp(r.box);
-        }
-      }
+      } else if (dead) rand(); // (a dead end used to toss a coin for a ramp here; the stream stays as it was)
     }
+  // the ramps, over their runs (a dead end and the cell before it), once both cells are parked: nothing stands on them,
+  // no tube hangs over them, they are dark. The ramp climbs from B (its foot at P's doorway) to A's far wall; an arrival
+  // garage's ramp from below is the same shape the other way round, its top at that doorway.
+  for (const r of runs) {
+    const ramp = rampRect(r.b, r.a, r.far);
+    boxes.push(ramp.box);
+    ramps.push(ramp);
+    clearRamp(ramp.box);
+  }
+  if (landingRun) {
+    landing = rampRect(landingRun.a, landingRun.b, BACK[landingRun.far]);
+    clearRamp(landing.box);
+  }
 
   // ---- the elevator dock (on a stream of its own: the rest of the layout is what the seed has always given)
   let elevatorDock: LandingPlace | null = null;
@@ -894,6 +949,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
     rows: ROWS,
     cell: CELL,
     height: HEIGHT,
+    lowHeight: GARAGE.LOW_HEIGHT,
     boxes,
     cars,
     lights,

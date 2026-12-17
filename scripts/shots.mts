@@ -188,13 +188,15 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "loading_screen", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&loading=0.45&guard=off" },
   // the parking garage (?area=garage, x/y in garage coordinates; yaw 270 looks east)
   { name: "garage_spawn", floor: 1, x: 1.8, y: 18, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
-  { name: "garage_hall", floor: 1, x: 24, y: 6, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
+  { name: "garage_hall", floor: 1, x: 38, y: 18, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
   { name: "garage_van", floor: 1, x: 52.5, y: 2.5, yaw: 340, pitch: -2, extra: "&area=garage&shadow=off&guard=off&noise=off" },
   // a row of cars nosed into a wall across the drive aisle; the round windows open onto the night (south and east
   // outer walls) and louvred (column 0's east wall, seen from column 1); a car up close in the torch
   { name: "garage_row", floor: 1, x: 39, y: 19, yaw: 250, pitch: -4, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "garage_windows_south", floor: 1, x: 37, y: 9.5, yaw: 180, pitch: 2, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "garage_windows_east", floor: 1, x: 75, y: 21, yaw: 250, pitch: 2, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_header", floor: 1, x: 19, y: 18, yaw: 90, pitch: 14, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_dock_tall", floor: 1, x: 42, y: 39, yaw: 0, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "garage_louvres", floor: 1, x: 21, y: 17, yaw: 100, pitch: 2, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "garage_car_torch", floor: 1, x: 41.5, y: 17.5, yaw: 250, pitch: -14, extra: "&area=garage&flash=1&shadow=off&guard=off&noise=off" },
   { name: "garage_booth", floor: 1, x: 68, y: 8, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
@@ -207,14 +209,14 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "strip_turn_mall", floor: 1, x: 11, y: 112.4, yaw: 180, pitch: 0, extra: "&stripswap=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "strip_turn_garage", floor: 1, x: 4, y: 19.6, yaw: 0, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
   // ramps: from the doorway, halfway up, and the arrival garage's open doorway
-  { name: "ramp_foot", floor: 1, x: 51, y: 42, yaw: 90, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
-  { name: "ramp_up", floor: 1, x: 42, y: 42, yaw: 90, pitch: 6, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1" },
+  { name: "ramp_foot", floor: 1, x: 38.5, y: 42, yaw: 90, pitch: 4, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "ramp_up", floor: 1, x: 26, y: 42, yaw: 90, pitch: 6, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1" },
   // the same pose just over the swap height, without and with the swap (the two must look the same)
-  { name: "ramp_above_prep", floor: 1, x: 40.1, y: 42, yaw: 90, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1&rampseed=5&rampswap=off" },
-  { name: "ramp_above_swapped", floor: 1, x: 40.1, y: 42, yaw: 90, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1&rampseed=5" },
+  { name: "ramp_above_prep", floor: 1, x: 16.5, y: 42, yaw: 90, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1&rampseed=5&rampswap=off" },
+  { name: "ramp_above_swapped", floor: 1, x: 16.5, y: 42, yaw: 90, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1&rampseed=5" },
   { name: "ramp_exit_door", floor: 1, x: 6, y: 18, yaw: 90, pitch: 0, extra: "&area=ramp&rampseed=5&ramptarget=north:3&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "strip_floor3", floor: 3, x: 11, y: 162, yaw: 90, pitch: 0, extra: "&stripswap=off&shadow=off&guard=off&noise=off&ambient=14" },
-  { name: "garage_lit", floor: 1, x: 24, y: 6, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=12&stats=1" },
+  { name: "garage_lit", floor: 1, x: 38, y: 18, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=12&stats=1" },
   // the girl in white ahead of the start (?girlat=x,y): 5 m in the dark, 7 m lit, 3 m close, 1.9 m (her hair and face)
   { name: "girl_dark", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&girlat=72,33&girl=off&shadow=off&guard=off&noise=off&ambient=2" },
   { name: "girl_lit", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&girlat=72,35&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
