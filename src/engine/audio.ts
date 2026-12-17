@@ -90,8 +90,8 @@ export interface Audio {
   /** An escalator, from the world positions of its two ends (call once for each; silent while it is stopped). Heard
    *  from its nearest point, and only nearby: it fades out completely between ESC_AUDIBLE.full and ESC_AUDIBLE.zero. */
   escalator(a: readonly [number, number, number], b: readonly [number, number, number]): EscalatorSound;
-  /** The elevators (elevators.ts): the arrival chime, the doors' motor, the stop, a button (dead: a sealed level's, or
-   *  in a docked car), the alarm bell, and the ride's hum. */
+  /** The elevators (elevators.ts): the arrival chime, the doors' motor, the stop, a button (dead in a
+   *  docked car), the alarm bell, and the ride's hum. */
   elevatorChime(x: number, y: number, z: number): void;
   elevatorDoors(x: number, y: number, z: number): void;
   elevatorClunk(x: number, y: number, z: number): void;

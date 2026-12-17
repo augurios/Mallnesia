@@ -16,6 +16,7 @@ import { POSTERS } from "./posters.mts";
 import { BRANDS, type Brand, type Kitchen, fasciaSvg, signSvg, menuSvg, counterSvg, vacantFasciaSvg, vacantPaperSvg, sodaSvg, SIGN_PX, PAPER_PX, FASCIA_PX, PROMOS } from "./restaurants.mts";
 import { MEMO, MEMO_SIZE } from "./memo.mts";
 import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-signs.mts";
+import { CAR_PIECES } from "./cars.mts";
 
 export interface Piece {
   /** Geometry by material name (see scripts/blockout/palette.mts), or by part name for a `textured` part. */
@@ -3015,4 +3016,6 @@ export const PIECES: Record<string, () => Piece> = {
   bath_sign_women: () => bathPlaque(true),
   bath_sign_entry: bathEntrySign,
   ...Object.fromEntries((Object.keys(GEAR) as Kitchen[]).map((k) => [`restaurant_gear_${k}`, () => restaurantGear(k)])),
+  // the garage's parked cars (scripts/kit/cars.mts), placed by the game, not by props.json
+  ...CAR_PIECES,
 };

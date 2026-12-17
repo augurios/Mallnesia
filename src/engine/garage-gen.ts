@@ -23,6 +23,7 @@
  */
 import { rng } from "./rng.ts";
 import { DOCK_HOLE, EL, type LandingPlace } from "./elevators-geom.ts";
+import { CAR_MIX, CAR_PAINT, CAR_TYPES, type CarType } from "./garage-cars.ts";
 
 export interface GarageEntrance {
   id: "strip_north" | "strip_south";
@@ -118,6 +119,7 @@ export function stripPart(layout: GarageLayout, doorHole = false, closed = true)
     lights: layout.lights.filter((l) => inside(l.x)),
     signs: layout.signs.filter((s) => inside(s.x) && s.kind !== "stairs"), // (the "Escalera" sign is for the stairwell door; the opening has none)
     lines: layout.lines.filter((l) => inside(l.x0) && inside(l.x1)),
+    marks: layout.marks.filter((m) => inside(m.x)),
     ramps: layout.ramps.filter((r) => boxes.includes(r.box)),
     width: C,
   };
@@ -215,10 +217,15 @@ export const GARAGE = {
   /** Chance an extra wall is opened to make a loop, and that an opening is wide. */
   LOOP: 0.3,
   WIDE: 0.4,
-  /** Parking slots: width, length (m), and the chance a free slot has a car. */
-  SLOT_W: 2.4,
-  SLOT_L: 4.7,
-  CAR_CHANCE: 0.55,
+  /**
+   * Parking: one row of stalls per cell, against one of its walls (as in the photos: a row of cars nosed into a wall,
+   * then a wide drive aisle, about 6.6 m). Stall width and depth (m), the chance a stall has a car, and the chance a car
+   * was backed in.
+   */
+  SLOT_W: 2.5,
+  SLOT_L: 5,
+  CAR_CHANCE: 0.6,
+  BACKED_IN: 0.3,
   /** The minivan stands in this many cells along the guided path. */
   VANS: 3,
   /** The booth's goal circle radius (m). */
@@ -256,12 +263,34 @@ export interface Car {
   y: number;
   /** Plan heading the nose points toward (radians), with a little jitter. */
   heading: number;
+  /** The kit piece it is drawn as (garage-cars.ts); the recurring minivan is "van". */
+  type: CarType;
   van: boolean;
-  /** An index into the view's palette. */
-  color: number;
+  /** An index into CAR_PAINT (the van has its own paint). */
+  paint: number;
   /** Footprint (width across, length along the heading). */
   w: number;
   l: number;
+  /** A number for its plate (the view makes up the letters from it). */
+  plate: number;
+}
+
+/** The plan rectangle a car stands on (it is parked square to a wall, give or take its jitter), grown by `m`. */
+export function carRect(c: Car, m = 0) {
+  const along = Math.abs(Math.cos(c.heading)) > 0.5;
+  const hx = (along ? c.l : c.w) / 2 + m;
+  const hy = (along ? c.w : c.l) / 2 + m;
+  return { x0: c.x - hx, x1: c.x + hx, y0: c.y - hy, y1: c.y + hy };
+}
+
+/** A painted marking on the floor: a stall number, a drive arrow, or the "ALTO" before the gate. */
+export interface Mark {
+  x: number;
+  y: number;
+  /** Plan heading the marking reads toward (its top, or where the arrow points). */
+  heading: number;
+  kind: "number" | "arrow" | "alto";
+  text?: string;
 }
 
 export type LightState = "on" | "flicker" | "dead";
@@ -304,6 +333,7 @@ export interface GarageLayout {
   lights: Light[];
   signs: Sign[];
   lines: Line[];
+  marks: Mark[];
   /** Where the player appears and which way they face, just inside the stairwell door. */
   spawn: { x: number; y: number; heading: number };
   stairDoor: { x: number; y: number };
@@ -576,6 +606,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   const cars: Car[] = [];
   const lights: Light[] = [];
   const lines: Line[] = [];
+  const marks: Mark[] = [];
   const signs: Sign[] = [];
   const ramps: { box: Box; rise: number }[] = [];
   const deadEnds: [number, number][] = [];
@@ -594,9 +625,13 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   const clearRamp = (b: Box) => {
     const { x0, x1, y0, y1 } = b;
     const hit = (ax0: number, ax1: number, ay0: number, ay1: number, m: number) => ax0 < x1 + m && ax1 > x0 - m && ay0 < y1 + m && ay1 > y0 - m;
-    for (let k = cars.length - 1; k >= 0; k--) if (!cars[k].van && hit(cars[k].x - 0.95, cars[k].x + 0.95, cars[k].y - cars[k].l / 2, cars[k].y + cars[k].l / 2, 0.3)) cars.splice(k, 1);
+    for (let k = cars.length - 1; k >= 0; k--) {
+      const r = carRect(cars[k]);
+      if (!cars[k].van && hit(r.x0, r.x1, r.y0, r.y1, 0.3)) cars.splice(k, 1);
+    }
     for (let k = boxes.length - 1; k >= 0; k--) if (boxes[k].kind === "car" && hit(boxes[k].x0, boxes[k].x1, boxes[k].y0, boxes[k].y1, 0.3)) boxes.splice(k, 1);
     for (let k = lines.length - 1; k >= 0; k--) if (hit(Math.min(lines[k].x0, lines[k].x1), Math.max(lines[k].x0, lines[k].x1), Math.min(lines[k].y0, lines[k].y1), Math.max(lines[k].y0, lines[k].y1), 0.1)) lines.splice(k, 1);
+    for (let k = marks.length - 1; k >= 0; k--) if (hit(marks[k].x, marks[k].x, marks[k].y, marks[k].y, 0.8)) marks.splice(k, 1);
     for (let k = lights.length - 1; k >= 0; k--) if (hit(lights[k].x, lights[k].x, lights[k].y, lights[k].y, 0.6)) lights.splice(k, 1);
   };
 
@@ -614,21 +649,51 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
     return out;
   };
   const overlap = (a: Rect, b: Rect) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
-  /** The parking slots of a cell: along its north and south walls, nose to the wall, none across a doorway. */
-  const slotsOf = (i: number, j: number) => {
+  // The parking, on a stream of its own (so the maze, lights and signs do not depend on it): which wall of each cell the
+  // row of stalls stands against. A solid wall if the cell has one, else a wall with a narrow doorway (a stall each side
+  // of it), else none. The entry cell parks against its east wall, the one the player faces coming in (in the mall: the
+  // strip's far wall); the booth's cell never against the east wall, where the booth is.
+  type Side = "E" | "W" | "N" | "S";
+  const r4 = rng(seed ^ 0x2545f491);
+  const sideOpen = (i: number, j: number, side: Side): { open: boolean; wide: boolean } => {
+    if (side === "E") return i < COLS - 1 ? { open: openE[j][i], wide: wideE[j][i] } : { open: !arrival && j === goalRow, wide: true };
+    if (side === "W") return i > 0 ? { open: openE[j][i - 1], wide: wideE[j][i - 1] } : { open: j === entryRow, wide: false };
+    if (side === "N") return j < ROWS - 1 ? { open: openN[j][i], wide: wideN[j][i] } : { open: false, wide: false };
+    return j > 0 ? { open: openN[j - 1][i], wide: wideN[j - 1][i] } : { open: false, wide: false };
+  };
+  const parkSide: (Side | null)[][] = Array.from({ length: ROWS }, (_, j) =>
+    Array.from({ length: COLS }, (_, i): Side | null => {
+      if (i === 0 && j === entryRow) return "E";
+      const sides = (["E", "W", "N", "S"] as const).filter((sd) => !(sd === "E" && !arrival && i === goalCol && j === goalRow));
+      const solid = sides.filter((sd) => !sideOpen(i, j, sd).open);
+      const narrow = sides.filter((sd) => sideOpen(i, j, sd).open && !sideOpen(i, j, sd).wide);
+      const pool = solid.length ? solid : narrow;
+      return pool.length ? pool[Math.floor(r4() * pool.length) % pool.length] : null;
+    }),
+  );
+  const OUT: Record<Side, [number, number]> = { E: [1, 0], W: [-1, 0], N: [0, 1], S: [0, -1] };
+  type Stall = { x: number; y: number; out: [number, number] };
+  /** The stalls of a cell: a row along its parking wall (the stall's back on the wall face, `out` the way to the wall), none across a doorway. */
+  const slotsOf = (i: number, j: number): Stall[] => {
+    const side = parkSide[j][i];
+    if (!side) return [];
     const clear = corridors(i, j);
     const isGoal = !arrival && i === goalCol && j === goalRow;
-    const slots: { x: number; y: number; north: boolean }[] = [];
-    for (const north of [true, false])
-      for (const lx of [-4.5, -1.5, 1.5, 4.5]) {
-        const x = cx(i) + lx;
-        const y = north ? cy(j) + CELL / 2 - 0.4 - GARAGE.SLOT_L / 2 : cy(j) - CELL / 2 + 0.4 + GARAGE.SLOT_L / 2;
-        const rect = { x0: x - GARAGE.SLOT_W / 2, x1: x + GARAGE.SLOT_W / 2, y0: y - GARAGE.SLOT_L / 2, y1: y + GARAGE.SLOT_L / 2 };
-        if (clear.some((c) => overlap(rect, c))) continue;
-        if (isGoal && rect.x1 > cx(i) + 0.5) continue; // the booth is at the east end
-        if (i === 0 && j === GARAGE.ENTRY_ROW && lx === -4.5) continue; // nothing parked in front of the stairwell door (in the strip: the opening)
-        slots.push({ x, y, north });
-      }
+    const out = OUT[side];
+    const across: [number, number] = [-out[1], out[0]];
+    const d = CELL / 2 - W / 2 - GARAGE.SLOT_L / 2; // the stall's centre, from the cell's
+    const offsets = sideOpen(i, j, side).open ? [-4.35, 4.35] : [-3.75, -1.25, 1.25, 3.75];
+    const slots: Stall[] = [];
+    for (const o of offsets) {
+      const x = cx(i) + out[0] * d + across[0] * o;
+      const y = cy(j) + out[1] * d + across[1] * o;
+      const hx = (out[0] ? GARAGE.SLOT_L : GARAGE.SLOT_W) / 2;
+      const hy = (out[0] ? GARAGE.SLOT_W : GARAGE.SLOT_L) / 2;
+      const rect = { x0: x - hx, x1: x + hx, y0: y - hy, y1: y + hy };
+      if (clear.some((c) => overlap(rect, c))) continue;
+      if (isGoal && rect.x1 > cx(i) + 0.5) continue; // the booth is at the east end
+      slots.push({ x, y, out });
+    }
     return slots;
   };
 
@@ -646,39 +711,70 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
     }
   }
 
+  let stallNo = 100 + Math.floor(r4() * 300);
   for (let j = 0; j < ROWS; j++)
     for (let i = 0; i < COLS; i++) {
       const isGoalCell = i === goalCol && j === goalRow;
       const dead = neighbours(i, j).length === 1 && !isGoalCell && !(i === 0 && j === entryRow);
       if (dead) deadEnds.push([i, j]);
       const slots = slotsOf(i, j);
-      for (const s of slots) {
-        // two side lines and a back line of the stall
-        const x0 = s.x - GARAGE.SLOT_W / 2;
-        const x1 = s.x + GARAGE.SLOT_W / 2;
-        const yBack = s.north ? s.y + GARAGE.SLOT_L / 2 : s.y - GARAGE.SLOT_L / 2;
-        const yFront = s.north ? s.y - GARAGE.SLOT_L / 2 : s.y + GARAGE.SLOT_L / 2;
-        lines.push({ x0, y0: yBack, x1: x0, y1: yFront, color: "white" }, { x0: x1, y0: yBack, x1, y1: yFront, color: "white" });
+      // the stalls' yellow dividers (one between each pair, and at both ends of the row), each with its number
+      const drawn = new Set<string>();
+      for (const st of slots) {
+        const [ox, oy] = st.out;
+        const ax = -oy;
+        const ay = ox;
+        const back = GARAGE.SLOT_L / 2;
+        for (const e of [-1, 1]) {
+          const lx = st.x + ax * e * (GARAGE.SLOT_W / 2);
+          const ly = st.y + ay * e * (GARAGE.SLOT_W / 2);
+          const key = `${lx.toFixed(2)},${ly.toFixed(2)}`;
+          if (drawn.has(key)) continue;
+          drawn.add(key);
+          lines.push({ x0: lx + ox * back, y0: ly + oy * back, x1: lx - ox * (back - 0.3), y1: ly - oy * (back - 0.3), color: "yellow" });
+        }
+        stallNo++;
+        // at the stall's mouth, reading toward the wall (for someone in the aisle facing it)
+        marks.push({ x: st.x - ox * (back - 0.4), y: st.y - oy * (back - 0.4), heading: Math.atan2(oy, ox), kind: "number", text: String(stallNo) });
       }
       const wantVan = vanCells.has(`${i},${j}`);
       let vanDone = !wantVan;
-      for (const s of slots) {
-        const noseHeading = s.north ? Math.PI / 2 : -Math.PI / 2;
+      for (const st of slots) {
+        const [ox, oy] = st.out;
+        const toWall = Math.atan2(oy, ox);
+        const place = (type: CarType, backed: boolean, jitter: number, van: boolean, paint: number) => {
+          const size = CAR_TYPES[type];
+          const gap = 0.35 + jitter * 0.3; // from the wall face to the car's end
+          const d = GARAGE.SLOT_L / 2 - gap - size.l / 2;
+          const side = (r4() - 0.5) * 0.3;
+          const c: Car = {
+            x: st.x + ox * d - oy * side,
+            y: st.y + oy * d + ox * side,
+            heading: (backed ? toWall + Math.PI : toWall) + (r4() - 0.5) * 0.05,
+            type,
+            van,
+            paint,
+            w: size.w,
+            l: size.l,
+            plate: Math.floor(r4() * 900000),
+          };
+          cars.push(c);
+          const r = carRect(c, 0.03);
+          boxes.push({ kind: van ? "van" : "car", ...r, top: size.h });
+        };
         if (!vanDone) {
           vanDone = true;
-          cars.push({ x: s.x, y: s.y, heading: noseHeading, van: true, color: 0, w: 1.95, l: 4.7 });
-          boxes.push({ kind: "van", x0: s.x - 0.98, x1: s.x + 0.98, y0: s.y - 2.35, y1: s.y + 2.35, top: 1.85 });
+          place("van", false, 0, true, 0); // always nosed in, always the same: it has to be recognised
           continue;
         }
-        if (rand() > GARAGE.CAR_CHANCE) {
-          rand(); // keep the stream steady whether or not a car is placed
-          continue;
+        if (r4() > GARAGE.CAR_CHANCE) continue;
+        let pick = r4();
+        let type: CarType = CAR_MIX[0][0];
+        for (const [t, wgt] of CAR_MIX) {
+          type = t;
+          if ((pick -= wgt) < 0) break;
         }
-        const color = 1 + Math.floor(rand() * 6);
-        const len = 4.2 + rand() * 0.4;
-        cars.push({ x: s.x, y: s.y + (s.north ? -0.2 : 0.2) * rand(), heading: noseHeading + (rand() - 0.5) * 0.04, van: false, color, w: 1.8, l: len });
-        const c = cars[cars.length - 1];
-        boxes.push({ kind: "car", x0: c.x - 0.9, x1: c.x + 0.9, y0: c.y - len / 2, y1: c.y + len / 2, top: 1.45 });
+        place(type, r4() < GARAGE.BACKED_IN, r4(), false, Math.floor(r4() * CAR_PAINT.length));
       }
       // lights: a 2 x 2 set of tubes, some flickering, some dead
       for (const [lx, ly] of [[-3, -3], [3, -3], [-3, 3], [3, 3]] as const) {
@@ -747,9 +843,13 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
       const y0 = south ? wy : wy - 5.8;
       const y1 = south ? wy + 5.8 : wy;
       const hit = (ax0: number, ax1: number, ay0: number, ay1: number) => ax0 < cx(i) + 2.6 && ax1 > cx(i) - 2.6 && ay0 < y1 && ay1 > y0;
-      for (let n = cars.length - 1; n >= 0; n--) if (hit(cars[n].x - 0.95, cars[n].x + 0.95, cars[n].y - cars[n].l / 2, cars[n].y + cars[n].l / 2)) cars.splice(n, 1);
+      for (let n = cars.length - 1; n >= 0; n--) {
+        const r = carRect(cars[n]);
+        if (hit(r.x0, r.x1, r.y0, r.y1)) cars.splice(n, 1);
+      }
       for (let n = boxes.length - 1; n >= 0; n--) if ((boxes[n].kind === "car" || boxes[n].kind === "van") && hit(boxes[n].x0, boxes[n].x1, boxes[n].y0, boxes[n].y1)) boxes.splice(n, 1);
       for (let n = lines.length - 1; n >= 0; n--) if (hit(Math.min(lines[n].x0, lines[n].x1), Math.max(lines[n].x0, lines[n].x1), Math.min(lines[n].y0, lines[n].y1), Math.max(lines[n].y0, lines[n].y1))) lines.splice(n, 1);
+      for (let n = marks.length - 1; n >= 0; n--) if (hit(marks[n].x, marks[n].x, marks[n].y, marks[n].y)) marks.splice(n, 1);
     }
   }
 
@@ -773,6 +873,18 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
       signs.push({ x: cx(i) + Math.cos(facing) * 1.2, y: cy(j) + Math.sin(facing) * 1.2, facing: facing + Math.PI, kind: "exit", text: "Salida", arrow: into, wrong });
     }
   }
+  // drive arrows painted in the aisles along the way, beside the row of stalls: honest at first; past halfway the mall
+  // turns some of them back the way the player came
+  for (let k = 0; k < path.length - 1; k++) {
+    const [i, j] = path[k];
+    const [ni, nj] = path[k + 1];
+    const ahead = Math.atan2(nj - j, ni - i);
+    const side = parkSide[j][i];
+    const [ox, oy] = side ? OUT[side] : [0, 0];
+    const back = k / (path.length - 1) > 0.5 && r4() < 0.4;
+    marks.push({ x: cx(i) - ox * 2.2 - Math.cos(ahead) * 1.5, y: cy(j) - oy * 2.2 - Math.sin(ahead) * 1.5, heading: back ? ahead + Math.PI : ahead, kind: "arrow" });
+  }
+  if (!arrival) marks.push({ x: COLS * CELL - 2.2, y: (gate.y0 + gate.y1) / 2, heading: 0, kind: "alto", text: "ALTO" });
   // dead ends point the wrong way as well
   for (const [i, j] of deadEnds) if (!rampCells.has(`${i},${j}`)) signs.push({ x: cx(i), y: cy(j), facing: 0, kind: "exit", text: "Salida", arrow: Math.PI, wrong: true });
 
@@ -787,6 +899,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
     lights,
     signs,
     lines,
+    marks,
     spawn: { x: 1.8, y: stairDoor.y, heading: 0 },
     stairDoor,
     goal,

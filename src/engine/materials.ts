@@ -6,7 +6,7 @@ import * as THREE from "three";
 // plaster grain, skirting and corner darkening on the walls, panel joints on the ceilings, stains on the
 // concrete. Roughness varies with the pattern so the flashlight picks out grout, inserts and polish.
 
-type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile" | "escstep" | "escplate" | "escclad" | "bathtile" | "china" | "mirror";
+type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile" | "escstep" | "escplate" | "escclad" | "bathtile" | "china" | "mirror" | "carpaint" | "carglass";
 
 const KINDS: Record<string, Kind> = {
   floors: "porcelain",
@@ -93,6 +93,11 @@ const KINDS: Record<string, Kind> = {
   esc_clad: "escclad", // the trusses' painted cladding panels
   esc_yellow: "painted", // combs and the steps' demarcation edges
   esc_rubber: "darkplastic", // handrail inlets
+  // the garage's parked cars (scripts/kit/cars.mts); car_lamp stays plain, a lens has no wear worth drawing
+  car_paint: "carpaint",
+  car_glass: "carglass",
+  car_trim: "darkplastic",
+  car_metal: "brushed",
   esc_red: "molded", // stop buttons
   // the bathrooms (docs/floorplans/baths.json): tiled walls, vitreous china, powder-coated partitions, mirrors
   bath_tile: "bathtile",
@@ -434,6 +439,20 @@ const COLOR: Record<Kind, string> = {
     gGrout = smoothstep(0.55, 0.8, fbm(vWPos * 9.0)) * smoothstep(0.7, 1.0, hgt) * (1.0 - smoothstep(1.5, 1.9, hgt));
     diffuseColor.rgb *= 1.0 - 0.18 * gGrout;
   }`,
+  // car paint (tinted per car by the instance colour): a film of garage dust in blotches (gGrout), thicker low down
+  carpaint: /* glsl */ `
+  {
+    float hgt = mod(vWPos.y + 0.001, 5.0);
+    gGrout = clamp(smoothstep(0.5, 0.85, fbm(vWPos * 6.0)) + (1.0 - smoothstep(0.1, 0.5, hgt)) * 0.35, 0.0, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.28, 0.25), gGrout * 0.12);
+  }`,
+  // car glass: dust and dried water spots that catch the light
+  carglass: /* glsl */ `
+  {
+    float spot = step(0.93, h13(floor(vWPos * 70.0))) * 0.6;
+    gGrout = clamp(smoothstep(0.5, 0.9, fbm(vWPos * 5.0)) + spot, 0.0, 1.0);
+    diffuseColor.rgb += vec3(0.035, 0.034, 0.032) * gGrout;
+  }`,
 };
 
 // Wear on kit pieces, from the per-vertex bake in scripts/kit/wear.mts (vWear: occlusion, convex edge, concave
@@ -503,6 +522,13 @@ const WEAR: Partial<Record<Kind, string>> = {
   {
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.6 + 0.012, gEdge * 0.5);
   }`,
+  // car paint: a clear coat holds little of the common grime (on dark paint it read as pale clouds), only where it is
+  // hidden; chips through to pale primer on the edges
+  carpaint: /* glsl */ `
+  {
+    diffuseColor.rgb = mix(preWear * mix(0.55, 1.0, vWear.x), diffuseColor.rgb, 0.3);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.55, 0.53) * (0.8 + 0.4 * vnoise(vWPos * 260.0)), gEdge * 0.7);
+  }`,
   // brushed steel: edges rubbed bright, dark tarnish in the creases
   brushed: /* glsl */ `
   {
@@ -558,6 +584,7 @@ const NORMAL: Partial<Record<Kind, string>> = {
   laminate: "normal = bumpN(normal, vnoise(vWPos * 500.0) * 0.00025);",
   brushed: "normal = bumpN(normal, vnoise(vec3(vWPos.x * 1200.0, vWPos.y * 8.0, vWPos.z * 1200.0)) * 0.00012);",
   escstep: "normal = bumpN(normal, -gGrout * 0.0015);",
+  carpaint: "normal = bumpN(normal, vnoise(vWPos * 420.0) * 0.00006);", // orange peel
 };
 
 // With the bake: dents, and chips that sit a hair below the surface around them.
@@ -571,6 +598,7 @@ const WEAR_ROUGH: Partial<Record<Kind, string>> = {
   planter: "roughnessFactor = mix(roughnessFactor, 1.0, gGrime * 0.5);",
   granite: "roughnessFactor = mix(roughnessFactor, 0.9, gGrime * 0.6);",
   brushed: "roughnessFactor = mix(roughnessFactor, 0.8, gGrime * 0.6);",
+  carpaint: "roughnessFactor = mix(mix(roughnessFactor, 0.6, gEdge), 0.9, gGrime * 0.6);",
   china: "roughnessFactor = mix(mix(roughnessFactor, 0.5, gEdge), 0.75, clamp((1.0 - vWear.x) * 0.8, 0.0, 0.6));",
 };
 const WEAR_METAL: Partial<Record<Kind, string>> = {
@@ -610,6 +638,8 @@ const ROUGHNESS: Partial<Record<Kind, string>> = {
   bathtile: "roughnessFactor = mix(0.16, 0.85, gGrout);",
   china: "roughnessFactor = 0.09;",
   mirror: "roughnessFactor = mix(0.03, 0.35, gGrout);",
+  carpaint: "roughnessFactor = mix(0.24, 0.62, gGrout);",
+  carglass: "roughnessFactor = mix(0.05, 0.5, gGrout);",
 };
 
 /** `wear`: the geometry carries the kit bake (_wear). `leaf`: it also carries leaf coordinates (uv). */
@@ -641,7 +671,7 @@ function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolea
       // the baked occlusion dims the ambient light too, like the occlusion map of a textured prop
       frag = frag.replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.25, 1.0, vWear.x); reflectedLight.indirectSpecular *= vWear.x;");
     // glaze and glass do not dent, and on their gloss the dents' value-noise edges show as boxes and lines
-    const dents = wear && !leaf && kind !== "china" && kind !== "mirror";
+    const dents = wear && !leaf && kind !== "china" && kind !== "mirror" && kind !== "carglass";
     const normalMap = [NORMAL[kind], dents ? WEAR_NORMAL : "", leaf ? LEAF_NORMAL : ""].join("\n");
     frag = frag.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${normalMap}`);
     const rough = [ROUGHNESS[kind] ?? "", wear ? (WEAR_ROUGH[kind] ?? "") : ""].join("\n");

@@ -36,6 +36,13 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   stairs: { color: hex("#aca8a3"), rough: 0.7 },
   steel: { color: hex("#1d1d21"), rough: 0.45 },
   chrome: { color: hex("#a4a7ac"), rough: 0.22 }, // stainless handrails and posts
+  // the garage's parked cars (scripts/kit/cars.mts): the paint is tinted per car by the game (garage-view.ts), so its
+  // colour here is only what the piece viewer shows
+  car_paint: { color: hex("#9a9da1"), rough: 0.3 },
+  car_glass: { color: hex("#0b0e11"), rough: 0.06 }, // tinted glass at night: black, only the flashlight's glint
+  car_trim: { color: hex("#151617"), rough: 0.72 }, // black plastic, rubber seals, tyres
+  car_metal: { color: hex("#a9acb1"), rough: 0.26 }, // chrome, alloy rims, the lamps' reflectors
+  car_lamp: { color: hex("#5c0a0b"), rough: 0.16 }, // red lenses
   barrier: { color: [1, 1, 1, 0], rough: 1, blend: true }, // never drawn: the runtime hides it, but it still collides
   fascia: { color: hex("#5b565a"), rough: 0.7 },
   lamp: { color: hex("#c9c9c2"), rough: 0.6 },

@@ -260,7 +260,7 @@ const headingTo = (b: Body, lx: number, lz: number) => {
   d2.dead = false;
   e.force = "garage";
   e.press(inDock, "2", 1);
-  check("a ride from a garage to another garage goes down", e.ride?.dest.kind === "garage" && e.ride.steps.join() === "P3,P4", e.ride?.steps.join());
+  check("a ride from a garage to another garage goes down", (e.ride as { dest: Dest } | null)?.dest.kind === "garage" && e.ride!.steps.join() === "P3,P4", e.ride?.steps.join());
 }
 
 {

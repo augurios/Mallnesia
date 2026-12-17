@@ -189,7 +189,14 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   // the parking garage (?area=garage, x/y in garage coordinates; yaw 270 looks east)
   { name: "garage_spawn", floor: 1, x: 1.8, y: 18, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
   { name: "garage_hall", floor: 1, x: 24, y: 6, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
-  { name: "garage_van", floor: 1, x: 31, y: 7, yaw: 270, pitch: -3, extra: "&area=garage&shadow=off&guard=off&noise=off" },
+  { name: "garage_van", floor: 1, x: 52.5, y: 2.5, yaw: 340, pitch: -2, extra: "&area=garage&shadow=off&guard=off&noise=off" },
+  // a row of cars nosed into a wall across the drive aisle; the round windows open onto the night (south and east
+  // outer walls) and louvred (column 0's east wall, seen from column 1); a car up close in the torch
+  { name: "garage_row", floor: 1, x: 39, y: 19, yaw: 250, pitch: -4, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_windows_south", floor: 1, x: 37, y: 9.5, yaw: 180, pitch: 2, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_windows_east", floor: 1, x: 75, y: 21, yaw: 250, pitch: 2, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_louvres", floor: 1, x: 21, y: 17, yaw: 100, pitch: 2, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_car_torch", floor: 1, x: 41.5, y: 17.5, yaw: 250, pitch: -14, extra: "&area=garage&flash=1&shadow=off&guard=off&noise=off" },
   { name: "garage_booth", floor: 1, x: 68, y: 8, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
   // the parking strip dressed as the garage's first column (?stripswap=off keeps the mall there), and the same place in the garage
   { name: "strip_from_hall", floor: 1, x: 22, y: 114, yaw: 90, pitch: 0, extra: "&shadow=off&guard=off&noise=off&ambient=14" },

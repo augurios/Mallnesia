@@ -50,7 +50,9 @@ paintGrid(); // the grid the mall is built from, before anything is placed
 mkdirSync(KIT_DIR, { recursive: true });
 await MeshoptEncoder.ready;
 const pieces = Object.fromEntries(Object.entries(PIECES).map(([name, make]) => [name, make()]));
+const onlyPieces = process.env.ONLY?.split(","); // ONLY=car_sedan,car_van rewrites just those kit files (the placement is written as always)
 for (const [name, piece] of Object.entries(pieces)) {
+  if (onlyPieces && !onlyPieces.includes(name)) continue;
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene(name);

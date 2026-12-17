@@ -37,6 +37,7 @@ import {
   type GarageEntrance,
   type GarageLayout,
 } from "./garage-gen";
+import { carLod, setGarageCars, styleGarageCars } from "./garage-cars-view";
 import { createGarageView, type GarageView } from "./garage-view";
 import { ARRIVAL as OFFICE_ARRIVAL, ELEVATOR_DOCK, EXIT_DOOR, OFFICES, OfficeWorld, atExitDoor, chunkAt, lineClear, pickExit, type ExitSpot, type Rect } from "./offices-gen";
 import { rng } from "./rng";
@@ -312,6 +313,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (props) styleBlockout(props.group, preset.detail);
     styleBlockout(escView.group, preset.detail);
     styleBlockout(elevView.group, preset.detail);
+    styleGarageCars(preset.detail);
     resize();
   };
 
@@ -793,7 +795,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       }
       doors.load(gltf.scene);
       const piece = (name: string) => loader.loadAsync(`./models/kit/${name}.glb`).then((g) => g.scene).catch(() => null); // optional: no model, no event of that kind
-      const [chairPiece, binPiece] = await Promise.all([piece("chair_loose"), piece("trash_bin"), elevView.load(piece)]);
+      const carTypes = ["hatch", "sedan", "suv", "4x4", "pickup", "van"] as const;
+      const [chairPiece, binPiece, , ...carPieces] = await Promise.all([piece("chair_loose"), piece("trash_bin"), elevView.load(piece), ...carTypes.map((t) => piece(`car_${t}`))]);
+      // the garage's parked cars, before the strips and garages are built (a missing one is drawn as the old box)
+      setGarageCars(Object.fromEntries(carTypes.map((t, k) => [t, carPieces[k]])), QUALITY_PRESETS[quality].detail);
       styleBlockout(elevView.group, QUALITY_PRESETS[quality].detail);
       load.finish("extra");
       announce();
@@ -2684,6 +2689,14 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       const lodDistance = Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance;
       props?.update(camera, lodDistance, preset.fogFar);
       securityView.lod(camera, lodDistance, preset.fogFar);
+    }
+    // the garage's cars: near within the props' distance (a near car is 9k to 15k triangles, a far one 2k to 3.4k), none past the fog
+    carLod.near = Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance;
+    carLod.draw = preset.fogFar;
+    if (area === "mall" && strip) for (const p of strip.places.values()) p.view.lod(camera);
+    if (area === "garage" && garage) {
+      garage.view.lod(camera);
+      if (rampPrep) rampPrep.next.view.lod(camera);
     }
     audio.setListener(player.x, player.y + EYE_HEIGHT, player.z, yaw);
     if (stats) renderer.info.reset();
