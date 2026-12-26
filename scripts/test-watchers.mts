@@ -76,6 +76,24 @@ check("counts by sanity: none when calm, more as it falls", targetCount(1) === 0
   check("the moment the player looks away it moves again", g.x < 30.5 - 2);
 }
 {
+  // the flashlight on one: its head tilts over, slowly, only while lit and watched; straight again once unwatched
+  const w = new Watchers(seeded(9));
+  w.list.push({ id: 1, x: 30.5, y: 20.5, floor: 0, facing: Math.PI, look: "hoodie", height: 1, frozen: false, seen: false, path: [], repath: 0 });
+  const watched = (lit: boolean) => ctx({ sanity: 0.5, observed: (x) => x === 30.5, lit: () => lit });
+  for (let t = 0; t < 1; t += 1 / 30) w.update(1 / 30, watched(false));
+  const one = w.list.find((x) => x.id === 1)!;
+  check("watched but not lit: the head stays straight", (one.tilt ?? 0) === 0);
+  for (let t = 0; t < WATCH.TILT_TIME / 2; t += 1 / 30) w.update(1 / 30, watched(true));
+  const half = one.tilt ?? 0;
+  check("in the beam: it tilts, slowly", half > 0.35 && half < 0.65, half.toFixed(2));
+  for (let t = 0; t < WATCH.TILT_TIME; t += 1 / 30) w.update(1 / 30, watched(true));
+  check("all the way over, and no further", one.tilt === 1);
+  for (let t = 0; t < 1; t += 1 / 30) w.update(1 / 30, watched(false));
+  check("the beam moved off: it stays tilted while watched", one.tilt === 1);
+  w.update(1 / 30, ctx({ sanity: 0.5 }));
+  check("unwatched: straight again", one.tilt === 0);
+}
+{
   // the alternating gaze: a player who keeps glancing never lets one reach them faster than the unobserved time allows
   const w = new Watchers(seeded(4));
   w.list.push({ id: 1, x: 50.5, y: 20.5, floor: 0, facing: Math.PI, look: "hoodie", height: 1, frozen: false, seen: false, path: [], repath: 0 });

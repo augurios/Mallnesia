@@ -60,7 +60,7 @@ for (const [name, p] of Object.entries(pieces))
 const closing = new Set(Object.entries(pieces).flatMap(([name, p]) => (p.closes || p.island ? [name, ...(p.island?.sides.flat() ?? [])] : [])));
 for (const name of closing) if (pieces[name]?.draw !== undefined) throw new Error(`${name}: it closes an opening in a wall, so it may not have a draw limit`);
 // ONLY=a,b writes only those pieces' files (the rest are left as they are on disk); placement still covers every piece
-const only = process.env.ONLY?.split(",");
+const only = process.env.ONLY?.split(","); // ONLY=car_sedan,car_van rewrites just those kit files (the placement is written as always)
 for (const [name, piece] of Object.entries(pieces)) {
   if (only && !only.includes(name)) continue;
   const doc = new Document();
@@ -112,9 +112,10 @@ for (const [name, piece] of Object.entries(pieces)) {
   const wear = bakeWear(parts, piece.wall ? -piece.collider.hx : undefined);
   // A piece with a coarse set (the piece without its fine details, scripts/kit/pieces.mts) gets its far version
   // from that, split and baked on its own: a material that is all fine detail has no far version.
-  const farNames = piece.coarse ? names.filter((m) => textured(m) || piece.coarse![m]) : names;
-  const farParts = piece.coarse ? farNames.map((m) => (textured(m) ? piece.parts[m] : split(piece.coarse![m]))) : parts;
-  const farWear = piece.coarse ? bakeWear(farParts, piece.wall ? -piece.collider.hx : undefined) : wear;
+  // A piece with its own far version (piece.far) has it drawn as it is, with only its wear baked.
+  const farNames = piece.far ? Object.keys(piece.far) : piece.coarse ? names.filter((m) => textured(m) || piece.coarse![m]) : names;
+  const farParts = piece.far ? farNames.map((m) => piece.far![m]) : piece.coarse ? farNames.map((m) => (textured(m) ? piece.parts[m] : split(piece.coarse![m]))) : parts;
+  const farWear = piece.far || piece.coarse ? bakeWear(farParts, piece.wall ? -piece.collider.hx : undefined) : wear;
   names.forEach((m, k) => {
     piece.parts[m] = parts[k];
     add(m, m, parts[k], textured(m) ? undefined : wear[k]);
@@ -123,7 +124,7 @@ for (const [name, piece] of Object.entries(pieces)) {
   for (const [k, m] of farNames.entries()) {
     // a textured part's far version is the part itself: imported models are light already, and the simplifier would
     // cut across their texture seams
-    const far = textured(m) ? { g: farParts[k], wear: farWear[k] } : await simplified(farParts[k], farWear[k], piece.farError ?? FAR_ERROR);
+    const far = textured(m) || piece.far ? { g: farParts[k], wear: farWear[k] } : await simplified(farParts[k], farWear[k], piece.farError ?? FAR_ERROR);
     if (!far) continue; // the whole part is smaller than the error: the far version leaves it out
     add(`${m}_far`, m, far.g, textured(m) ? undefined : far.wear);
     farTris += far.g.idx.length / 3;

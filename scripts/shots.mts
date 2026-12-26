@@ -228,8 +228,17 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "loading_screen", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&loading=0.45&guard=off" },
   // the parking garage (?area=garage, x/y in garage coordinates; yaw 270 looks east)
   { name: "garage_spawn", floor: 1, x: 1.8, y: 18, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
-  { name: "garage_hall", floor: 1, x: 24, y: 6, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
-  { name: "garage_van", floor: 1, x: 31, y: 7, yaw: 270, pitch: -3, extra: "&area=garage&shadow=off&guard=off&noise=off" },
+  { name: "garage_hall", floor: 1, x: 38, y: 18, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
+  { name: "garage_van", floor: 1, x: 52.5, y: 2.5, yaw: 340, pitch: -2, extra: "&area=garage&shadow=off&guard=off&noise=off" },
+  // a row of cars nosed into a wall across the drive aisle; the round windows open onto the night (south and east
+  // outer walls) and louvred (column 0's east wall, seen from column 1); a car up close in the torch
+  { name: "garage_row", floor: 1, x: 39, y: 19, yaw: 250, pitch: -4, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_windows_south", floor: 1, x: 37, y: 9.5, yaw: 180, pitch: 2, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_windows_east", floor: 1, x: 75, y: 21, yaw: 250, pitch: 2, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_header", floor: 1, x: 19, y: 18, yaw: 90, pitch: 14, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_dock_tall", floor: 1, x: 42, y: 39, yaw: 0, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_louvres", floor: 1, x: 21, y: 17, yaw: 100, pitch: 2, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "garage_car_torch", floor: 1, x: 41.5, y: 17.5, yaw: 250, pitch: -14, extra: "&area=garage&flash=1&shadow=off&guard=off&noise=off" },
   { name: "garage_booth", floor: 1, x: 68, y: 8, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off" },
   // the parking strip dressed as the garage's first column (?stripswap=off keeps the mall there), and the same place in the garage
   { name: "strip_from_hall", floor: 1, x: 22, y: 114, yaw: 90, pitch: 0, extra: "&shadow=off&guard=off&noise=off&ambient=14" },
@@ -240,25 +249,31 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "strip_turn_mall", floor: 1, x: 11, y: 112.4, yaw: 180, pitch: 0, extra: "&stripswap=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "strip_turn_garage", floor: 1, x: 4, y: 19.6, yaw: 0, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
   // ramps: from the doorway, halfway up, and the arrival garage's open doorway
-  { name: "ramp_foot", floor: 1, x: 51, y: 42, yaw: 90, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
-  { name: "ramp_up", floor: 1, x: 42, y: 42, yaw: 90, pitch: 6, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1" },
+  { name: "ramp_foot", floor: 1, x: 38.5, y: 42, yaw: 90, pitch: 4, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "ramp_up", floor: 1, x: 26, y: 42, yaw: 90, pitch: 6, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1" },
   // the same pose just over the swap height, without and with the swap (the two must look the same)
-  { name: "ramp_above_prep", floor: 1, x: 40.1, y: 42, yaw: 90, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1&rampseed=5&rampswap=off" },
-  { name: "ramp_above_swapped", floor: 1, x: 40.1, y: 42, yaw: 90, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1&rampseed=5" },
+  { name: "ramp_above_prep", floor: 1, x: 16.5, y: 42, yaw: 90, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1&rampseed=5&rampswap=off" },
+  { name: "ramp_above_swapped", floor: 1, x: 16.5, y: 42, yaw: 90, pitch: 12, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=14&forcerun=1&rampseed=5" },
   { name: "ramp_exit_door", floor: 1, x: 6, y: 18, yaw: 90, pitch: 0, extra: "&area=ramp&rampseed=5&ramptarget=north:3&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "strip_floor3", floor: 3, x: 11, y: 162, yaw: 90, pitch: 0, extra: "&stripswap=off&shadow=off&guard=off&noise=off&ambient=14" },
-  { name: "garage_lit", floor: 1, x: 24, y: 6, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=12&stats=1" },
+  { name: "garage_lit", floor: 1, x: 38, y: 18, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=12&stats=1" },
   // the girl in white ahead of the start (?girlat=x,y): 5 m in the dark, 7 m lit, 3 m close, 1.9 m (her hair and face)
   { name: "girl_dark", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&girlat=72,33&girl=off&shadow=off&guard=off&noise=off&ambient=2" },
   { name: "girl_lit", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&girlat=72,35&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "girl_close", floor: 1, x: 72, y: 28, yaw: 0, pitch: -10, extra: "&girlat=72,31&girl=off&shadow=off&guard=off&noise=off&ambient=10" },
   { name: "girl_near", floor: 1, x: 72, y: 28, yaw: 0, pitch: -16, extra: "&girlat=72,29.9&girl=off&shadow=off&guard=off&noise=off&ambient=6" },
-  // the watchers: four looks (the last in a guard-like uniform), standing where the player looks (?watchersat=x,y,look); watchers=off so no more come
-  { name: "watchers_lit", floor: 1, x: 72, y: 20, yaw: 0, pitch: 0, extra: "&watchersat=70,28,shopper&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
+  // the watchers: four looks (public/models/watchers/, the last the guard with a blank face), standing where the player looks (?watchersat=x,y,look); watchers=off so no more come
+  { name: "watchers_lit", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&watchersat=71,34,shopper&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
+  // each look up close in the flashlight (flash=1, the beam on its head: after 15 s it has tilted all the way over), and
+  // one far off in the dark, the way a hint is first seen
+  ...(["shopper", "jacket", "hoodie", "guardlike"] as const).map((look) => ({ name: `watchers_${look}_close`, floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: `&watchersat=72,29.7,${look}&flash=1&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=3` })),
+  // its head as the beam leaves it after a few seconds (...,tilt: time stands still in screenshots, so it is placed tilted)
+  { name: "watchers_tilt", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&watchersat=72,30.2,hoodie,tilt&flash=1&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=3" },
+  { name: "watchers_far_dark", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&watchersat=72,35.5,jacket&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=2" },
   // sitting: on a food court chair, and on a red bench (watchersat=...,sit takes the seat nearest the point)
   { name: "watchers_seated_table", floor: 2, x: 62.4, y: 14.8, yaw: 0, pitch: -6, extra: "&watchersat=63.5,18.7,jacket,sit&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
-  { name: "watchers_seated_bench", floor: 2, x: 49.8, y: 171.5, yaw: 270, pitch: -8, extra: "&watchersat=53.5,170.25,hoodie,sit&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
-  { name: "watchers_guardlike", floor: 1, x: 72, y: 20, yaw: 0, pitch: 0, extra: "&watchersat=72,28,guardlike&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "watchers_seated_bench", floor: 2, x: 95.75, y: 35, yaw: 0, pitch: -8, extra: "&watchersat=95.75,38.7,hoodie,sit&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "watchers_guardlike", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&watchersat=72,36,guardlike&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
   // a note on the floor at the start (notes.ts), seen from 2 m
   { name: "note_floor", floor: 1, x: 66, y: 22, yaw: 0, pitch: -35, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
   // the security office (floor 3, north end of W1 N): from the north hall through its doorway, the console from the

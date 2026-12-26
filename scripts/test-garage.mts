@@ -254,6 +254,7 @@ for (const e of GARAGE_ENTRANCES) {
 // The garages they lead to have none, no payphone, and an open doorway out.
 {
   let bad = "";
+  let close = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const lay = generateGarage(seed * 7919);
     const solid = lay.boxes.filter((b) => b.kind !== "ramp");
@@ -280,6 +281,11 @@ for (const e of GARAGE_ENTRANCES) {
       if (lay.boxes.some((b) => (b.kind === "car" || b.kind === "van") && b.x0 < r.box.x1 && b.x1 > r.box.x0 && b.y0 < r.box.y1 && b.y1 > r.box.y0)) bad += ` ${seed}:ramp${k}carOnIt`;
     });
     if (rampHeight(lay, lay.spawn.x, lay.spawn.y) !== 0) bad += ` ${seed}:rampAtSpawn`;
+    // ramps keep apart: never touching (sides or corners), and with a whole cell between them in nearly every garage
+    lay.ramps.forEach((r, k) => lay.ramps.slice(k + 1).forEach((o) => {
+      const gap = Math.max(Math.max(r.box.x0, o.box.x0) - Math.min(r.box.x1, o.box.x1), Math.max(r.box.y0, o.box.y0) - Math.min(r.box.y1, o.box.y1));
+      if (gap < GARAGE.CELL / 2) close++;
+    }));
     // the arrival garage
     const arr = generateGarage(seed * 104729, { arrival: true });
     if (arr.ramps.length || arr.boxes.some((b) => b.kind === "booth" || b.kind === "phone" || b.kind === "door")) bad += ` ${seed}:arrivalHasRampBoothOrDoor`;
@@ -308,7 +314,10 @@ for (const e of GARAGE_ENTRANCES) {
       const [sx, sy] = resolveGarage(pitBoxes(arr, true), mx, my, 0.35);
       if (Math.hypot(sx - mx, sy - my) < 1) bad += ` ${seed}:pitNotShut`;
       const last2 = arr.path[arr.path.length - 1];
-      if (Math.floor(mx / arr.cell) !== last2[0] || Math.floor(my / arr.cell) !== last2[1]) bad += ` ${seed}:landingNotPathEnd`;
+      // (the run's dead end, where the foot is, ends the path; the box's middle is on the wall between its two cells)
+      const fx = mx - dir * (horizontal ? len / 2 - 1 : 0);
+      const fy = my - dir * (horizontal ? 0 : len / 2 - 1);
+      if (Math.floor(fx / arr.cell) !== last2[0] || Math.floor(fy / arr.cell) !== last2[1]) bad += ` ${seed}:landingNotPathEnd`;
       // it lines up over any ramp of any garage, turned by the difference of headings
       for (const r of lay.ramps) {
         const delta = r.rise - L.rise;
@@ -332,6 +341,7 @@ for (const e of GARAGE_ENTRANCES) {
     }
   }
   check("60 seeds: >= 2 walkable ramps, none with cars on them; arrival garages have no ramps, booth or door, a clear arrival and an open doorway", bad === "", bad);
+  check("60 seeds: ramps keep a cell apart (none closer)", close === 0, `${close} close pairs`);
 }
 
 // the elevator dock (a wrong elevator ride opens here): in every door's garage and in random ones, never in an arrival

@@ -18,6 +18,7 @@ import { MEMO, MEMO_SIZE } from "./memo.mts";
 import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-signs.mts";
 import { type ClawStyle, CLAW_STYLES, clawMarqueeSvg, clawFrontSvg, clawSideSvg, clawDeckSvg, doubleMarqueeSvg, doubleFrontSvg, capsuleCardSvg, capsuleHeaderSvg, gumballStickerSvg, changerPanelSvg, rulesBannerSvg } from "./arcade.mts";
 import { STORE_BRANDS, STORE_PROMOS, STORE_BOX_UV, PROMO_STORE_PX, RENT_PX, type StoreBrand, type Trade, storeFasciaSvg, storeVacantFasciaSvg, eyeChartSvg, rentSvg, multitiendaSvg } from "./stores.mts";
+import { CAR_PIECES } from "./cars.mts";
 
 export interface Piece {
   /** Geometry by material name (see scripts/blockout/palette.mts), or by part name for a `textured` part. */
@@ -58,6 +59,9 @@ export interface Piece {
   /** The piece without its fine details (see fine()), by material: when set, the far version is simplified from
    *  this instead of from `parts`. For large pieces seen mostly from afar, where small parts would cost most of it. */
   coarse?: Record<string, Geo>;
+  /** A far version made with the piece (by material), drawn as it is: not simplified, only given its wear bake. For
+   *  modeled pieces whose thin parts the simplifier would prune (the garage's cars, scripts/kit/cars.mts). */
+  far?: Record<string, Geo>;
   /** Hangs above head height (a TV from the ceiling): it has no collider, blocks no floor or nav cells, and may hang
    *  over other pieces. Placed by "place" entries only. */
   overhead?: boolean;
@@ -4505,4 +4509,6 @@ export const PIECES: Record<string, () => Piece> = {
   gumball_stand: gumballStand,
   coin_changer: coinChanger,
   rules_banner: rulesBanner,
+  // the garage's parked cars (scripts/kit/cars.mts), placed by the game, not by props.json
+  ...CAR_PIECES,
 };

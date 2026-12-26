@@ -4,13 +4,12 @@
 // Four cars in the mall, one per shaft (elevators-geom.ts: SHAFTS), each at one floor at a time. At a landing, E at the
 // call panel calls the car: if it is there its doors open, else it comes (2.5 s a floor; the indicators count) and
 // opens with a chime. Inside, the player looks at a button and presses E: 1, 2 and 3 are the floors, 4 and S the
-// sealed levels (they do nothing), open and close, the alarm. The doors close and the car rides; while they are shut
+// sealed levels (they ride, but always somewhere wrong; Augusto, 2026-12-16), open and close, the alarm. The doors close and the car rides; while they are shut
 // the ride is faked: the car (and the player in it) is simply moved to where it is going, halfway through, and the
 // doors open there. The car looks the same everywhere and is closed all round, so nothing gives it away.
 //
-// The mall picks where the doors open (`pickDestination`): rarely the floor pressed (Augusto, 2026-12-14: riding is rare,
-// so make it count): 90% of rides at full sanity,
-// rising to 97% at empty, go wrong: a third of those open onto the office level, a third onto the parking garage
+// The mall picks where the doors open (`pickDestination`): 40% of rides to 1, 2 or 3 at full sanity, rising to 70% at
+// empty, go wrong (Augusto, 2026-12-16: lowered from 90%-97%, now that 4 and S always go wrong): a third of those open onto the office level, a third onto the parking garage
 // (each has a car docked in a wall: `dock`), a third onto another mall floor. In the office level the docked car is dead:
 // its buttons and panel do nothing, that level has its own way out. In a garage (Augusto, 2026-12-14) the car the player
 // arrived in still works while they stay inside it: they may try for another floor, and the mall picks again (the floor,
@@ -35,8 +34,9 @@ export const ELEVATOR = {
   START: 1.5,
   PER_FLOOR: 2.5,
   STOP: 1.2,
-  /** The wrong-floor chance at full sanity and at empty (linear between), and how the wrong rides split. */
-  WRONG: [0.9, 0.97] as [number, number],
+  /** The wrong-floor chance for 1, 2 and 3 at full sanity and at empty (linear between), and how the wrong rides split.
+   *  4 and S (levels the mall does not have) always go wrong (Augusto, 2026-12-16). */
+  WRONG: [0.4, 0.7] as [number, number],
   SPLIT: { offices: 1, garage: 1, floor: 1 },
   /** How many floors' worth a ride to the office level or the garage lasts. */
   AWAY_FLOORS: { offices: 4, garage: 3 },
@@ -132,8 +132,9 @@ const label = (f: number) => String(f + 1);
 const between = ([a, b]: [number, number], r: () => number) => a + (b - a) * r();
 
 /** The mall's pick for a ride: the floor pressed, or a wrong one (see the top of this file). */
-export function pickDestination(pressed: number, from: number, sanity: number, rand: () => number, avail: { offices: boolean; garage: boolean }, force: Force = null): Dest {
+export function pickDestination(pressed: number, from: number, sanity: number, rand: () => number, avail: { offices: boolean; garage: boolean }, force: Force = null, sealed = false): Dest {
   const right: Dest = { kind: "floor", floor: pressed };
+  if (sealed && (force === "right" || force === null)) force = "wrong"; // 4 and S: never where they say
   if (force === "right") return right;
   const wrongFloor = (): Dest => {
     const others = [0, 1, 2].filter((f) => f !== pressed && f !== from);
@@ -323,7 +324,7 @@ export class Elevators {
       events.push({ kind: "alarm", car: c });
       return events;
     }
-    if (c.dead || id === "4" || id === "S") {
+    if (c.dead) {
       events.push({ kind: "dead", car: c });
       return events;
     }
@@ -337,9 +338,12 @@ export class Elevators {
       c.hold = 0;
       return events;
     }
-    const floor = Number(id) - 1;
+    // 4 and S are levels the mall does not have: they always ride somewhere wrong. As a floor they count as the nearest
+    // real one (3 or 1): that is the floor a garage ride lands on, the one the office level's exit returns to.
+    const sealed = id === "4" || id === "S";
+    const floor = id === "4" ? 2 : id === "S" ? 0 : Number(id) - 1;
     const fromDock = c.where !== "mall";
-    if (floor === c.floor && !fromDock) return this.open(c, ELEVATOR.HOLD, events, false), events;
+    if (floor === c.floor && !fromDock && !sealed) return this.open(c, ELEVATOR.HOLD, events, false), events;
     c.lit = id;
     c.hold = 0; // the doors close now; the ride starts once they are shut
     this.ride = {
@@ -356,7 +360,7 @@ export class Elevators {
       lies: [],
       arrow: "",
     };
-    this.ride.dest = pickDestination(floor, c.floor, sanity, this.rand, this.avail, this.force);
+    this.ride.dest = pickDestination(floor, c.floor, sanity, this.rand, this.avail, this.force, sealed);
     this.plan(this.ride, sanity);
     return events;
   }
