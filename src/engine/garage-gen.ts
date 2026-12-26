@@ -242,6 +242,10 @@ export const GARAGE = {
   GOAL_R: 2.4,
   /** Every garage has at least this many ramps (to other garages). */
   RAMPS_MIN: 2,
+  /** Ramps keep apart: no cell of one (its two cells and its foot) within this many cells of another's, counted the
+   *  long way (diagonals too), so 2 leaves at least one whole cell between them. Relaxed only if a garage can't fit
+   *  RAMPS_MIN ramps that far apart. */
+  RAMP_GAP: 2,
   /** A ramp rises this high (m) from its foot to its top, above the ceiling (5.4) and the slab: it goes through a hole in
    *  the ceiling. It runs through two cells in a line (about 23 m, a 24% slope like the old one-cell ramps). */
   RAMP_RISE: 5.7,
@@ -554,14 +558,44 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
       [cells[k], cells[m]] = [cells[m], cells[k]];
     }
     const want = GARAGE.RAMPS_MIN + (r2() < 0.4 ? 1 : 0);
-    for (const run of runsFor(cells, (c) => !onPath.has(`${c[0]},${c[1]}`) && !isEntry(...c))) {
-      if (runs.length >= want) break;
-      // (a run's cells never take another's, nor its foot: P keeps its doorway to B)
-      if (!free(run.a) || !free(run.b) || !free(run.p) || feet.has(`${run.a[0]},${run.a[1]}`) || feet.has(`${run.b[0]},${run.b[1]}`)) continue;
-      if (!makeRun(run.a, run.b, run.p)) continue;
-      runs.push(run);
-      for (const c of [run.a, run.b]) used.add(`${c[0]},${c[1]}`);
-      feet.add(`${run.p[0]},${run.p[1]}`);
+    const candidates = runsFor(cells, (c) => !onPath.has(`${c[0]},${c[1]}`) && !isEntry(...c));
+    /** True if no cell of `run` (A, B, its foot P) is within `gap` cells (diagonals count) of a cell of a run already placed. */
+    const apart = (run: { a: Cell; b: Cell; p: Cell }, gap: number) =>
+      placed.every((o) => [run.a, run.b, run.p].every((c) => [o.a, o.b, o.p].every((d) => Math.max(Math.abs(c[0] - d[0]), Math.abs(c[1] - d[1])) >= gap)));
+    const placed: { a: Cell; b: Cell; p: Cell }[] = [];
+    const place = (list: typeof candidates, gap: number, upTo: number) => {
+      for (const run of list) {
+        if (runs.length >= upTo) break;
+        // (a run's cells never take another's, nor its foot: P keeps its doorway to B)
+        if (!free(run.a) || !free(run.b) || !free(run.p) || feet.has(`${run.a[0]},${run.a[1]}`) || feet.has(`${run.b[0]},${run.b[1]}`)) continue;
+        if (!apart(run, gap)) continue;
+        if (!makeRun(run.a, run.b, run.p)) continue;
+        runs.push(run);
+        placed.push(run);
+        for (const c of [run.a, run.b]) used.add(`${c[0]},${c[1]}`);
+        feet.add(`${run.p[0]},${run.p[1]}`);
+      }
+    };
+    const baseE = openE.map((r) => [...r]);
+    const baseN = openN.map((r) => [...r]);
+    const reset = () => {
+      baseE.forEach((r, j) => r.forEach((v, i) => (openE[j][i] = v)));
+      baseN.forEach((r, j) => r.forEach((v, i) => (openN[j][i] = v)));
+      runs.length = placed.length = 0;
+      used.clear();
+      feet.clear();
+    };
+    // As far apart as RAMP_GAP asks, starting from each candidate in turn until RAMPS_MIN fit (the first ramp placed can
+    // crowd out the rest); only a garage where no start works loosens the gap, a cell at a time.
+    let fit = false;
+    for (let s = 0; s < candidates.length && !fit; s++) {
+      reset();
+      place([...candidates.slice(s), ...candidates.slice(0, s)], GARAGE.RAMP_GAP, want);
+      fit = runs.length >= GARAGE.RAMPS_MIN;
+    }
+    if (!fit) {
+      reset();
+      for (let gap = GARAGE.RAMP_GAP; gap >= 0 && runs.length < GARAGE.RAMPS_MIN; gap--) place(candidates, gap, GARAGE.RAMPS_MIN);
     }
   }
   let landingRun: { a: Cell; b: Cell; far: Side } | null = null;
