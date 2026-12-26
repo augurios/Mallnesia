@@ -256,6 +256,24 @@ const insideProp = (x: number, y: number, floorY: number) =>
     return false;
   });
 
+// A start inside a column (the towers' round columns, the elevator piers) is not a place a player can be either, and how
+// far the push-out moves it depends on the order of the triangles, so the 20 cm rule below can miss it: a level ray
+// that crosses a column's sides an odd number of times started inside it.
+const columns: THREE.Mesh[] = [];
+gltf.scene.traverse((o) => {
+  const m = o as THREE.Mesh;
+  if (m.isMesh && (m.material as THREE.Material).name === "column") {
+    (m.material as THREE.Material).side = THREE.DoubleSide; // count both faces (collision is already built)
+    columns.push(m);
+  }
+});
+gltf.scene.updateMatrixWorld(true);
+const columnRay = new THREE.Raycaster();
+const insideColumn = (x: number, y: number, h: number) => {
+  columnRay.set(new THREE.Vector3(x, h + 1, -y), new THREE.Vector3(1, 0, 0.013).normalize());
+  return columnRay.intersectObjects(columns, false).length % 2 === 1;
+};
+
 // ---- 2. edges and solids ---------------------------------------------------------------------------
 const N4: [number, number][] = [[0, 1], [0, -1], [1, 0], [-1, 0]];
 const offending: Record<string, string[]> = { "walked off an edge": [], "walked into a solid": [] };
@@ -275,7 +293,7 @@ for (let fi = 0; fi < 3; fi++) {
         if (nc === HOLE && fi === 0) continue; // floor 1 has no holes, only atrium floor
         const cx = (i + 0.5) * CELL;
         const cy = (j + 0.5) * CELL;
-        if (insideProp(cx, cy, h)) continue;
+        if (insideProp(cx, cy, h) || insideColumn(cx, cy, h)) continue;
         tried++;
         place(cx, cy, h);
         walk.collide();

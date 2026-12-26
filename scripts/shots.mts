@@ -197,6 +197,19 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "hidden_counter", floor: 3, x: 63, y: 167.9, yaw: 0, pitch: 0, extra: "&hide=cinema_counter_popcorn&shadow=off&girl=off&watchers=off&guard=off&noise=off&ambient=12" },
   { name: "hidden_look_up", floor: 2, x: 60, y: 10, yaw: 0, pitch: 55, extra: "&hide=1&shadow=off&ambient=30" },
   { name: "hide_table_outside", floor: 2, x: 63.4, y: 5.2, yaw: 0, pitch: -12, extra: "&shadow=off&ambient=30" },
+  // the atrium roofs (scripts/blockout/roof.mts): the glazed pyramids, their hubs and rafters, the white soffit over the
+  // floor 3 halls; lit up to see them, then at night. The first ones are the photos' views (atrium_* in reference/photos)
+  { name: "roof_a_up", floor: 1, x: 64.5, y: 66, yaw: 0, pitch: 62, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_b_from_se", floor: 1, x: 75, y: 126, yaw: 40, pitch: 48, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_b_hub", floor: 2, x: 66, y: 139, yaw: 0, pitch: 80, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=45" },
+  { name: "roof_a_hub", floor: 1, x: 64.5, y: 74, yaw: 0, pitch: 82, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=35" },
+  { name: "roof_f3_edge", floor: 3, x: 49.5, y: 128, yaw: 300, pitch: 24, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_f3_soffit", floor: 3, x: 82, y: 90, yaw: 90, pitch: 30, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_f3_cross", floor: 3, x: 48, y: 114, yaw: 290, pitch: 22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_a_tower", floor: 2, x: 64.5, y: 80, yaw: 180, pitch: 32, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_a_night", floor: 1, x: 64.5, y: 66, yaw: 0, pitch: 62, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&fov=80" },
+  { name: "roof_b_night", floor: 1, x: 75, y: 126, yaw: 40, pitch: 48, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&fov=80" },
+  { name: "roof_holes", floor: 3, x: 48, y: 100, yaw: 290, pitch: 35, extra: "&sky=holes&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=90" },
   // the guard of the opening, 7 m ahead of the start (?guard=now plays it from wherever the game starts)
   { name: "guard_opening", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&guard=now&shadow=off&ambient=2" },
   { name: "guard_opening_lit", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&guard=now&shadow=off&ambient=25" },

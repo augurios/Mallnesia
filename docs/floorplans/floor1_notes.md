@@ -207,7 +207,7 @@ The routes and the 3 m width are my choices, within what Augusto picked. The hal
 
 - **Floor-to-floor height:** 5 m (floors 1 to 2 and 2 to 3).
 - **Hall ceiling height:** 3.5 m (dropped ceiling).
-- **Atrium height:** about 20 m from the floor 1 slab to the top of the truss roof (3 floors of 5 m, plus about 5 m of truss).
+- **Atrium height:** about 20 m from the floor 1 slab to the top of the truss roof (3 floors of 5 m, plus about 5 m of truss). **Superseded (2026-12-26):** the roof is now a glazed pyramid whose foot is at 18.5 m and apex at 26.5 m; see "Atrium roofs" at the end.
 - **Floor 1 level:** no level difference to model. The player never goes outside, so the entrance, the garage openings and floor 1 are all treated as one level.
 - **Stores and restaurants:** closed shut, not walkable (after hours). Shells with solid or glass fronts.
 - **Bathrooms:** walkable rooms. Split into an entry hall and a men's and a women's room since 2026-12-14 (see "Bathrooms" at the end).
@@ -390,3 +390,15 @@ Asked for by Augusto (2026-12-14): each bathroom area gets separate men's and wo
 - **In each room:** a row of four stalls, a vanity of three basins under a long mirror, a hand dryer, a bin; three urinals in the men's rooms, a baby changer in the women's. Signs: "SERVICIOS SANITARIOS" hung over each entry hall, "CABALLEROS" and "DAMAS" plaques beside the doorways. A wet-floor sign stands in one room per floor.
 - **Outer walls:** plain, never glass (the NE and SE areas touch the outline; their glass showed the city).
 
+## Atrium roofs (built, to check; 2026-12-26)
+
+Asked for by Augusto: the main part of the roof, over the open atriums, from the photos (`atrium_roof-truss-ceiling`, `atrium_upper-floors-from-center-1/2`, `atrium_third-floor-edge`, `stairs_southern-tower-and-elevators-from-ground`, `stairs_northern-tower-and-elevators`). Built in `scripts/blockout/roof.mts`; it replaces the flat dark slab at 20 m.
+
+- **Over each atrium void, a glazed pyramid:** the plan's atrium box (towers' ends included), A x 51 to 78, y 51 to 105, and B x 51 to 78, y 123 to 159. Foot (eave) at 18.5 m on all four sides, apex 8 m higher (26.5 m), one apex over the middle of each. Grey translucent panels on thin glazing bars down the slope (1.8 m apart) and level purlin rings; at night the panels give a faint cool sky glow (`roof_glass` in `palette.mts`, the art doc's "faint sky glow through the translucent atrium roof panels"), so the structure shows against it in silhouette.
+- **Eight rafters per pyramid** (four hips to the corners, four down the middle of the faces), meeting in a **hub**: a 2.7 m drum with a ring and four arched bars inside it and a boss hanging in the middle, with scalloped plates between the rafters' feet (the photo's hub).
+- **Over the floor 3 halls, a white sloped soffit** (6 m, the halls' width): from 15 m against the hall walls, about a metre over the sign bands, up to the glazing's foot at the atrium edge (about 30 degrees), mitred at the corners, flat at 15 m between the two atriums over the cross corridor. A row of slot lights runs down it along each atrium edge (off at night). On B's north side the glazing meets the north wall directly (no soffit there).
+- **The rafters bend at the glazing's foot** and carry on, steeper, under the soffit down to the hall walls, with a bearing plate on the wall and a spotlight can (off) at each end, like the photos.
+- **Eave trusses:** a plate truss (chords, diagonals, gusset plates) 1.5 m deep under the glazing's foot along the atrium edges, except on the towers' side (A south, B north), where the sealed towers carry it.
+- **Walls follow the roof:** every wall that went up to the old slab now goes up to the roof's underside, cell by cell (`roofAt`, the `roof` flag on an edge in `walls.mts`), and so do the elevator piers. Nothing is left open (checked with `?sky=holes`).
+- **My choices, to check:** one apex per atrium (Atrium A is twice as long as wide since the 12 m band was cut out, so its long faces are flatter, about 17 degrees, than its short ones, 31; two pyramids or a ridge are the alternatives), the heights (foot 18.5, apex 26.5, soffit from 15), the member sizes and spacing, the glow's strength, the trusses' sides. No light is on in the roof at night; a stuck-on slot light or spotlight would be easy to add.
+- **Cost:** about 14,000 triangles more in the blockout (150k to 164k). Screenshots: `roof_*` in `npm run shots`.

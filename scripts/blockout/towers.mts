@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { PLANS, CELL, NX, FLOOR_H, CEIL_H, ROOF_Y, WALK, HOLE } from "./config.mts";
+import { PLANS, CELL, NX, FLOOR_H, CEIL_H, WALK, HOLE } from "./config.mts";
+import { roofAt } from "./roof.mts";
 import { plans, floors } from "./grid.mts";
 import { Geo, type V3, geo, addTo, slabGeo, prismGeo, latheGeo, sweepGeo, rockGeo, boxGeo } from "./geo.mts";
 import { glassRail } from "./rail.mts";
@@ -415,7 +416,9 @@ for (const id of ["a_elevators", "b_elevators"]) {
   for (const [x0, x1] of [[touching ? b.x0 + 0.04 : b.x0 - PIER_OUT, b.x0 + 0.54], [(b.x0 + b.x1) / 2 - 0.35, (b.x0 + b.x1) / 2 + 0.35], [b.x1 - 0.5, b.x1 + PIER_OUT]]) {
     const z0 = south ? -yFace : -yFace - 0.35;
     const z1 = south ? -yFace + 0.35 : -yFace;
-    addTo(geo("column"), boxGeo(x0, x1, base, ROOF_Y - 0.1, Math.min(z0, z1), Math.max(z0, z1)));
+    // up into the roof (roof.mts): a little past its underside at the pier's highest corner
+    const top = Math.max(...[x0, x1].flatMap((x) => [z0, z1].map((z) => roofAt(x, -z)))) + 0.03;
+    addTo(geo("column"), boxGeo(x0, x1, base, top, Math.min(z0, z1), Math.max(z0, z1)));
   }
 }
 }

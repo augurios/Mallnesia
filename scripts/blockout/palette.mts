@@ -27,7 +27,13 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   ceilings: { color: hex("#9a9890"), rough: 0.9, double: true },
   ceiling_smooth: { color: hex("#a8a397"), rough: 0.9, double: true }, // the food courts: smooth painted ceiling
   slab: { color: hex("#a8a59c"), rough: 0.92 }, // the edge band of a floor structure, plaster like the walls
-  roof: { color: hex("#797872"), rough: 0.8 }, // painted steel truss
+  // the atrium roofs (scripts/blockout/roof.mts; photos atrium_roof-truss-ceiling, atrium_upper-floors-from-center-*)
+  roof: { color: hex("#9a9b97"), rough: 0.6 }, // the light grey painted steel: rafters, purlins, glazing bars, the hub, the eave trusses
+  roof_plate: { color: hex("#9a9b97"), rough: 0.6, double: true }, // the scalloped plates between the rafters at the hub (thin)
+  // the glazing's grey translucent panels, with the night sky's faint city glow coming through them
+  roof_glass: { color: hex("#6f7779"), rough: 0.5, glow: [0.022, 0.025, 0.035] },
+  soffit: { color: hex("#a8a59c"), rough: 0.92 }, // the white plaster soffit sloping up from the floor 3 halls to the glazing
+  lamp_trim: { color: hex("#3a3a3c"), rough: 0.6 }, // the slot lights' recessed trim
   walls: { color: hex("#a8a59c"), rough: 0.92 },
   falsewall: { color: hex("#a8a59c"), rough: 0.92 }, // the false wall into the office level: the walls' plaster, but no collider (src/engine/false-wall.ts)
   wall_orange: { color: hex("#c4561c"), rough: 0.85 }, // the cinema's concourse and hallways: painted the stand's orange (cin_orange) // near-white plaster, slightly warm

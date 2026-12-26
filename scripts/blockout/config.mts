@@ -15,7 +15,6 @@ export const FOODCOURT_CEIL_H = 4.2;
  *  0.45 m stage (src/engine/stage.ts) and would otherwise reach the ceiling. */
 export const HIGH_CEIL: Record<string, number> = { foodcourt: FOODCOURT_CEIL_H, cinema_lobby: 4.2, cinema_hall: 4.2 };
 export const ceilFor = (kind: string) => HIGH_CEIL[kind] ?? CEIL_H;
-export const ROOF_Y = 20;
 export const RAIL_H = 1.1;
 // Meshes the player collides with (walls, glass, rails, stairs and their steel and columns). Keep in sync with src/engine/runtime.ts.
 export const COLLIDERS = ["walls", "wall_orange", "bath_tile", "glass", "rails", "stairs", "elev", "column", "steel", "planter", "barrier", "esc_clad", "stair_band"];

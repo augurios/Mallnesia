@@ -1,6 +1,7 @@
 import { CELL } from "./config.mts";
 import { type V3, geo } from "./geo.mts";
 import { glassRail } from "./rail.mts";
+import { roofAt } from "./roof.mts";
 
 export type Dir = "N" | "S" | "E" | "W";
 export interface Edge {
@@ -12,13 +13,15 @@ export interface Edge {
   h: number;
   /** rails only: a stainless handrail on the walking side (the atrium edges), the same balustrade as the stairs and the garden pit */
   hand?: boolean;
+  /** The wall goes up to the roof (scripts/blockout/roof.mts) from y0: its top follows the roof's slopes, and h is unused. */
+  roof?: boolean;
 }
 
 export function wallRuns(edges: Edge[]) {
   const groups = new Map<string, Edge[]>();
   for (const e of edges) {
     const line = e.dir === "N" || e.dir === "S" ? e.j : e.i;
-    const key = `${e.dir}|${line}|${e.mat}|${e.y0}|${e.h}|${e.hand ? 1 : 0}`;
+    const key = `${e.dir}|${line}|${e.mat}|${e.y0}|${e.roof ? "roof" : e.h}|${e.hand ? 1 : 0}`;
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(e);
   }
   for (const list of groups.values()) {
@@ -60,6 +63,20 @@ export function emitWall(first: Edge, last: Edge, horizontal: boolean) {
   const [s, e] = dot >= 0 ? [a, b] : [b, a];
   if (first.hand) {
     glassRail(s, e, [n[0], n[2]]); // the walking side is the cell the wall faces
+    return;
+  }
+  if (first.roof) {
+    // up to the roof, cell by cell: its top follows the slopes (a little past them, so no seam shows under the roof)
+    const steps = Math.round(Math.hypot(e[0] - s[0], e[2] - s[2]) / CELL);
+    for (let k = 0; k < steps; k++) {
+      const p = (t: number): V3 => [s[0] + (e[0] - s[0]) * t, y0, s[2] + (e[2] - s[2]) * t];
+      const a = p(k / steps);
+      const b = p((k + 1) / steps);
+      const ta = roofAt(a[0], -a[2]) + 0.03;
+      const tb = roofAt(b[0], -b[2]) + 0.03;
+      if (ta <= y0 && tb <= y0) continue;
+      geo(mat).quad(a, b, [b[0], Math.max(tb, y0), b[2]], [a[0], Math.max(ta, y0), a[2]], n);
+    }
     return;
   }
   const top = y0 + h;
