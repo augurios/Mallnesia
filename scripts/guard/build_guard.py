@@ -2,7 +2,10 @@
 # Everything MPFB and the MakeHuman system assets produce is CC0.
 #
 # Run (Blender 4.2+ with the MPFB extension and the makehuman_system_assets pack installed):
-#   blender -b --factory-startup=false --python scripts/guard/build_guard.py -- <out.glb> [<out.blend>]
+#   blender -b --factory-startup=false --python scripts/guard/build_guard.py -- <out.glb> [<out.blend>] [--faceless]
+#
+# --faceless builds the watcher that passes for him (scripts/watchers/): the same man, uniform, cap and badge, but with
+# the watchers' blank face (scripts/watchers/blank_face.py): no eyes, eyebrows or lashes, the face sealed over.
 #
 # The look follows the guard in reference/photos/entrance_concourse-near-entrance.jpg: a stocky man in his
 # forties, short dark hair, a light grey short-sleeve shirt under a black knit vest, black trousers and shoes.
@@ -11,6 +14,8 @@ import sys
 import bpy
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+FACELESS = "--faceless" in argv
+argv = [a for a in argv if a != "--faceless"]
 OUT_GLB = argv[0] if argv else "/tmp/guard.glb"
 OUT_BLEND = argv[1] if len(argv) > 1 else None
 
@@ -150,6 +155,12 @@ def fit_fingers():
 from mathutils import Vector  # noqa: E402
 
 fit_fingers()
+
+if FACELESS:
+    sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__file__), "..", "watchers"))
+    import blank_face  # noqa: E402
+
+    blank = blank_face.blank_face(body, objs["low-poly"])
 
 
 # ---- hide the body wherever the clothes cover it (it pokes through at the knees and belly, and costs triangles) -------
@@ -334,6 +345,8 @@ suit.data.materials.append(clothes_mat)
 # skin: warmer and darker than the light-skinned base
 skin = pixels(diffuse_of(body))
 skin[..., :3] *= np.array([0.86, 0.72, 0.6])[None, None, :]
+if FACELESS:
+    skin = blank_face.paint_face(body, skin, blank)
 skin_mat = simple_material("guard_skin", new_image("guard_skin", skin), None, 0.6)
 body.data.materials.clear()
 body.data.materials.append(skin_mat)
@@ -366,6 +379,9 @@ import gear  # noqa: E402
 
 gear.add_cap(rig, body, objs["short01"], objs["eyebrow001"])
 gear.add_badge(rig, suit)
+if FACELESS:  # the cap is fitted (it needed the eyebrows): now the eyes, brows and lashes go
+    for key in ("low-poly", "eyebrow001", "eyelashes01"):
+        bpy.data.objects.remove(objs[key], do_unlink=True)
 
 bpy.ops.object.select_all(action="DESELECT")
 if OUT_BLEND:

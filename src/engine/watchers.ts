@@ -56,6 +56,10 @@ export const WATCH = {
   /** A hint is gone the moment the player comes this close (m), seen or not, like the girl's and the shadow's (legends.ts):
    *  it dissolves in OMEN.FADE_OUT seconds. */
   HINT_NEAR: 12,
+  /** The one thing one ever does while watched: held in the flashlight's beam, its head slowly tilts over (seconds to
+   *  tilt all the way; how far is the view's, watchers-view.ts). It stays tilted while watched, and is straight again
+   *  the next time it is seen. */
+  TILT_TIME: 2.5,
 };
 
 /** Sanity per second for one watcher in view at `distance` (m): grows as the player gets closer, like the girl's. */
@@ -140,6 +144,8 @@ export interface Watcher {
   life?: number;
   /** Set while it dissolves (a hint the player came close to): seconds left; it is removed at 0. */
   fade?: number;
+  /** 0 to 1: how far its head has tilted over in the flashlight's beam (WATCH.TILT_TIME). */
+  tilt?: number;
 }
 
 /** How much of a watcher shows, 0 to 1 (less while it dissolves). */
@@ -155,6 +161,8 @@ export interface WatchContext {
   want?: number;
   /** Whether the player can see a watcher standing at the plan point right now (in view, in line of sight). */
   observed(x: number, y: number): boolean;
+  /** Whether the flashlight's beam is on its head (`seated`: a sitter's head is lower). Without it, none ever is. */
+  lit?(x: number, y: number, seated: boolean): boolean;
 }
 
 /** Awake (legends.ts), there is always at least this many, whatever the sanity: more come as it drops (COUNTS). */
@@ -197,6 +205,12 @@ export class Watchers {
     return n;
   }
   private firstSights = 0;
+  /** The head's tilt: it goes over while the beam holds it, stays while watched, and is straight once unwatched. */
+  private tilting(w: Watcher, looked: boolean, dt: number, ctx: WatchContext) {
+    if (!looked) w.tilt = 0;
+    else if (ctx.lit?.(w.x, w.y, !!w.seat)) w.tilt = Math.min(1, (w.tilt ?? 0) + dt / WATCH.TILT_TIME);
+  }
+
   private sighted(w: Watcher, dist: number) {
     w.dist = dist;
     if (w.seen && !w.struck) {
@@ -311,6 +325,7 @@ export class Watchers {
       w.frozen = looked;
       w.seen = looked && dist <= WATCH.SEEN_RANGE;
       this.sighted(w, dist);
+      this.tilting(w, looked, dt, ctx);
       if (w.seat) {
         // seated: the body faces where the seat does, the head turns toward the player as far as a neck can
         w.facing = w.seat.heading;
@@ -394,6 +409,7 @@ export class Watchers {
       w.frozen = true; // it never moves
       w.seen = looked && dist <= WATCH.SEEN_RANGE;
       this.sighted(w, dist);
+      this.tilting(w, looked, dt, ctx);
       if (w.seat) w.headTurn = Math.max(-WATCH.HEAD_TURN, Math.min(WATCH.HEAD_TURN, wrapAngle(toPlayer - w.seat.heading)));
       else w.facing = toPlayer;
     }

@@ -414,7 +414,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   watchers.enabled = params.get("watchers") !== "off";
   // while the player watches the security feeds the ones around them hold still, and a couple stand on the feeds instead
   const feedWatchers = new FeedWatchers();
-  const watchersView = createWatchersView();
+  const watchersView = createWatchersView((url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)); // fetched once the game is ready (see the loading below)
   scene.add(watchersView.object);
   // The elusive exits (exits.ts): the garage (answer the payphone, the gate rises, up the ramp) and the main doors (held open
   // only while watched, from far off; `MainDoorsWatch`). Exits fade as sanity drops. `progress.exits` (saved) holds what was
@@ -770,6 +770,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         announce();
       });
       const girlIn = girlAtPending ? girlView.load() : null;
+      // the watchers too when ?watchersat places one (a late load never lands in a screenshot's virtual time)
+      const watchersIn = watchersAtPending ? watchersView.load() : null;
       // screenshots (precompile=sync): the security office furniture alongside the guard, before the warm-up, so it is in
       // every shot (headless virtual time races ahead while images decode, so a late load never lands in time)
       const securityIn = syncCompile ? securityView.load((model) => void clipMall(model)) : null;
@@ -877,6 +879,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       await guardIn;
       await securityIn;
       await girlIn;
+      await watchersIn;
       await warmUp();
       load.finish("warm");
       if (params.get("noiserest") === "1" && noiseWorld) {
@@ -892,6 +895,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       announce();
       // the girl, now that the game is ready (only if she can appear: ?girl=off skips her)
       if (girlDirector.enabled && !girlIn) void girlView.load(prepareLate);
+      // the watchers too (none come for the first minutes either; until their models are in, stand-ins are drawn)
+      if (watchers.enabled || watchersAtPending) void watchersView.load(prepareLate);
       // the security office furniture (floor 3, far from the start): after the game is ready too, warmed up the same way
       if (!syncCompile)
         void securityView.load(async (model) => {
@@ -2135,17 +2140,17 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       monitoring.enter();
       monitoring.index = Math.max(0, Math.min(CAMERAS.length - 1, Math.round(num("cam", 1)) - 1));
     }
-    if (watchersAtPending && nav && warmDone) {
+    if (watchersAtPending && nav && warmDone && watchersView.ready) {
       watchersAtPending = false;
       const at = (params.get("watchersat") ?? "").split(",");
       const x = parseFloat(at[0]);
       const y = parseFloat(at[1]);
       if (Number.isFinite(x) && Number.isFinite(y)) {
         const look = (["shopper", "jacket", "hoodie", "guardlike"] as const).find((l) => l === at[2]) ?? "shopper";
-        // ...,sit puts it on the seat nearest that point instead (screenshots of the sitting pose)
+        // ...,sit puts it on the seat nearest that point instead (screenshots of the sitting pose); ...,tilt tilts its head
         const seat = at[3] === "sit" ? watchers.seats.filter((st) => st.floor === floor).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0] : undefined;
-        if (seat) watchers.sit(seat, look);
-        else watchers.add(x, y, floor, look, Math.atan2(-player.z - y, player.x - x));
+        const w = seat ? watchers.sit(seat, look) : watchers.add(x, y, floor, look, Math.atan2(-player.z - y, player.x - x));
+        if (at.includes("tilt")) w.tilt = 1; // ...,tilt: its head already tilted over, as the beam leaves it (screenshots)
       }
     }
     if (girlAtPending && nav && warmDone && girlView.ready) {
@@ -2535,6 +2540,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           sanity: sanity.level,
           want: rounds.phase === "escort" ? escortWatchers(rounds.progress) : 0, // they gather on the way out
           observed: (x, y) => frustum.intersectsSphere(guardSphere.set(guardPoint.set(x, floor * FLOOR_HEIGHT + 0.9, -y), 0.9)) && nav!.sees(floor, player.x, -player.z, x, y),
+          lit: (x, y, seated) => inTorchBeam(x, y, floor, seated ? 1.25 : 1.6), // the beam on its head: it tilts over
         });
         const sights = watchers.takeFirstSights();
         if (sights) sanity.drain(WATCH.FIRST_SIGHT * sights * legendScale()); // like the girl: a jolt the first time each one is seen

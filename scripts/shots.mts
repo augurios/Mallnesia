@@ -222,12 +222,18 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "girl_lit", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&girlat=72,35&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "girl_close", floor: 1, x: 72, y: 28, yaw: 0, pitch: -10, extra: "&girlat=72,31&girl=off&shadow=off&guard=off&noise=off&ambient=10" },
   { name: "girl_near", floor: 1, x: 72, y: 28, yaw: 0, pitch: -16, extra: "&girlat=72,29.9&girl=off&shadow=off&guard=off&noise=off&ambient=6" },
-  // the watchers: four looks (the last in a guard-like uniform), standing where the player looks (?watchersat=x,y,look); watchers=off so no more come
-  { name: "watchers_lit", floor: 1, x: 72, y: 20, yaw: 0, pitch: 0, extra: "&watchersat=70,28,shopper&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
+  // the watchers: four looks (public/models/watchers/, the last the guard with a blank face), standing where the player looks (?watchersat=x,y,look); watchers=off so no more come
+  { name: "watchers_lit", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&watchersat=71,34,shopper&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
+  // each look up close in the flashlight (flash=1, the beam on its head: after 15 s it has tilted all the way over), and
+  // one far off in the dark, the way a hint is first seen
+  ...(["shopper", "jacket", "hoodie", "guardlike"] as const).map((look) => ({ name: `watchers_${look}_close`, floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: `&watchersat=72,29.7,${look}&flash=1&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=3` })),
+  // its head as the beam leaves it after a few seconds (...,tilt: time stands still in screenshots, so it is placed tilted)
+  { name: "watchers_tilt", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&watchersat=72,30.2,hoodie,tilt&flash=1&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=3" },
+  { name: "watchers_far_dark", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&watchersat=72,35.5,jacket&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=2" },
   // sitting: on a food court chair, and on a red bench (watchersat=...,sit takes the seat nearest the point)
   { name: "watchers_seated_table", floor: 2, x: 62.4, y: 14.8, yaw: 0, pitch: -6, extra: "&watchersat=63.5,18.7,jacket,sit&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
-  { name: "watchers_seated_bench", floor: 2, x: 49.8, y: 171.5, yaw: 270, pitch: -8, extra: "&watchersat=53.5,170.25,hoodie,sit&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
-  { name: "watchers_guardlike", floor: 1, x: 72, y: 20, yaw: 0, pitch: 0, extra: "&watchersat=72,28,guardlike&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "watchers_seated_bench", floor: 2, x: 95.75, y: 35, yaw: 0, pitch: -8, extra: "&watchersat=95.75,38.7,hoodie,sit&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "watchers_guardlike", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&watchersat=72,36,guardlike&watchers=off&girl=off&shadow=off&guard=off&noise=off&ambient=14" },
   // a note on the floor at the start (notes.ts), seen from 2 m
   { name: "note_floor", floor: 1, x: 66, y: 22, yaw: 0, pitch: -35, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
   // the security office (floor 3, north end of W1 N): from the north hall through its doorway, the console from the
