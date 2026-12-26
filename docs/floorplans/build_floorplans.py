@@ -247,7 +247,9 @@ def floor_items(floor):
                 i, l, k = i.replace("south_shop_", "kiosk_"), "Kiosk (square, served from all round)", "kiosk"
                 a, b, c, d = a + 2, b - 2, c + 2, d - 2
             else:
-                l, k = "Candy / toy coin machines", "machines"
+                # candy and toy coin machines (photo stairs_southern-to-foodcourt): the block is open floor and the
+                # machines are kit pieces standing on it (docs/floorplans/props.json), as on floor 2
+                l, k = "Candy / toy coin machines (open floor; the machines are kit pieces)", "hall"
         if floor == 2 and i == "west_side_south":
             c = 7  # the south end of this block is the small open restaurant below
             l = "Restaurant windows (west), north of the small open restaurant"

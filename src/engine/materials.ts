@@ -131,6 +131,19 @@ const KINDS: Record<string, Kind> = {
   cloth_green: "molded",
   cloth_sky: "molded",
   cloth_yellow: "molded",
+  // floor 3's coin machines: molded cabinets, the changer's paint, LED diffusers, glossy candy
+  arcade_pink: "molded",
+  arcade_white: "molded",
+  arcade_purple: "molded",
+  arcade_red: "painted",
+  led_strip: "molded",
+  candy_white: "molded",
+  candy_red: "molded",
+  candy_orange: "molded",
+  candy_yellow: "molded",
+  candy_green: "molded",
+  candy_blue: "molded",
+  candy_purple: "molded",
 };
 
 // Baked ambient occlusion (scripts/blockout/ao.mts): one pixel per 0.5 m plan cell, the floors stacked, 255 = open.

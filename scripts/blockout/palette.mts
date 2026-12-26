@@ -158,4 +158,18 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   cloth_green: { color: hex("#3f5d3a"), rough: 0.95 },
   cloth_sky: { color: hex("#8fb3cf"), rough: 0.95 },
   cloth_yellow: { color: hex("#d4b452"), rough: 0.95 }, // the smooth ground over the steps: never drawn (the runtime hides it)
+  // floor 3's candy and toy coin machines (claw_*, claw_double, capsule_tower, gumball_stand, coin_changer in
+  // scripts/kit/pieces.mts): molded and painted cabinets, as in the photo stairs_southern-to-foodcourt
+  arcade_pink: { color: hex("#d4569a"), rough: 0.35 },
+  arcade_white: { color: hex("#d8d5ce"), rough: 0.35 },
+  arcade_purple: { color: hex("#5e2f8e"), rough: 0.35 },
+  arcade_red: { color: hex("#b8222a"), rough: 0.4 }, // the coin changer and the globe machines' cast bodies
+  led_strip: { color: hex("#b9b3c2"), rough: 0.25 }, // the cabinets' edge LED strips, off: a milky diffuser
+  candy_white: { color: hex("#dcd6c8"), rough: 0.3 }, // glossy candy and capsule halves
+  candy_red: { color: hex("#c2232a"), rough: 0.3 },
+  candy_orange: { color: hex("#e0761c"), rough: 0.3 },
+  candy_yellow: { color: hex("#e3c02a"), rough: 0.3 },
+  candy_green: { color: hex("#3d9a3c"), rough: 0.3 },
+  candy_blue: { color: hex("#2a6ec4"), rough: 0.3 },
+  candy_purple: { color: hex("#7a3ab0"), rough: 0.3 },
 };

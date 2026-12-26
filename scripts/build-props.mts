@@ -1,5 +1,6 @@
 // Builds the kit piece files and the placement list the game reads.
-// Run: npm run props   (writes public/models/kit/<piece>.glb and public/models/props.json)
+// Run: npm run props   (writes public/models/kit/<piece>.glb and public/models/props.json; ONLY=a,b rebuilds just
+// those pieces' files, for working on them)
 //
 // Each piece file holds the piece (one node per material), its far version (the same materials, nodes named
 // "<material>_far", see scripts/kit/lod.mts) and a "collider" node. src/engine/props.ts picks near or far per
@@ -58,7 +59,10 @@ for (const [name, p] of Object.entries(pieces))
 // What the game draws even past the fog (props.ts): what closes an opening, and an island with the sides round it.
 const closing = new Set(Object.entries(pieces).flatMap(([name, p]) => (p.closes || p.island ? [name, ...(p.island?.sides.flat() ?? [])] : [])));
 for (const name of closing) if (pieces[name]?.draw !== undefined) throw new Error(`${name}: it closes an opening in a wall, so it may not have a draw limit`);
+// ONLY=a,b writes only those pieces' files (the rest are left as they are on disk); placement still covers every piece
+const only = process.env.ONLY?.split(",");
 for (const [name, piece] of Object.entries(pieces)) {
+  if (only && !only.includes(name)) continue;
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene(name);

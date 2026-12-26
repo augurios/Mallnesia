@@ -56,6 +56,13 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "fcstairs_joint", floor: 2, x: 76.5, y: 25, yaw: 0, pitch: 30, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=25&flash=1&fov=80" },
   { name: "fcstairs_joint_back", floor: 2, x: 73.5, y: 30.5, yaw: 180, pitch: 30, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=25&flash=1&fov=80" },
   { name: "fcstairs_opening_floor3", floor: 3, x: 62, y: 21, yaw: 315, pitch: -18, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  // floor 3's candy and toy coin machines (claw_*, capsule_tower, gumball_stand, coin_changer, rules_banner): the photo's
+  // view from the top of the food court stairs, the west block from the food court, the north rows from the south hall,
+  // and a close look by flashlight
+  { name: "machines_from_stairs", floor: 3, x: 76.5, y: 22.5, yaw: 0, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "machines_west_block", floor: 3, x: 58, y: 32.5, yaw: 25, pitch: -2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "machines_from_hall", floor: 3, x: 64.5, y: 47.5, yaw: 235, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "machines_close_night", floor: 3, x: 72.2, y: 37.6, yaw: 15, pitch: -12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&ambient=2&fov=75" },
   { name: "foodcourt_tables", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4 },
   { name: "foodcourt_tables_floor3", floor: 3, x: 66, y: 22, yaw: 180, pitch: 4 },
   // the food court's restaurants (scripts/kit/restaurants.mts, pieces.mts "the food court's restaurants"), lit up to see them

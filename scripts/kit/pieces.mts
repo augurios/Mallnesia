@@ -16,6 +16,7 @@ import { POSTERS } from "./posters.mts";
 import { BRANDS, type Brand, type Kitchen, fasciaSvg, signSvg, menuSvg, counterSvg, vacantFasciaSvg, vacantPaperSvg, sodaSvg, SIGN_PX, PAPER_PX, FASCIA_PX, PROMOS } from "./restaurants.mts";
 import { MEMO, MEMO_SIZE } from "./memo.mts";
 import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-signs.mts";
+import { type ClawStyle, CLAW_STYLES, clawMarqueeSvg, clawFrontSvg, clawSideSvg, clawDeckSvg, doubleMarqueeSvg, doubleFrontSvg, capsuleCardSvg, capsuleHeaderSvg, gumballStickerSvg, changerPanelSvg, rulesBannerSvg } from "./arcade.mts";
 import { STORE_BRANDS, STORE_PROMOS, STORE_BOX_UV, PROMO_STORE_PX, RENT_PX, type StoreBrand, type Trade, storeFasciaSvg, storeVacantFasciaSvg, eyeChartSvg, rentSvg, multitiendaSvg } from "./stores.mts";
 
 export interface Piece {
@@ -3878,6 +3879,539 @@ function multitienda(): Piece {
   return piece;
 }
 
+// ---- floor 3's candy and toy coin machines ---------------------------------------------------------------------------
+// The two blocks south of Atrium A on floor 3 (south_shop_1 and south_shop_3, x 51 to 60 and 69 to 78, y 36 to 45) are
+// open floor with coin machines on it (photo stairs_southern-to-foodcourt, looking north from the food court stairs):
+// pink claw cabinets printed with stars and a cartoon face, LED strips up their front posts, a lightbox header; a
+// rainbow-headed claw; white double mini claws with small score screens, full of candy; a red coin changer with a ring
+// of bulbs; the orange "para jugar tenemos reglas" banner. Added to them: a tower of capsule-toy machines and a stand
+// of globe gumball machines (the "candy" of the plan). Their art is in ./arcade.mts. All are free-standing, front +x,
+// placed back to back in a row down each block by "place" entries (beside: they touch). At night they are off: only
+// each coin mechanism's red standby LED is lit.
+
+const AM = { r: 0.03, e: 0.02, steps: 3, corner: 3 }; // a molded cabinet's edges
+const AT = { r: 0.01, e: 0.007, steps: 2, corner: 2 }; // trim, posts, rails
+const AS = { r: 0.004, e: 0.003, steps: 1, corner: 2 }; // small plates and bezels
+/** Only in the far version (a piece with `coarse`): what stands in for fine detail seen from afar (a heap for the plush). */
+const farOnly = (piece: Piece, m: string, g: Geo) => addTo((piece.coarse![m] ??= new Geo()), g);
+/** A dome-head screw on a face with normal n (a light one: the machines carry dozens). */
+const screwAt = (piece: Piece, p: V3, n: V3 = [1, 0, 0], size = 0.0035) =>
+  fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [size * 1.5, 0], [size * 1.35, size * 0.45], [size * 0.7, size * 0.85], [0, size * 0.95]], 6), n, p));
+
+/** A levelling glide under a cabinet's corner: a rubber pad, a chrome hex foot, the threaded stem. */
+function glide(piece: Piece, x: number, z: number) {
+  fine(piece, "car_rubber", lathe(x, z, [[0, 0], [0.024, 0], [0.024, 0.006], [0.02, 0.008], [0, 0.008]], 8));
+  fine(piece, "chrome", lathe(x, z, [[0, 0.008], [0.02, 0.008], [0.02, 0.018], [0.008, 0.02], [0.007, 0.05], [0, 0.05]], 6));
+}
+
+/** A coin mechanism on a face at x (facing +x), centred on (y, z): a chrome plate, the raised slot bezel and its slit,
+ *  the reject button, the standby LED (lit all night), four screws. */
+function coinMech(piece: Piece, x: number, y: number, z: number, s = 1) {
+  const [h, w] = [0.09 * s, 0.05 * s];
+  part(piece, "chrome", softBox(x - 0.004, x + 0.006, y - h, y + h, z - w, z + w, { r: 0.01 * s, e: 0.003, steps: 1, corner: 2 }));
+  fine(piece, "brushed", softBox(x + 0.004, x + 0.014, y + 0.015 * s, y + 0.065 * s, z - 0.024 * s, z + 0.024 * s, { r: 0.008 * s, e: 0.004, steps: 2, corner: 2 }));
+  fine(piece, "display", softBox(x + 0.013, x + 0.0155, y + 0.026 * s, y + 0.054 * s, z - 0.0035, z + 0.0035, { r: 0.0015, e: 0.001, steps: 1, corner: 1 }));
+  fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [0.015 * s, 0], [0.015 * s, 0.005], [0.011 * s, 0.01], [0, 0.011]], 10), [1, 0, 0], [x + 0.006, y - 0.03 * s, z]));
+  fine(piece, "led_red", orient(lathe(0, 0, [[0, 0], [0.0042, 0], [0.0042, 0.004], [0.002, 0.0065], [0, 0.007]], 8), [1, 0, 0], [x + 0.006, y - 0.07 * s, z + 0.03 * s]));
+  for (const [dy, dz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) screwAt(piece, [x + 0.006, y + dy * (h - 0.012), z + dz * (w - 0.012)], [1, 0, 0], 0.003);
+}
+
+/** A ball-top joystick standing on a deck at height y: the chrome ring, the rubber boot, the shaft, the ball. */
+function joystick(piece: Piece, x: number, y: number, z: number, knob: string, s = 1) {
+  fine(piece, "chrome", lathe(x, z, [[0, y], [0.036 * s, y], [0.036 * s, y + 0.003], [0.03 * s, y + 0.006], [0, y + 0.006]], 12));
+  part(piece, "tv_plastic", lathe(x, z, [[0, y + 0.004], [0.024 * s, y + 0.004], [0.02 * s, y + 0.014 * s], [0.009 * s, y + 0.03 * s], [0, y + 0.03 * s]], 8));
+  fine(piece, "chrome", lathe(x, z, [[0, y + 0.02 * s], [0.0055 * s, y + 0.02 * s], [0.0055 * s, y + 0.088 * s], [0, y + 0.088 * s]], 8));
+  part(piece, knob, ball(x, y + 0.104 * s, z, 0.02 * s, 10));
+}
+
+/** A round arcade push button on a deck at height y: a black bezel and the coloured dome. */
+function pushButton(piece: Piece, x: number, y: number, z: number, m: string, r = 0.03) {
+  part(piece, "tv_plastic", lathe(x, z, [[0, y], [r + 0.009, y], [r + 0.009, y + 0.005], [r + 0.003, y + 0.009], [0, y + 0.009]], 12));
+  fine(piece, m, lathe(x, z, [[0, y + 0.007], [r, y + 0.007], [r, y + 0.014], [r * 0.75, y + 0.021], [0, y + 0.023]], 12));
+}
+
+/** A cylinder key lock in a face at x (facing +x): the chrome face, the keyway. */
+function keyLock(piece: Piece, x: number, y: number, z: number) {
+  fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [0.013, 0], [0.013, 0.004], [0.011, 0.008], [0, 0.009]], 12), [1, 0, 0], [x, y, z]));
+  fine(piece, "display", softBox(x + 0.0085, x + 0.0095, y - 0.006, y + 0.006, z - 0.0013, z + 0.0013, { r: 0.0006, e: 0.0004, steps: 1, corner: 1 }));
+}
+
+/** The prize door in a face at x (facing +x): a black bezel, the dark chute behind, a smoked flap hung from the top
+ *  edge on two chrome pins, pushed in a little. */
+function prizeDoor(piece: Piece, x: number, y0: number, y1: number, z0: number, z1: number) {
+  part(piece, "tv_plastic", softBox(x - 0.01, x + 0.016, y0, y1, z0, z1, { r: 0.018, e: 0.006, steps: 2, corner: 3 }));
+  fine(piece, "interior", softBox(x + 0.012, x + 0.0175, y0 + 0.02, y1 - 0.02, z0 + 0.02, z1 - 0.02, { r: 0.01, e: 0.001, steps: 1, corner: 2 }));
+  fine(piece, "display", leanZ(softBox(x + 0.004, x + 0.01, y0 + 0.025, y1 - 0.022, z0 + 0.024, z1 - 0.024, { r: 0.008, e: 0.002, steps: 1, corner: 2 }), 0.12, x + 0.01, y1 - 0.022));
+  for (const z of [z0 + 0.03, z1 - 0.03]) fine(piece, "chrome", tubePath([[x + 0.012, y1 - 0.022, z - 0.012], [x + 0.012, y1 - 0.022, z + 0.012]], 0.004, 0.004, 6, 1));
+}
+
+/** A vertical LED strip on a post's front face, off: a milky diffuser in a thin alu channel. */
+function ledStrip(piece: Piece, x: number, y0: number, y1: number, z: number) {
+  fine(piece, "alu", softBox(x - 0.004, x + 0.003, y0, y1, z - 0.009, z + 0.009, { r: 0.003, e: 0.002, steps: 1, corner: 1 }));
+  part(piece, "led_strip", tubePath([[x + 0.003, y0 + 0.005, z], [x + 0.003, y1 - 0.005, z]], 0.0065, 0.0065, 6, 1));
+}
+
+/** The claw on its cord, the hub's top at y: a black motor cap, the chrome cup, three prongs curling in. */
+function clawHead(piece: Piece, x: number, y: number, z: number, s = 1) {
+  part(piece, "tv_plastic", lathe(x, z, [[0, y - 0.05 * s], [0.028 * s, y - 0.05 * s], [0.03 * s, y - 0.012 * s], [0.014 * s, y], [0, y]], 10));
+  part(piece, "chrome", lathe(x, z, [[0, y - 0.1 * s], [0.012 * s, y - 0.1 * s], [0.03 * s, y - 0.072 * s], [0.031 * s, y - 0.05 * s], [0, y - 0.05 * s]], 10));
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + 0.4;
+    const at = (r: number, dy: number): V3 => [x + Math.cos(a) * r * s, y + dy * s, z + Math.sin(a) * r * s];
+    fine(piece, "chrome", tubePath([at(0.022, -0.09), at(0.056, -0.13), at(0.062, -0.19), at(0.034, -0.228)], 0.0045 * s, 0.003 * s, 6, 4));
+    fine(piece, "chrome", orient(boltHead(0.004 * s, false), [Math.cos(a), 0, Math.sin(a)], at(0.026, -0.092))); // the prong's pivot
+  }
+}
+
+/** The gantry under a glass box's lid at height y: rails along x at z0 and z1, the bridge across at cx, the carriage at
+ *  cz, the cord and the claw hanging `drop` below it. */
+function gantry(piece: Piece, x0: number, x1: number, z0: number, z1: number, y: number, cx: number, cz: number, drop: number, s = 1) {
+  for (const z of [z0, z1]) part(piece, "alu", softBox(x0, x1, y - 0.022, y, z - 0.012, z + 0.012, AT));
+  part(piece, "alu", softBox(cx - 0.016, cx + 0.016, y - 0.04, y - 0.018, z0 - 0.008, z1 + 0.008, AT));
+  part(piece, "tv_plastic", softBox(cx - 0.042 * s, cx + 0.042 * s, y - 0.085 * s, y - 0.025, cz - 0.048 * s, cz + 0.048 * s, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+  for (const dz of [-1, 1]) fine(piece, "chrome", orient(boltHead(0.004, false), [1, 0, 0], [cx + 0.042 * s, y - 0.055 * s, cz + dz * 0.03 * s]));
+  const top = y - 0.085 * s;
+  fine(piece, "cloth_black", tubePath([[cx, top, cz], [cx, top - drop, cz]], 0.0022, 0.0022, 5, 1));
+  clawHead(piece, cx, top - drop, cz, s);
+}
+
+/** A clear acrylic prize chute standing on a glass box's floor at y: four walls on an alu rim, the dark hole. */
+function prizeChute(piece: Piece, x0: number, x1: number, z0: number, z1: number, y: number, h: number) {
+  const t = 0.006;
+  part(piece, "shop_glass", softBox(x0, x1, y, y + h, z0, z0 + t, AS));
+  part(piece, "shop_glass", softBox(x0, x1, y, y + h, z1 - t, z1, AS));
+  part(piece, "shop_glass", softBox(x0, x0 + t, y, y + h, z0 + t, z1 - t, AS));
+  part(piece, "shop_glass", softBox(x1 - t, x1, y, y + h * 0.6, z0 + t, z1 - t, AS)); // lower on the front, so the prize shows going in
+  fine(piece, "alu", band((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, 0.006, [[0.004, y + h - 0.004], [0.006, y + h - 0.002], [0.006, y + h + 0.004], [0.002, y + h + 0.006]], 2));
+  fine(piece, "display", softBox(x0 + t, x1 - t, y - 0.003, y + 0.003, z0 + t, z1 - t, AS));
+}
+
+/** The glass case on a cabinet: corner posts, panes in their channels, the mirror at the back, top and bottom rails, the
+ *  lit tube under the lid (off), screws at the posts' heads. */
+function glassCase3(piece: Piece, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, post: string) {
+  const p = 0.046;
+  for (const x of [x0, x1 - p]) for (const z of [z0, z1 - p]) part(piece, post, softBox(x, x + p, y0, y1, z, z + p, { r: 0.014, e: 0.008, steps: 2, corner: 2 }));
+  part(piece, "shop_glass", softBox(x1 - 0.03, x1 - 0.023, y0 + 0.02, y1 - 0.02, z0 + p - 0.006, z1 - p + 0.006, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  for (const z of [z0 + 0.02, z1 - 0.027]) part(piece, "shop_glass", softBox(x0 + p - 0.006, x1 - p + 0.006, y0 + 0.02, y1 - 0.02, z, z + 0.007, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  part(piece, "mirror", softBox(x0 + 0.012, x0 + 0.02, y0 + 0.01, y1 - 0.01, z0 + p - 0.004, z1 - p + 0.004, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  for (const y of [y0, y1 - 0.028]) {
+    part(piece, post, softBox(x1 - p, x1, y, y + 0.028, z0 + p - 0.002, z1 - p + 0.002, AT));
+    for (const z of [z0, z1 - p]) part(piece, post, softBox(x0 + p - 0.002, x1 - p + 0.002, y, y + 0.028, z, z + p, AT));
+  }
+  fine(piece, "led_strip", tubePath([[x1 - 0.06, y1 - 0.05, z0 + p + 0.02], [x1 - 0.06, y1 - 0.05, z1 - p - 0.02]], 0.01, 0.01, 8, 1));
+  for (const z of [z0 + p / 2, z1 - p / 2]) for (const y of [y0 + 0.014, y1 - 0.014]) screwAt(piece, [x1 + 0.001, y, z]);
+}
+
+/** A plush prize lying tumbled at (x, y, z): the shop's plush (body, head, ears, feet, muzzle, eyes), leaned over by
+ *  `tilt` about its own z, then turned by yaw. */
+function prize(piece: Piece, m: string, x: number, y: number, z: number, s: number, yaw: number, tilt: number) {
+  const T = (g: Geo) => placed(leanZ(g, tilt, 0, s * 0.5), yaw, x, y, z);
+  const g = ball(0, s * 0.42, 0, s * 0.42, 7);
+  addTo(g, ball(0.02 * s, s * 1.05, 0, s * 0.34, 6));
+  for (const e of [-1, 1]) addTo(g, ball(0, s * 1.36, e * s * 0.22, s * 0.12, 4));
+  for (const e of [-1, 1]) addTo(g, ball(0.18 * s, s * 0.12, e * s * 0.2, s * 0.14, 4));
+  fine(piece, m, T(g));
+  fine(piece, "food_cream", T(ball(0.3 * s, s * 0.98, 0, s * 0.12, 4)));
+  for (const e of [-1, 1]) fine(piece, "tv_plastic", T(ball(0.3 * s, s * 1.12, e * s * 0.12, s * 0.035, 4)));
+}
+
+/** Plush prizes heaped on a glass box's floor at y: a bed of soft lumps in their colours, prizes tumbled over it in
+ *  two layers, the heap rising toward the back; `skip` keeps the chute clear. The far version keeps only the bed. */
+function plushHeap(piece: Piece, x0: number, x1: number, z0: number, z1: number, y: number, seed: number, skip: (x: number, z: number) => boolean) {
+  const r = rng(seed);
+  const colors = ["cloth_pink", "cloth_sky", "cloth_white", "cloth_yellow", "food_bun", "rest_purple", "candy_green", "cloth_pink", "candy_white"];
+  const rise = (x: number) => ((x1 - x) / (x1 - x0)) * 0.09; // deeper at the back
+  // a round lump, unit size: a smooth sphere (the plain ball's five rings read as rocks at this size)
+  const lump = lathe(0, 0, Array.from({ length: 8 }, (_, k): [number, number] => { const a = -Math.PI / 2 + (k / 7) * Math.PI; return [Math.max(0, Math.cos(a)), Math.sin(a)]; }), 10);
+  for (let x = x0 + 0.065; x < x1 - 0.03; x += 0.13)
+    for (let z = z0 + 0.065; z < z1 - 0.03; z += 0.13) {
+      if (skip(x, z)) continue;
+      part(piece, pick(r, colors), warped(lump, ([px, py, pz]) => [x + px * 0.085, y + 0.03 + rise(x) * 0.7 + py * (0.05 + rise(x) * 0.5), z + pz * 0.085]));
+    }
+  const step = 0.15;
+  for (let layer = 0; layer < 2; layer++)
+    for (let x = x0 + step / 2 + layer * step * 0.5; x < x1 - 0.05; x += step)
+      for (let z = z0 + step / 2 + layer * step * 0.5; z < z1 - 0.05; z += step) {
+        if (skip(x, z) || (layer && r() < 0.45)) continue;
+        const s = 0.075 + r() * 0.035;
+        const px = x + (r() - 0.5) * 0.05;
+        prize(piece, pick(r, colors), px, y + 0.04 + rise(px) + layer * 0.07, z + (r() - 0.5) * 0.05, s, r() * Math.PI * 2, (r() - 0.5) * 1.8);
+      }
+}
+
+/** Candy heaped in a mini claw's box: wrapped sweets (twisted ends), lollipops, small boxes. */
+function candyHeap(piece: Piece, x0: number, x1: number, z0: number, z1: number, y: number, seed: number, skip: (x: number, z: number) => boolean) {
+  const r = rng(seed);
+  const colors = ["candy_red", "candy_orange", "candy_yellow", "candy_green", "candy_blue", "candy_purple", "candy_white"];
+  for (let layer = 0; layer < 2; layer++)
+    for (let x = x0 + 0.035 + layer * 0.03; x < x1 - 0.03; x += 0.065)
+      for (let z = z0 + 0.035 + layer * 0.03; z < z1 - 0.03; z += 0.065) {
+        if (skip(x, z) || (layer && r() < 0.35)) continue;
+        const [px, py, pz] = [x + (r() - 0.5) * 0.02, y + 0.012 + layer * 0.022, z + (r() - 0.5) * 0.02];
+        const m = pick(r, colors);
+        const kind = r();
+        if (kind < 0.55) {
+          // a wrapped sweet: a pillow with a twist at each end
+          const a = r() * Math.PI;
+          fine(piece, m, placed(softBox(-0.016, 0.016, -0.009, 0.009, -0.011, 0.011, { r: 0.008, e: 0.007, steps: 1, corner: 1 }), a, px, py, pz));
+          for (const e of [-1, 1]) fine(piece, m, placed(lathe(0, 0, [[0.003, -0.006], [0.008, 0], [0.003, 0.006]], 4), a, px + Math.cos(a) * e * 0.02, py, pz - Math.sin(a) * e * 0.02));
+        } else if (kind < 0.8) {
+          // a lollipop lying down
+          const a = r() * Math.PI * 2;
+          fine(piece, m, ball(px, py, pz, 0.014, 6));
+          fine(piece, "candy_white", tubePath([[px, py - 0.004, pz], [px + Math.cos(a) * 0.06, py - 0.008, pz + Math.sin(a) * 0.06]], 0.0025, 0.0025, 4, 1));
+        } else fine(piece, m, placed(softBox(-0.018, 0.018, -0.01, 0.012, -0.012, 0.012, { r: 0.003, e: 0.002, steps: 1, corner: 1 }), r() * Math.PI, px, py, pz)); // a little box
+      }
+  for (let x = x0 + 0.06; x < x1 - 0.03; x += 0.12) for (let z = z0 + 0.06; z < z1 - 0.03; z += 0.12) if (!skip(x, z)) farOnly(piece, pick(r, colors), softBox(x - 0.06, x + 0.06, y, y + 0.05, z - 0.06, z + 0.06, { r: 0.03, e: 0.02, steps: 1, corner: 2, crown: 0.01 }));
+}
+
+/** n points evenly spaced round a closed polyline. */
+function evenly(loop: V3[], n: number): V3[] {
+  const seg = loop.map((p, i) => Math.hypot(...([0, 1, 2].map((c) => loop[(i + 1) % loop.length][c] - p[c]) as V3)));
+  const total = seg.reduce((a, b) => a + b, 0);
+  const out: V3[] = [];
+  let i = 0;
+  let acc = 0;
+  for (let k = 0; k < n; k++) {
+    const d = (k / n) * total;
+    while (acc + seg[i] < d) acc += seg[i++];
+    const t = (d - acc) / seg[i];
+    const [a, b] = [loop[i], loop[(i + 1) % loop.length]];
+    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+  }
+  return out;
+}
+
+/** A picture on a +x face (the viewer's left is +z). */
+const frontPic = (piece: Piece, name: string, doc: string, x: number, y0: number, y1: number, z0: number, z1: number) =>
+  pictureQuad(piece, name, doc, [[x, y1, z1], [x, y1, z0], [x, y0, z0], [x, y0, z1]], [1, 0, 0]);
+/** The same picture on both sides of a cabinet (z = ±z), each read the right way round from outside. */
+function sidePics(piece: Piece, name: string, doc: string, x0: number, x1: number, y0: number, y1: number, z: number) {
+  pictureQuad(piece, name, doc, [[x0, y1, z], [x1, y1, z], [x1, y0, z], [x0, y0, z]], [0, 0, 1]);
+  pictureQuad(piece, name, doc, [[x1, y1, -z], [x0, y1, -z], [x0, y0, -z], [x1, y0, -z]], [0, 0, -1]);
+}
+/** A raised bead framing a panel on a +x face at x, centred on (yc, zc). */
+const beadFrame = (x: number, yc: number, zc: number, hy: number, hz: number, m = 0.007) =>
+  sweep(rectPath([x, yc, zc], [0, 0, 1], [0, 1, 0], hz, hy, 0.015, 3), [1, 0, 0], [[-m, 0], [-m * 0.6, m * 0.7], [0, m], [m * 0.6, m * 0.7], [m, 0]]);
+/** The back of a cabinet: the service door's shadow gaps, its lock, a louvred vent and the power cord to the floor. */
+function cabinetBack(piece: Piece, x: number, y0: number, y1: number, hz: number) {
+  const n: V3 = [-1, 0, 0];
+  const g = 0.0025;
+  for (const [a, b, c, d] of [[y0, y1, -hz + 0.06, -hz + 0.06 + g], [y0, y1, hz - 0.06 - g, hz - 0.06], [y0, y0 + g, -hz + 0.06, hz - 0.06], [y1 - g, y1, -hz + 0.06, hz - 0.06]])
+    fine(piece, "display", softBox(x - 0.002, x + 0.001, a, b, c, d, { r: 0.0008, e: 0.0006, steps: 1, corner: 1 }));
+  fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [0.013, 0], [0.013, 0.004], [0.011, 0.008], [0, 0.009]], 12), n, [x, y1 - 0.08, 0]));
+  for (let k = 0; k < 6; k++) fine(piece, "tv_plastic", softBox(x - 0.006, x, y0 + 0.08 + k * 0.03, y0 + 0.095 + k * 0.03, -0.12, 0.12, { r: 0.004, e: 0.003, steps: 1, corner: 1 }));
+  fine(piece, "tv_plastic", tubePath([[x - 0.004, y0 + 0.05, hz - 0.12], [x - 0.04, y0 - 0.01, hz - 0.1], [x - 0.07, 0.012, hz - 0.2], [x - 0.12, 0.008, hz - 0.45]], 0.0055, 0.0055, 6, 4));
+}
+
+/** A claw machine, 0.82 m wide and 0.94 m deep over its control deck, 2.06 m tall (the photo's pink "Dolly" cabinets,
+ *  under our own brands): a molded cabinet printed with its art, the deck with a joystick and a button, the glass case
+ *  with its gantry, claw and heap of plush, and the lightbox header. Front +x. */
+const CW = { hx: 0.47, hz: 0.41, deck: 0.1, base: 0.92, top: 1.86, H: 2.06 };
+function clawMachine(style: ClawStyle): Piece {
+  const s = CLAW_STYLES[style];
+  const { hx, hz, deck, base, top, H } = CW;
+  const fx = hx - deck; // the cabinet's front face
+  const bx = -hx; // its back
+  const piece: Piece = { parts: {}, collider: { hx, hz: hz + 0.01, h: H }, radius: 0.66, farError: 0.02, coarse: {}, lod: 0.7 };
+  // the plinth, recessed, on four glides
+  part(piece, "tv_plastic", softBox(bx + 0.03, fx - 0.03, 0.045, 0.1, -hz + 0.03, hz - 0.03, { r: 0.01, e: 0.006, steps: 1, corner: 2 }));
+  for (const x of [bx + 0.07, fx - 0.07]) for (const z of [-hz + 0.07, hz - 0.07]) glide(piece, x, z);
+  // the lower cabinet: molded, a bead round its top edge in the trim colour
+  part(piece, s.cabinet, softBox(bx, fx, 0.1, base, -hz, hz, AM));
+  part(piece, s.trim, band((bx + fx) / 2, 0, (fx - bx) / 2, hz, AM.r, cord(0.004, base - 0.012, 0.012, 6), 3));
+  part(piece, s.trim, band((bx + fx) / 2, 0, (fx - bx) / 2, hz, AM.r, cord(0.002, 0.115, 0.01, 4), 3)); // and a kick bead at its foot
+  // its front: the printed panel in a raised frame; above it the coin mechanism, the cash-box door with its lock, the prize door
+  frontPic(piece, "pic_front", clawFrontSvg(style), fx + 0.002, 0.16, 0.56, -0.37, 0.37);
+  fine(piece, s.trim, beadFrame(fx, 0.36, 0, 0.21, 0.385));
+  coinMech(piece, fx, 0.75, -0.25);
+  fine(piece, s.trim, beadFrame(fx, 0.75, -0.02, 0.12, 0.1, 0.005)); // the cash box door
+  keyLock(piece, fx + 0.002, 0.8, -0.02);
+  for (const y of [0.66, 0.84]) fine(piece, "chrome", tubePath([[fx + 0.004, y, 0.075], [fx + 0.004, y + 0.03, 0.075]], 0.004, 0.004, 6, 1)); // its hinge
+  prizeDoor(piece, fx, 0.62, 0.86, 0.12, 0.36);
+  sidePics(piece, "pic_side", clawSideSvg(style), bx + 0.04, fx - 0.04, 0.14, base - 0.03, hz + 0.0015);
+  // the control deck, sloping a little toward the player: a rolled chrome edge, the card, a joystick and a button
+  const dy = base + 0.07;
+  part(piece, s.trim, warped(softBox(fx - 0.06, hx, base - 0.04, dy, -hz + 0.02, hz - 0.02, { r: 0.02, e: 0.015, steps: 3, corner: 3 }), ([x, y, z]) => [x, y - (y > base ? Math.max(0, x - fx) * 0.25 : 0), z]));
+  fine(piece, "chrome", tubePath([[hx - 0.004, base - 0.035, -hz + 0.04], [hx - 0.004, base - 0.035, hz - 0.04]], 0.006, 0.006, 8, 1));
+  const deckTop = (x: number) => dy - Math.max(0, x - fx) * 0.25 + 0.001;
+  pictureQuad(piece, "pic_deck", clawDeckSvg(), [[fx + 0.0, deckTop(fx), 0.09], [fx + 0.0, deckTop(fx), -0.09], [fx + 0.08, deckTop(fx + 0.08), -0.09], [fx + 0.08, deckTop(fx + 0.08), 0.09]], [0.24, 0.97, 0]);
+  joystick(piece, fx + 0.045, deckTop(fx + 0.045), 0.24, s.cabinet === "arcade_white" ? "candy_red" : s.trim);
+  pushButton(piece, fx + 0.045, deckTop(fx + 0.045), -0.24, "candy_red");
+  // the glass case: posts in the trim colour, LED strips up the front pair
+  const g0 = dy;
+  glassCase3(piece, bx + 0.01, fx - 0.005, g0, top, -hz + 0.01, hz - 0.01, s.trim);
+  for (const z of [-hz + 0.033, hz - 0.033]) ledStrip(piece, fx - 0.004, g0 + 0.03, top - 0.03, z);
+  // inside: the floor, the chute at the front left, the heap of plush, the gantry and the claw
+  part(piece, "interior", softBox(bx + 0.03, fx - 0.03, g0, g0 + 0.012, -hz + 0.04, hz - 0.04, AS));
+  const [c0, c1, d0, d1] = [fx - 0.3, fx - 0.045, 0.1, hz - 0.05];
+  prizeChute(piece, c0, c1, d0, d1, g0 + 0.012, 0.17);
+  plushHeap(piece, bx + 0.04, fx - 0.04, -hz + 0.05, hz - 0.05, g0 + 0.012, strHash(style) + 3, (x, z) => x > c0 - 0.06 && z > d0 - 0.06);
+  gantry(piece, bx + 0.05, fx - 0.05, -hz + 0.07, hz - 0.07, top - 0.03, -0.05, -0.08, 0.16);
+  // the header: a lightbox in a molded hood, the picture on its face, a chrome bead under it, LED strips along it
+  part(piece, s.cabinet, softBox(bx, fx + 0.02, top, H, -hz, hz, { ...AM, crown: 0.012 }));
+  fine(piece, s.trim, band((bx + fx + 0.02) / 2, 0, (fx + 0.02 - bx) / 2, hz, AM.r, cord(0.003, top + 0.008, 0.009, 4), 3));
+  frontPic(piece, "pic_marquee", clawMarqueeSvg(style), fx + 0.0215, top + 0.03, H - 0.03, -hz + 0.035, hz - 0.035);
+  for (const y of [top + 0.022, H - 0.022]) fine(piece, "led_strip", tubePath([[fx + 0.022, y, -hz + 0.04], [fx + 0.022, y, hz - 0.04]], 0.005, 0.005, 6, 1));
+  for (const z of [-hz + 0.03, hz - 0.03]) for (const y of [top + 0.04, H - 0.04]) screwAt(piece, [fx + 0.021, y, z]);
+  cabinetBack(piece, bx, 0.18, base - 0.05, hz);
+  return piece;
+}
+
+/** A double mini claw (the photo's white two-player cabinets, small claws over candy, a little score screen over each):
+ *  1.04 m wide, 0.68 m deep over its deck, 1.8 m tall. Front +x. */
+const CDM = { hx: 0.34, hz: 0.52, deck: 0.08, base: 0.86, top: 1.6, H: 1.8 };
+function clawDouble(): Piece {
+  const { hx, hz, deck, base, top, H } = CDM;
+  const fx = hx - deck;
+  const bx = -hx;
+  const piece: Piece = { parts: {}, collider: { hx, hz: hz + 0.01, h: H }, radius: 0.66, farError: 0.02, coarse: {}, lod: 0.7 };
+  part(piece, "tv_plastic", softBox(bx + 0.03, fx - 0.03, 0.045, 0.1, -hz + 0.03, hz - 0.03, { r: 0.01, e: 0.006, steps: 1, corner: 2 }));
+  for (const x of [bx + 0.06, fx - 0.06]) for (const z of [-hz + 0.07, 0, hz - 0.07]) glide(piece, x, z);
+  part(piece, "arcade_white", softBox(bx, fx, 0.1, base, -hz, hz, AM));
+  part(piece, "rest_blue", band((bx + fx) / 2, 0, (fx - bx) / 2, hz, AM.r, cord(0.004, base - 0.012, 0.011, 6), 3));
+  part(piece, "rest_blue", band((bx + fx) / 2, 0, (fx - bx) / 2, hz, AM.r, cord(0.002, 0.115, 0.01, 4), 3));
+  sidePics(piece, "pic_side", doubleFrontSvg(2), bx + 0.04, fx - 0.04, 0.16, base - 0.04, hz + 0.0015);
+  // a divider bead down the middle of the front; each player has a printed panel, a coin mechanism and a prize door
+  fine(piece, "rest_blue", tubePath([[fx + 0.002, 0.14, 0], [fx + 0.002, base - 0.03, 0]], 0.008, 0.008, 6, 1));
+  for (const [k, zc] of [[0, 0.26], [1, -0.26]] as const) {
+    frontPic(piece, `pic_front_${k}`, doubleFrontSvg(k), fx + 0.002, 0.15, 0.52, zc - 0.21, zc + 0.21);
+    fine(piece, "rest_blue", beadFrame(fx, 0.335, zc, 0.195, 0.22, 0.006));
+    coinMech(piece, fx, 0.7, zc - 0.13, 0.85);
+    prizeDoor(piece, fx, 0.6, 0.78, zc - 0.02, zc + 0.18);
+  }
+  // the deck: a joystick and a button for each player
+  const dy = base + 0.06;
+  part(piece, "rest_blue", softBox(fx - 0.05, hx, base - 0.035, dy, -hz + 0.02, hz - 0.02, { r: 0.02, e: 0.014, steps: 3, corner: 3 }));
+  fine(piece, "chrome", tubePath([[hx - 0.004, base - 0.03, -hz + 0.04], [hx - 0.004, base - 0.03, hz - 0.04]], 0.005, 0.005, 8, 1));
+  for (const zc of [0.26, -0.26]) {
+    joystick(piece, fx + 0.04, dy + 0.001, zc + 0.1, "candy_yellow", 0.85);
+    pushButton(piece, fx + 0.04, dy + 0.001, zc - 0.1, "candy_green", 0.025);
+  }
+  // two glass cases side by side, each with its candy, chute, gantry and claw, its score screen above
+  for (const [k, zc] of [[0, 0.26], [1, -0.26]] as const) {
+    const [z0, z1] = [zc - 0.255, zc + 0.255];
+    glassCase3(piece, bx + 0.01, fx - 0.005, dy, top, z0, z1, "arcade_white");
+    ledStrip(piece, fx - 0.004, dy + 0.03, top - 0.03, k ? z0 + 0.023 : z1 - 0.023);
+    part(piece, "interior", softBox(bx + 0.03, fx - 0.03, dy, dy + 0.01, z0 + 0.03, z1 - 0.03, AS));
+    const [c0, c1, d0, d1] = [fx - 0.22, fx - 0.045, k ? z0 + 0.05 : z1 - 0.2, k ? z0 + 0.2 : z1 - 0.05];
+    prizeChute(piece, c0, c1, d0, d1, dy + 0.01, 0.12);
+    candyHeap(piece, bx + 0.04, fx - 0.04, z0 + 0.05, z1 - 0.05, dy + 0.01, 41 + k, (x, z) => x > c0 - 0.03 && z > d0 - 0.03 && z < d1 + 0.03);
+    gantry(piece, bx + 0.05, fx - 0.05, z0 + 0.06, z1 - 0.06, top - 0.09, -0.02, zc + (k ? 0.06 : -0.04), 0.1, 0.7);
+    // the score screen: a black bezel on a bracket under the lid, the dark display, two screws
+    part(piece, "tv_plastic", softBox(fx - 0.05, fx - 0.03, top - 0.085, top - 0.03, zc - 0.07, zc + 0.07, { r: 0.008, e: 0.005, steps: 2, corner: 2 }));
+    fine(piece, "display", softBox(fx - 0.031, fx - 0.027, top - 0.077, top - 0.038, zc - 0.058, zc + 0.058, { r: 0.003, e: 0.001, steps: 1, corner: 1 }));
+  }
+  // the header across both
+  part(piece, "arcade_white", softBox(bx, fx + 0.02, top, H, -hz, hz, { ...AM, crown: 0.01 }));
+  fine(piece, "rest_blue", band((bx + fx + 0.02) / 2, 0, (fx + 0.02 - bx) / 2, hz, AM.r, cord(0.003, top + 0.008, 0.009, 4), 3));
+  frontPic(piece, "pic_marquee", doubleMarqueeSvg(), fx + 0.0215, top + 0.025, H - 0.025, -hz + 0.03, hz - 0.03);
+  for (const z of [-hz + 0.025, hz - 0.025]) for (const y of [top + 0.035, H - 0.035]) screwAt(piece, [fx + 0.021, y, z]);
+  cabinetBack(piece, bx, 0.18, base - 0.05, hz);
+  return piece;
+}
+
+/** A tower of four capsule-toy machines on a black stand, two by two (0.86 m wide, 0.5 m deep, 1.74 m tall): each a
+ *  coloured body with a window full of capsules and the series' card, a chrome crank, a coin slot, the capsule flap.
+ *  Its header sign on top. Front +x. */
+const CT = { hx: 0.25, hz: 0.43, stand: 0.4, unit: 0.6, H: 1.74 };
+function capsuleTower(): Piece {
+  const { hx, hz, stand, unit, H } = CT;
+  const fx = hx - 0.05;
+  const bx = -hx;
+  const piece: Piece = { parts: {}, collider: { hx, hz: hz + 0.01, h: H }, radius: 0.55, farError: 0.02, coarse: {}, lod: 0.7 };
+  // the stand: a black painted box on glides, a framed panel on its front
+  part(piece, "steel", softBox(bx, fx, 0.04, stand, -hz, hz, { r: 0.02, e: 0.012, steps: 2, corner: 3 }));
+  for (const x of [bx + 0.05, fx - 0.05]) for (const z of [-hz + 0.06, hz - 0.06]) glide(piece, x, z);
+  fine(piece, "chrome", beadFrame(fx, stand / 2 + 0.02, 0, stand / 2 - 0.07, hz - 0.06, 0.005));
+  keyLock(piece, fx + 0.002, stand - 0.08, 0);
+  // the frame between the units: two uprights and the shelf, in black
+  const top = stand + unit * 2 + 0.03;
+  for (const z of [-hz, hz - 0.025]) part(piece, "steel", softBox(bx, fx, stand, top, z, z + 0.025, AT));
+  part(piece, "steel", softBox(bx, fx, stand + unit, stand + unit + 0.03, -hz + 0.02, hz - 0.02, AT));
+  part(piece, "steel", softBox(bx, fx, top - 0.03, top, -hz + 0.02, hz - 0.02, AT));
+  const bodies = ["candy_red", "arcade_white", "candy_blue", "candy_yellow"];
+  const caps = ["candy_red", "candy_blue", "candy_yellow", "candy_green", "candy_purple", "candy_orange", "candy_white"];
+  const r = rng(907);
+  for (let k = 0; k < 4; k++) {
+    const zc = k % 2 ? -0.205 : 0.205;
+    const y0 = stand + (k < 2 ? 0 : unit + 0.03) + 0.005;
+    const [w, x0, x1] = [0.19, bx + 0.03, fx - 0.005];
+    // the body, rounded, the window's frame in chrome, the clear window and the card at its top
+    const [wy0, wy1] = [y0 + 0.3, y0 + unit - 0.05];
+    const shell = { r: 0.03, e: 0.02, steps: 3, corner: 3 };
+    part(piece, bodies[k], softBox(x0, x1, y0, wy0 + 0.01, zc - w, zc + w, shell)); // the mechanism's half
+    part(piece, bodies[k], softBox(x0, x1, wy1 - 0.01, y0 + unit - 0.015, zc - w, zc + w, shell)); // the lid
+    for (const e of [-1, 1]) part(piece, bodies[k], softBox(x0, x1, wy0 - 0.005, wy1 + 0.005, e > 0 ? zc + w - 0.036 : zc - w, e > 0 ? zc + w : zc - w + 0.036, { r: 0.012, e: 0.01, steps: 2, corner: 2 })); // the window's cheeks
+    part(piece, bodies[k], softBox(x0, x1 - 0.1, wy0, wy1, zc - w + 0.03, zc + w - 0.03, { r: 0.01, e: 0.008, steps: 1, corner: 2 })); // the hopper behind
+    fine(piece, "chrome", sweep(rectPath([x1, (wy0 + wy1) / 2, zc], [0, 0, 1], [0, 1, 0], w - 0.03, (wy1 - wy0) / 2, 0.02, 3), [1, 0, 0], [[-0.006, 0], [-0.003, 0.006], [0.003, 0.006], [0.006, 0]]));
+    part(piece, "interior", softBox(x1 - 0.104, x1 - 0.098, wy0, wy1, zc - w + 0.03, zc + w - 0.03, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+    part(piece, "interior", softBox(x1 - 0.1, x1 - 0.006, wy0 - 0.004, wy0 + 0.004, zc - w + 0.03, zc + w - 0.03, AS)); // the window's floor
+    frontPic(piece, `pic_card_${k}`, capsuleCardSvg(k), x1 - 0.007, wy1 - 0.075, wy1 - 0.008, zc - w + 0.035, zc + w - 0.035);
+    // capsules heaped behind the window
+    for (let j = 0; j < 4; j++)
+      for (let i = 0; i < 6; i++) {
+        if (j === 3 && r() < 0.5) continue;
+        const cz = zc - w + 0.06 + i * 0.054 + (j % 2) * 0.026;
+        if (cz > zc + w - 0.05) continue;
+        const cy = wy0 + 0.028 + j * 0.045;
+        const cx = x1 - 0.035 - (j % 2) * 0.01 - r() * 0.02;
+        fine(piece, pick(r, caps), ball(cx, cy, cz, 0.026, 6));
+      }
+    for (let x = x1 - 0.07; x < x1 - 0.02; x += 0.07) for (let z = zc - w + 0.06; z < zc + w - 0.04; z += 0.07) farOnly(piece, pick(r, caps), ball(x, wy0 + 0.07, z, 0.05, 6));
+    part(piece, "shop_glass", softBox(x1 - 0.004, x1 + 0.002, wy0 + 0.005, wy1 - 0.005, zc - w + 0.035, zc + w - 0.035, { r: 0.006, e: 0.002, steps: 1, corner: 2 }));
+    // the mechanism: a chrome plate with the coin slot, the crank (a disc and its handle), the capsule flap below
+    const my = y0 + 0.19;
+    part(piece, "chrome", softBox(x1 - 0.004, x1 + 0.008, my - 0.08, my + 0.08, zc - 0.09, zc + 0.09, { r: 0.02, e: 0.004, steps: 1, corner: 3 }));
+    fine(piece, "display", softBox(x1 + 0.007, x1 + 0.01, my + 0.05, my + 0.07, zc - 0.003, zc + 0.003, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+    fine(piece, "brushed", orient(lathe(0, 0, [[0, 0], [0.045, 0], [0.045, 0.012], [0.04, 0.018], [0, 0.018]], 16), [1, 0, 0], [x1 + 0.008, my - 0.01, zc]));
+    fine(piece, "chrome", softBox(x1 + 0.024, x1 + 0.05, my - 0.018, my + -0.002, zc - 0.04, zc + 0.04, { r: 0.008, e: 0.007, steps: 2, corner: 2 })); // the handle across it
+    fine(piece, "led_red", orient(lathe(0, 0, [[0, 0], [0.004, 0], [0.004, 0.004], [0, 0.006]], 8), [1, 0, 0], [x1 + 0.008, my + 0.06, zc + 0.06]));
+    for (const dz of [-1, 1]) for (const dy of [-1, 1]) screwAt(piece, [x1 + 0.008, my + dy * 0.068, zc + dz * 0.078], [1, 0, 0], 0.003);
+    part(piece, "tv_plastic", softBox(x1 - 0.01, x1 + 0.012, y0 + 0.03, y0 + 0.1, zc - 0.06, zc + 0.06, { r: 0.015, e: 0.006, steps: 2, corner: 2 }));
+    fine(piece, "shop_glass", leanZ(softBox(x1 + 0.006, x1 + 0.012, y0 + 0.035, y0 + 0.092, zc - 0.05, zc + 0.05, AS), 0.15, x1 + 0.012, y0 + 0.092));
+  }
+  // the header sign: a black frame on two posts, the picture
+  for (const z of [-hz + 0.1, hz - 0.1]) part(piece, "steel", lathe(-0.02, z, [[0, top], [0.012, top], [0.012, top + 0.04], [0, top + 0.04]], 8));
+  part(piece, "steel", softBox(-0.05, 0.0, top + 0.04, H, -hz, hz, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+  frontPic(piece, "pic_header", capsuleHeaderSvg(), 0.0015, top + 0.05, H - 0.01, -hz + 0.01, hz - 0.01);
+  return piece;
+}
+
+/** A stand of three globe gumball machines (the "candy" machines): a round cast base on a chrome post, a three-armed
+ *  spider, and on each arm a red cast-iron machine with its glass globe of gumballs, crank and chute, facing out. One
+ *  faces +x. 0.7 m across, 1.45 m tall. */
+const GB = { r: 0.35, arm: 0.21, y: 0.9, H: 1.45 };
+function gumballStand(): Piece {
+  const { arm, y, H } = GB;
+  const piece: Piece = { parts: {}, collider: { hx: 0.34, hz: 0.34, h: H }, radius: 0.48, farError: 0.015, coarse: {}, lod: 0.6 };
+  // the base: a heavy cast disc, a rubber ring under it, the post with a collar
+  part(piece, "arcade_red", lathe(0, 0, [[0, 0.006], [0.27, 0.006], [0.28, 0.018], [0.27, 0.035], [0.2, 0.05], [0.07, 0.07], [0.045, 0.095], [0, 0.095]], 28));
+  fine(piece, "car_rubber", lathe(0, 0, [[0, 0], [0.272, 0], [0.272, 0.008], [0, 0.008]], 28));
+  part(piece, "chrome", lathe(0, 0, [[0, 0.09], [0.028, 0.09], [0.028, y - 0.06], [0, y - 0.06]], 12));
+  part(piece, "chrome", lathe(0, 0, [[0, 0.09], [0.05, 0.09], [0.05, 0.11], [0.034, 0.13], [0, 0.13]], 14));
+  part(piece, "arcade_red", lathe(0, 0, [[0, y - 0.08], [0.045, y - 0.08], [0.06, y - 0.05], [0.06, y - 0.02], [0, y - 0.02]], 16));
+  const r = rng(313);
+  const candy = ["candy_red", "candy_orange", "candy_yellow", "candy_green", "candy_blue", "candy_purple", "candy_white", "candy_red"];
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2; // 0: facing +x
+    const [ca, sa] = [Math.cos(a), -Math.sin(a)]; // three.js z for a turn of a
+    const P = (x: number, yy: number, z: number): V3 => [x * ca - z * sa, yy, x * sa + z * ca]; // local (out, up, across) to the piece
+    const [mx, mz] = [arm * ca, arm * sa];
+    // the arm: a round bar out to a cup the machine bolts into
+    part(piece, "chrome", tubePath([[0, y - 0.05, 0], [mx * 0.6, y - 0.055, mz * 0.6], [mx, y - 0.04, mz]], 0.016, 0.016, 8, 3));
+    part(piece, "chrome", lathe(mx, mz, [[0, y - 0.06], [0.06, y - 0.06], [0.065, y - 0.04], [0.06, y - 0.02], [0, y - 0.02]], 14));
+    // the machine's cast body: a flared foot, the waist, the shoulder the globe sits in
+    part(piece, "arcade_red", lathe(mx, mz, [[0, y - 0.02], [0.085, y - 0.02], [0.09, y], [0.075, y + 0.03], [0.07, y + 0.11], [0.082, y + 0.13], [0.09, y + 0.16], [0.075, y + 0.175], [0, y + 0.175]], 20));
+    fine(piece, "arcade_red", lathe(mx, mz, [[0.074, y + 0.045], [0.08, y + 0.05], [0.08, y + 0.058], [0.074, y + 0.063]], 20)); // a bead round the waist
+    // its face: the coin mechanism and crank (a chrome wheel with a handle), the chute and its flap
+    const fn: V3 = [ca, 0, sa];
+    fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [0.036, 0], [0.036, 0.008], [0.03, 0.013], [0, 0.013]], 14), fn, P(0.072, y + 0.09, 0).map((v, i) => v + [mx, 0, mz][i]) as V3));
+    fine(piece, "chrome", orient(softBox(-0.006, 0.006, 0.012, 0.03, -0.028, 0.028, { r: 0.006, e: 0.005, steps: 2, corner: 2 }), fn, P(0.072, y + 0.09, 0).map((v, i) => v + [mx, 0, mz][i]) as V3));
+    fine(piece, "display", orient(softBox(-0.0015, 0.0015, 0.012, 0.014, -0.007, 0.007, { r: 0.0005, e: 0.0005, steps: 1, corner: 1 }), fn, P(0.072, y + 0.125, 0).map((v, i) => v + [mx, 0, mz][i]) as V3));
+    part(piece, "chrome", tubePath([P(0.06, y + 0.045, 0), P(0.1, y + 0.03, 0), P(0.12, y + 0.0, 0)].map((p) => [p[0] + mx, p[1], p[2] + mz] as V3), 0.022, 0.026, 10, 3)); // the chute
+    fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [0.027, 0], [0.027, 0.004], [0, 0.004]], 12), [ca * 0.6, -0.8, sa * 0.6], [P(0.122, y - 0.003, 0)[0] + mx, y - 0.003, P(0.122, y - 0.003, 0)[2] + mz])); // its flap
+    // the globe, the gumballs inside it, the lid and its lock
+    const gy = y + 0.3;
+    const R = 0.13;
+    const globe: [number, number][] = Array.from({ length: 13 }, (_, i) => { const t = -1.12 + (i / 12) * 2.24; return [R * Math.cos(t), gy + R * Math.sin(t)] as [number, number]; });
+    part(piece, "shop_glass", lathe(mx, mz, [[0.0, gy - R * 0.9], ...globe, [0, gy + R * 0.95]], 20));
+    fine(piece, "interior", lathe(mx, mz, [[0, gy - 0.1], [0.06, gy - 0.085], [0.098, gy - 0.03], [0.102, gy + 0.01], [0.09, gy + 0.04], [0, gy + 0.05]], 10)); // the heap's shadowed core
+    // the heap's outer layer, packed evenly (a band of a Fibonacci sphere), up to about three quarters full, and a
+    // looser top over it
+    const rr = R - 0.019;
+    const N = 170;
+    for (let j = 0; j < N; j++) {
+      const u = 1 - (2 * (j + 0.5)) / N;
+      const t = j * 2.39996 + r() * 0.3;
+      const p: V3 = [Math.sqrt(1 - u * u) * Math.cos(t) * rr, u * rr, Math.sqrt(1 - u * u) * Math.sin(t) * rr];
+      if (p[1] > 0.045 || gy + p[1] < y + 0.19) continue;
+      fine(piece, pick(r, candy), lathe(mx + p[0], mz + p[2], [[0, gy + p[1] - 0.017], [0.0147, gy + p[1] - 0.0085], [0.0147, gy + p[1] + 0.0085], [0, gy + p[1] + 0.017]], 7));
+    }
+    for (let j = 0; j < 22; j++) {
+      const a = r() * Math.PI * 2;
+      const d = Math.sqrt(r()) * 0.085;
+      const py = gy + 0.05 + Math.sqrt(Math.max(0, 0.085 * 0.085 - d * d)) * 0.15;
+      fine(piece, pick(r, candy), lathe(mx + Math.cos(a) * d, mz + Math.sin(a) * d, [[0, py - 0.017], [0.0147, py - 0.0085], [0.0147, py + 0.0085], [0, py + 0.017]], 7));
+    }
+    farOnly(piece, "candy_red", lathe(mx, mz, [[0, gy - 0.11], [0.06, gy - 0.1], [0.11, gy - 0.04], [0.118, gy + 0.01], [0.11, gy + 0.05], [0, gy + 0.06]], 8));
+    // the price sticker on the globe's front
+    const across: V3 = [-sa, 0, ca];
+    const c: V3 = [mx + ca * (R + 0.003), gy - 0.035, mz + sa * (R + 0.003)];
+    const q = (u: number, v: number): V3 => [c[0] + across[0] * u, c[1] + v, c[2] + across[2] * u];
+    pictureQuad(piece, "pic_sticker", gumballStickerSvg(), [q(0.035, 0.025), q(-0.035, 0.025), q(-0.035, -0.025), q(0.035, -0.025)], fn);
+    part(piece, "arcade_red", lathe(mx, mz, [[0, gy + R * 0.92], [0.06, gy + R * 0.92], [0.07, gy + R * 0.97], [0.065, gy + R + 0.03], [0.035, gy + R + 0.05], [0.02, gy + R + 0.06], [0, gy + R + 0.065]], 16));
+    fine(piece, "chrome", ball(mx, gy + R + 0.072, mz, 0.012, 10));
+    fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [0.009, 0], [0.009, 0.004], [0, 0.005]], 10), fn, [mx + ca * 0.066, gy + R + 0.01, mz + sa * 0.066]));
+  }
+  return piece;
+}
+
+/** The coin changer at the row's end (the photo's red "COIN" box): a white lower door with its lock and vents, the red
+ *  upper body, the panel ringed with bulbs (off), the bill acceptor, the coin cup. 0.6 m wide, 0.5 deep, 1.72 tall. */
+const CC = { hx: 0.25, hz: 0.3, base: 0.9, H: 1.72 };
+function coinChanger(): Piece {
+  const { hx, hz, base, H } = CC;
+  const fx = hx - 0.04;
+  const bx = -hx;
+  const piece: Piece = { parts: {}, collider: { hx, hz: hz + 0.01, h: H }, radius: 0.45, farError: 0.015, coarse: {} };
+  part(piece, "tv_plastic", softBox(bx + 0.03, fx - 0.03, 0.04, 0.09, -hz + 0.03, hz - 0.03, { r: 0.01, e: 0.006, steps: 1, corner: 2 }));
+  for (const x of [bx + 0.06, fx - 0.06]) for (const z of [-hz + 0.06, hz - 0.06]) glide(piece, x, z);
+  // the lower door: white, framed, louvres near its foot, the lock, two hinges
+  part(piece, "arcade_white", softBox(bx, fx, 0.09, base, -hz, hz, AM));
+  fine(piece, "arcade_white", beadFrame(fx, 0.45, 0, 0.31, hz - 0.05));
+  for (let k = 0; k < 7; k++) fine(piece, "tv_plastic", softBox(fx - 0.002, fx + 0.004, 0.16 + k * 0.028, 0.172 + k * 0.028, -0.16, 0.16, { r: 0.004, e: 0.003, steps: 1, corner: 1 }));
+  keyLock(piece, fx + 0.002, base - 0.16, -hz + 0.1);
+  for (const y of [0.2, base - 0.12]) fine(piece, "chrome", tubePath([[fx + 0.005, y, hz - 0.035], [fx + 0.005, y + 0.05, hz - 0.035]], 0.005, 0.005, 6, 1));
+  // the coin cup: a chrome tray let into the top of the door
+  part(piece, "chrome", softBox(fx - 0.03, fx + 0.035, base - 0.1, base - 0.02, -0.1, 0.1, { r: 0.02, e: 0.008, steps: 2, corner: 3 }));
+  fine(piece, "interior", softBox(fx - 0.022, fx + 0.025, base - 0.06, base - 0.022, -0.088, 0.088, { r: 0.014, e: 0.004, steps: 1, corner: 3 }));
+  // the red upper body with a crowned top, a chrome bead where it meets the door
+  part(piece, "arcade_red", softBox(bx, fx, base, H, -hz, hz, { ...AM, crown: 0.01 }));
+  fine(piece, "chrome", band((bx + fx) / 2, 0, (fx - bx) / 2, hz, AM.r, cord(0.003, base + 0.004, 0.007, 4), 3));
+  // the panel and its ring of bulbs (off), in a chrome frame
+  const [py0, py1] = [base + 0.34, H - 0.06];
+  frontPic(piece, "pic_panel", changerPanelSvg(), fx + 0.003, py0, py1, -0.21, 0.21);
+  fine(piece, "chrome", beadFrame(fx, (py0 + py1) / 2, 0, (py1 - py0) / 2 + 0.035, 0.245, 0.006));
+  for (const [, y, z] of evenly(rectPath([fx, (py0 + py1) / 2, 0], [0, 0, 1], [0, 1, 0], 0.228, (py1 - py0) / 2 + 0.018, 0.03, 3), 30)) {
+    fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [0.011, 0], [0.011, 0.004], [0, 0.004]], 6), [1, 0, 0], [fx, y, z]));
+    fine(piece, "candy_white", orient(lathe(0, 0, [[0, 0.003], [0.0085, 0.003], [0.0085, 0.008], [0.005, 0.013], [0, 0.014]], 6), [1, 0, 0], [fx, y, z]));
+  }
+  // the bill acceptor: a black bezel, the slot, the standby LED; a coin slot and reject button beside it
+  part(piece, "tv_plastic", softBox(fx - 0.01, fx + 0.03, base + 0.08, base + 0.26, -0.18, 0.02, { r: 0.015, e: 0.008, steps: 2, corner: 3 }));
+  fine(piece, "display", softBox(fx + 0.028, fx + 0.032, base + 0.2, base + 0.215, -0.15, -0.01, { r: 0.004, e: 0.001, steps: 1, corner: 1 }));
+  fine(piece, "chrome", softBox(fx + 0.026, fx + 0.034, base + 0.192, base + 0.198, -0.155, -0.005, AS));
+  fine(piece, "led_red", orient(lathe(0, 0, [[0, 0], [0.005, 0], [0.005, 0.004], [0, 0.006]], 8), [1, 0, 0], [fx + 0.03, base + 0.12, -0.03]));
+  coinMech(piece, fx, base + 0.17, 0.12, 0.85);
+  cabinetBack(piece, bx, 0.2, base - 0.1, hz);
+  return piece;
+}
+
+/** The roll-up banner at the row's end (the photo's "para jugar tenemos reglas"): an alu cassette on two swivel feet,
+ *  the pole behind, the top rail, the printed banner. 0.86 m wide, 2.05 m tall. Front +x. */
+function rulesBanner(): Piece {
+  const hz = 0.43;
+  const piece: Piece = { parts: {}, collider: { hx: 0.12, hz, h: 2.06 }, radius: 0.48, farError: 0.01 };
+  part(piece, "alu", softBox(-0.07, 0.07, 0.012, 0.095, -hz + 0.02, hz - 0.02, { r: 0.035, e: 0.03, steps: 3, corner: 3 }));
+  for (const z of [-hz + 0.01, hz - 0.01]) part(piece, "tv_plastic", softBox(-0.075, 0.075, 0.008, 0.1, z - 0.012, z + 0.012, { r: 0.035, e: 0.01, steps: 2, corner: 3 })); // the end caps
+  for (const z of [-hz + 0.12, hz - 0.12]) {
+    // a swivel foot turned out under the cassette, a rubber tip
+    part(piece, "alu", softBox(-0.115, 0.115, 0.0, 0.012, z - 0.02, z + 0.02, { r: 0.015, e: 0.005, steps: 1, corner: 2 }));
+    for (const x of [-0.11, 0.11]) fine(piece, "car_rubber", lathe(x, z, [[0, 0], [0.012, 0], [0.012, 0.006], [0, 0.006]], 8));
+    fine(piece, "chrome", orient(boltHead(0.006, false), [0, 1, 0], [0, 0.012, z]));
+  }
+  fine(piece, "display", softBox(0.0, 0.075, 0.08, 0.087, -hz + 0.04, hz - 0.04, AS)); // the slot the banner comes out of
+  // the pole (three sections, a joint collar at each), the top rail
+  part(piece, "alu", lathe(-0.03, 0, [[0, 0.09], [0.008, 0.09], [0.008, 2.04], [0, 2.04]], 8));
+  for (const y of [0.72, 1.38]) fine(piece, "alu", lathe(-0.03, 0, [[0, y - 0.015], [0.0105, y - 0.015], [0.0105, y + 0.015], [0, y + 0.015]], 8));
+  part(piece, "alu", tubePath([[0.0, 2.035, -hz + 0.015], [0.0, 2.035, hz - 0.015]], 0.009, 0.009, 8, 1));
+  for (const z of [-hz + 0.012, hz - 0.012]) fine(piece, "tv_plastic", lathe(0.0, z, [[0, 2.026], [0.01, 2.026], [0.01, 2.044], [0, 2.044]], 8));
+  // the banner: a thin sheet, printed on its front, held flat by the top rail
+  part(piece, "sign", softBox(0.003, 0.007, 0.088, 2.03, -0.4, 0.4, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  frontPic(piece, "pic_banner", rulesBannerSvg(), 0.0085, 0.1, 2.025, -0.4, 0.4);
+  return piece;
+}
+
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: () => elevatorLanding("mall"),
   elevator_landing_garage: () => elevatorLanding("garage"),
@@ -3962,4 +4496,13 @@ export const PIECES: Record<string, () => Piece> = {
   bath_sign_women: () => bathPlaque(true),
   bath_sign_entry: bathEntrySign,
   ...Object.fromEntries((Object.keys(GEAR) as Kitchen[]).map((k) => [`restaurant_gear_${k}`, () => restaurantGear(k)])),
+  // floor 3's candy and toy coin machines (./arcade.mts)
+  claw_peluchin: () => clawMachine("peluchin"),
+  claw_feliz: () => clawMachine("feliz"),
+  claw_super: () => clawMachine("super"),
+  claw_double: clawDouble,
+  capsule_tower: capsuleTower,
+  gumball_stand: gumballStand,
+  coin_changer: coinChanger,
+  rules_banner: rulesBanner,
 };
