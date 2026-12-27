@@ -154,7 +154,12 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "kiosks_cross_f1", floor: 1, x: 52, y: 119, yaw: 265, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14&fov=80" },
   { name: "kiosk_spot_f2", floor: 2, x: 58, y: 61, yaw: 200, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
   { name: "wood_kiosk", floor: 1, x: 28.5, y: 141, yaw: 325, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
-  { name: "multitienda", floor: 1, x: 71.5, y: 19.5, yaw: 215, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "multitienda", floor: 1, x: 72.5, y: 15, yaw: 225, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "multitienda_close", floor: 1, x: 75.6, y: 12.6, yaw: 210, pitch: -5, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  // the entrance lobby's kiosks and columns, from the photos' places (entrance_from-inside, entrance_concourse-near-entrance)
+  { name: "lobby_to_bank", floor: 1, x: 73, y: 14, yaw: 280, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "lobby_concourse", floor: 1, x: 79, y: 12.5, yaw: 40, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "lobby_from_hall", floor: 1, x: 72, y: 34, yaw: 180, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
   { name: "elevators_a", floor: 1, x: 71.25, y: 47.5, yaw: 0, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "elevators_a_night", floor: 1, x: 70, y: 47, yaw: 10, pitch: -2, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
   { name: "elevators_b_night", floor: 2, x: 73, y: 164, yaw: 160, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },

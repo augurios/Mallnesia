@@ -72,7 +72,10 @@ BOXES = [
     ("west_side_south", "West block: the diagonal stores continue south along the lobby / food court", 45, 57, 1, 30, "side"),
 ]
 
-SOUTH_AREA = [(57, 1), (66, 0.5), (72, 4), (82, 16), (84, 18), (84, 36), (51, 36), (51, 30), (57, 30)]
+# floor 1: between the main doors the outline steps out round the kiosk set corner-on to the diagonal (its street-side
+# faces, which the shutters run round: ENTRANCE_KIOSK in src/engine/shutters-geom.ts, where these points come from)
+ENTRANCE_KIOSK = {"sw": (75.46, 8.15), "out": (78.85, 8.46), "ne": (78.54, 11.85), "c": (77, 10), "rot": 95.19, "half": 1.55}
+SOUTH_AREA = [(57, 1), (66, 0.5), (72, 4), ENTRANCE_KIOSK["sw"], ENTRANCE_KIOSK["out"], ENTRANCE_KIOSK["ne"], (82, 16), (84, 18), (84, 36), (51, 36), (51, 30), (57, 30)]
 
 # Floors 2 and 3: the food court's south-east corner holds two restaurant units (decided by Augusto, 2026-12-13). The
 # east block's face (x 84) runs on south to P, and from P a 4.5 m face runs back south-west along the diagonal's line
@@ -240,6 +243,10 @@ def floor_items(floor):
             i, l, k = "fc_stairs", "Food court stairs between floors 2 and 3 (replaces the kiosk; round landing to the north, to y 31)", "stairs"
             a, b = 72, 78
             c, d = 21.5, 27.5
+        if floor == 1 and i == "walkin_kiosk":
+            # the lobby has free-standing glass kiosks, not a block of shops (photos entrance_concourse-near-entrance,
+            # hall_entrance-to-atrium-east): the block is open floor and the kiosks are kit pieces on it (props.json)
+            l, k = "Open floor where the walk-in kiosk block stood (glass kiosks on it are kit pieces)", "hall"
         if floor > 1 and i.startswith("south_shop_"):
             if floor == 2:
                 # a square dessert kiosk, 5 m, in the middle of the block, open floor round it (decided by Augusto, 2026-12-13)
@@ -317,7 +324,6 @@ def floor_items(floor):
     # fixtures from the reference photos (see reference/photo_map.md)
     items.append(("w2n_wood_kiosk", "Wood kiosk beside the W2 N elevator bank, facing the west hall", ("box", (33, 36, 147, 153)), "kiosk"))
     if floor == 1:
-        items.append(("main_entrance_kiosk", "Kiosk between the two main entrance doors", ("box", (75.5, 78.5, 8.5, 11.5)), "kiosk"))
         items.append(("bank", "Bank: first store east of the main entrance", ("box", (84, 96, 18, 27)), "shop"))
     # the escalators' landings (scripts/blockout/escalators.mts), 3 m deep, at both ends of floors 2 and 3 (each pair
     # is a cross, so every floor has an escalator end at both ends). Floor 2's are under floor 3's, so all are halls.
@@ -467,6 +473,13 @@ def render(floor, items, doors):
             cx_, cy_ = T((v[0] + v[1]) / 2, (v[2] + v[3]) / 2)
             dr.text((cx_ - 14, cy_ - 14), "kiosk", fill=(150, 100, 0), font=fs)
             dr.text((cx_ - 12, cy_), "spot", fill=(150, 100, 0), font=fs)
+    if floor == 1:
+        # the entrance kiosk (a kit piece, not a plan block): a square corner-on to the diagonal between the doors
+        import math
+        (cx, cy), a, h = ENTRANCE_KIOSK["c"], math.radians(ENTRANCE_KIOSK["rot"]), ENTRANCE_KIOSK["half"]
+        u, w = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+        sq = [(cx + (su * u[0] + sw * w[0]) * h, cy + (su * u[1] + sw * w[1]) * h) for su, sw in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+        dr.polygon([T(*q) for q in sq], fill=COLORS["kiosk"], outline="black")
     for i, l, (t, v), k in items:
         if t != "box":
             continue
@@ -477,6 +490,8 @@ def render(floor, items, doors):
             txt = "narrow hall"
         if i == "fc_stairs":
             txt = "stairs"
+        if floor == 1 and i == "walkin_kiosk":
+            txt = "kiosks"
         if floor > 1 and i.startswith("south_shop_"):
             txt = "kiosk" if floor == 2 else "machines"
         if txt:

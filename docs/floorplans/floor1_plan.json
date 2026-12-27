@@ -70,6 +70,18 @@
      4
     ],
     [
+     75.46,
+     8.15
+    ],
+    [
+     78.85,
+     8.46
+    ],
+    [
+     78.54,
+     11.85
+    ],
+    [
      82,
      16
     ],
@@ -694,12 +706,12 @@
   },
   {
    "id": "walkin_kiosk",
-   "label": "Walk-in kiosk (island in the lobby / food court)",
+   "label": "Open floor where the walk-in kiosk block stood (glass kiosks on it are kit pieces)",
    "x0": 66,
    "x1": 75,
    "y0": 15,
    "y1": 21,
-   "kind": "shop"
+   "kind": "hall"
   },
   {
    "id": "west_side_south",
@@ -744,15 +756,6 @@
    "x1": 36,
    "y0": 147,
    "y1": 153,
-   "kind": "kiosk"
-  },
-  {
-   "id": "main_entrance_kiosk",
-   "label": "Kiosk between the two main entrance doors",
-   "x0": 75.5,
-   "x1": 78.5,
-   "y0": 8.5,
-   "y1": 11.5,
    "kind": "kiosk"
   },
   {

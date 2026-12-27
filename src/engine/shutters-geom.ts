@@ -29,8 +29,37 @@ export interface ShutterRun {
 // Floor 1: the entrance lobby's glass front, (57, 1) to the bank's corner (84, 18), with the main doors on the diagonal.
 // Floors 2 and 3: the food court's edge onto the balcony (the same line), to the south-east corner's restaurant at Q.
 const SOUTH: P[] = [[57, 1], [66, 0.5], [72, 4]];
+const DIAG: [P, P] = [[72, 4], [82, 16]];
+/** The main doors' bays (m along the diagonal, centred on each door): SHUTTER.door. */
+const DOOR_BAY = 3.0;
+const sub = (p: P, q: P): P => [p[0] - q[0], p[1] - q[1]];
+const len = (v: P) => Math.hypot(v[0], v[1]);
+const lerp = (p: P, q: P, t: number): P => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+
+/**
+ * The kiosk between the two main doors (photo entrance_kiosk-and-folding-glass-wall; the multitienda, props.json): a
+ * square set corner-on to the diagonal front, its two side corners on the line where the doors' bays end (the folded
+ * glass of each door stacks against it), half of it in the lobby and half out past the line. The shutters run round
+ * its two street-side faces (the apex `out`), so the doors' bays keep their place. `rot` is its pieces.mts facing
+ * (local +x, degrees, 0 east, 90 north): one of the two faces toward the lobby.
+ */
+export const ENTRANCE_KIOSK = (() => {
+  const [a, b] = DIAG;
+  const L = len(sub(b, a));
+  const d: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  const along = (m: { x: number; y: number }) => (m.x - a[0]) * d[0] + (m.y - a[1]) * d[1];
+  const [t0, t1] = [along(MAIN_DOORS[0]) + DOOR_BAY / 2, along(MAIN_DOORS[1]) - DOOR_BAY / 2];
+  const sw = lerp(a, b, t0 / L);
+  const ne = lerp(a, b, t1 / L);
+  const half = (t1 - t0) / 2;
+  const c = lerp(a, b, (t0 + t1) / 2 / L);
+  const out: P = [c[0] + d[1] * half, c[1] - d[0] * half]; // the right of a -> b: the street
+  const deg = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
+  return { sw, out, ne, x: c[0], y: c[1], rot: deg + 45, leg: half * Math.SQRT2 };
+})();
+
 export const SHUTTER_RUNS: ShutterRun[] = [
-  { fi: 0, pts: [...SOUTH, [82, 16], [84, 18]], ceil: 3.5, head: 2.9, ends: [[0, 1], [0, 1]] },
+  { fi: 0, pts: [...SOUTH, ENTRANCE_KIOSK.sw, ENTRANCE_KIOSK.out, ENTRANCE_KIOSK.ne, DIAG[1], [84, 18]], ceil: 3.5, head: 2.9, ends: [[0, 1], [0, 1]] },
   // (the corner's restaurant face runs from Q at the diagonal's angle: docs/floorplans/build_floorplans.py, SE_CORNER)
   ...[1, 2].map((fi): ShutterRun => ({ fi, pts: [...SOUTH, [78.71, 12.05], [81.12, 10.04]], ceil: 4.2, head: 3.3, ends: [[0, 1], [0.64, 0.7682]] })),
 ];
@@ -45,7 +74,7 @@ export const SHUTTER = {
   /** Widest bay between two posts. */
   maxBay: 4.8,
   /** The main doors' bays (m along the diagonal, centred on each door). */
-  door: 3.0,
+  door: DOOR_BAY,
   /** A slat's height (the corrugation's period; two staggered rows of holes in each). */
   slat: 0.1,
 };
@@ -61,9 +90,6 @@ export interface ShutterBay {
   door?: number;
 }
 
-const sub = (p: P, q: P): P => [p[0] - q[0], p[1] - q[1]];
-const len = (v: P) => Math.hypot(v[0], v[1]);
-const lerp = (p: P, q: P, t: number): P => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
 
 /** The bays of every run: each side of a run split evenly into bays of at most `maxBay`, except where a main door
  *  stands on it, which gets a bay of its own centred on the door. */
@@ -77,7 +103,7 @@ export function shutterBays(): ShutterBay[] {
       // the doors on this side (only on floor 1): along-positions of their centres, if they lie on it
       const doors = run.fi === 0
         ? MAIN_DOORS.map((m, i) => ({ i, t: (m.x - a[0]) * d[0] + (m.y - a[1]) * d[1], off: Math.abs((m.x - a[0]) * d[1] - (m.y - a[1]) * d[0]) }))
-            .filter((m) => m.off < 0.05 && m.t > SHUTTER.door / 2 && m.t < L - SHUTTER.door / 2)
+            .filter((m) => m.off < 0.05 && m.t > SHUTTER.door / 2 - 1e-6 && m.t < L - SHUTTER.door / 2 + 1e-6) // (a door's bay ends at the entrance kiosk's corner)
             .sort((p, q) => p.t - q.t)
         : [];
       // the stretches between doors, split evenly

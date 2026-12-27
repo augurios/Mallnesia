@@ -3829,15 +3829,16 @@ function woodKiosk(): Piece {
   return piece;
 }
 
-// The kiosk between the two folding doors of the main entrance (entrance_kiosk-and-folding-glass-wall; docs/floorplans:
-// main_entrance_kiosk, x 75.5 to 78.5, y 8.5 to 11.5, floor 1): a "multitienda" of glass cabinets packed with boxed
-// electronics and toys, its base magenta with a lattice of crossed slats, pink rounded posts at the corners and
-// between the panes, a magenta cornice on top with its sign on two faces. Shut: everything stays behind the glass. An
-// "islands" entry with top 3.0.
+// The kiosk between the two folding doors of the main entrance (entrance_kiosk-and-folding-glass-wall; floor 1): a
+// "multitienda" of glass cabinets packed with boxed electronics and toys, its base magenta with a lattice of crossed
+// slats, pink rounded posts at the corners and between the panes, a magenta cornice on top with its sign on two faces.
+// Shut: everything stays behind the glass. 3.1 m square, set corner-on to the diagonal front between the doors' bays
+// (ENTRANCE_KIOSK in src/engine/shutters-geom.ts: the shutters run round its two street-side faces, 15 cm behind
+// them); an "inWall" place entry facing the lobby with its +x face (the sign is on +x and -z, the two lobby faces).
 function multitienda(): Piece {
-  const H = 1.5;
+  const H = 1.55;
   const top = 3.0;
-  const piece: Piece = { parts: {}, collider: { hx: H, hz: H, h: top }, radius: H * 1.4, front: true, refine: 0.6, farError: 0.05, coarse: {}, island: { sides: [[]], reach: 0 } };
+  const piece: Piece = { parts: {}, collider: { hx: H, hz: H, h: top }, radius: H * 1.4, front: true, refine: 0.6, farError: 0.05, coarse: {} };
   const r = rng(123);
   const baseH = 0.62;
   const cH = 2.55;
@@ -3849,19 +3850,20 @@ function multitienda(): Piece {
     const f = H - 0.02; // this side's face, along local +x
     part(piece, "magenta", at(softBox(f - 0.12, f, 0.012, baseH, -H + 0.08, H - 0.08, SMALL)));
     part(piece, "magenta", at(softBox(f - 0.13, f + 0.03, baseH - 0.06, baseH, -H + 0.06, H - 0.06, { r: 0.015, e: 0.02, steps: 2, corner: 2 }))); // a rounded sill
+    const pane = (2 * H - 0.3) / 3; // three lattice panels a side
     for (let j = 0; j < 3; j++) {
-      const [z0, z1] = [-H + 0.15 + j * 0.92, -H + 0.15 + (j + 1) * 0.92 - 0.08];
+      const [z0, z1] = [-H + 0.15 + j * pane, -H + 0.15 + (j + 1) * pane - 0.08];
       fine(piece, "magenta", at(sweep(rectPath([f, 0.33, (z0 + z1) / 2], [0, 1, 0], [0, 0, 1], 0.22, (z1 - z0) / 2, 0.01, 1), [1, 0, 0], [[0, 0.014], [0.014, 0.01], [0.014, -0.01], [0, -0.014]])));
       fine(piece, "magenta", at(tubePath([[f + 0.008, 0.14, z0 + 0.03], [f + 0.008, 0.52, z1 - 0.03]], 0.014, 0.014, 4, 1)));
       fine(piece, "magenta", at(tubePath([[f + 0.008, 0.52, z0 + 0.03], [f + 0.008, 0.14, z1 - 0.03]], 0.014, 0.014, 4, 1)));
     }
     // the glass above it, pink posts and rails, three shelves of stock behind
     part(piece, "shop_glass", at(softBox(f - 0.09, f - 0.08, baseH, cH - 0.05, -H + 0.12, H - 0.12, { r: 0.002, e: 0.002, steps: 1, corner: 1 })));
-    for (const z of [-0.45, 0.45]) part(piece, "pink_paint", at(lathe(f - 0.07, z, [[0, baseH], [0.035, baseH], [0.035, cH], [0, cH]], 10)));
+    for (const z of [-pane / 2, pane / 2]) part(piece, "pink_paint", at(lathe(f - 0.07, z, [[0, baseH], [0.035, baseH], [0.035, cH], [0, cH]], 10)));
     for (const y of [1.15, 1.6, 2.05]) part(piece, "pink_paint", at(softBox(f - 0.12, f - 0.04, y - 0.025, y + 0.025, -H + 0.12, H - 0.12, { r: 0.02, e: 0.02, steps: 2, corner: 2 })));
     for (const y of [baseH + 0.02, 1.17, 1.62, 2.07]) for (let z = -H + 0.2; z < H - 0.3; ) {
       const w = 0.12 + r() * 0.16;
-      if (r() > 0.12) item(piece, pick(r, BOXES), f - 0.5, f - 0.13, y, y + 0.1 + r() * 0.3, z, Math.min(H - 0.2, z + w - 0.01));
+      if (r() > 0.12) fine(piece, pick(r, BOXES), at(softBox(f - 0.5, f - 0.13, y, y + 0.1 + r() * 0.3, z, Math.min(H - 0.2, z + w - 0.01), STOCK))); // this side's
       z += w;
     }
     // the cornice: magenta, a moulded crown, a pink bead at its foot; the corner post, rounded, pink
@@ -4426,6 +4428,7 @@ export const PIECES: Record<string, () => Piece> = {
   foodcourt_column_tv: () => foodcourtColumn(true),
   column_half: () => wallColumn(Math.PI),
   column_half_hall: () => wallColumn(Math.PI, WC.r, true, 3.5), // under a hall's 3.5 m ceiling (floor 1's entrance lobby)
+  column_hall: () => wallColumn(Math.PI * 2, FC.r, false, 3.5), // a whole round one under a hall's 3.5 m ceiling: floor 1's lobby, under the food court's columns
   column_corner: () => wallColumn(Math.PI + 0.1, 0.35, false), // a square corner: 0.5 m of each wall (R * sqrt 2)
   column_corner_obtuse: () => wallColumn(Math.PI + 0.1, 0.48, false), // the 135 degree corner: 0.52 m of each wall
   cinema_counter_popcorn: () => cinemaCounter("popcorn"),
