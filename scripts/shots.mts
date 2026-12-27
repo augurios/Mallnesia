@@ -56,6 +56,13 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "fcstairs_joint", floor: 2, x: 76.5, y: 25, yaw: 0, pitch: 30, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=25&flash=1&fov=80" },
   { name: "fcstairs_joint_back", floor: 2, x: 73.5, y: 30.5, yaw: 180, pitch: 30, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=25&flash=1&fov=80" },
   { name: "fcstairs_opening_floor3", floor: 3, x: 62, y: 21, yaw: 315, pitch: -18, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=80" },
+  // floor 3's candy and toy coin machines (claw_*, capsule_tower, gumball_stand, coin_changer, rules_banner): the photo's
+  // view from the top of the food court stairs, the west block from the food court, the north rows from the south hall,
+  // and a close look by flashlight
+  { name: "machines_from_stairs", floor: 3, x: 76.5, y: 22.5, yaw: 0, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "machines_west_block", floor: 3, x: 58, y: 32.5, yaw: 25, pitch: -2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "machines_from_hall", floor: 3, x: 64.5, y: 47.5, yaw: 235, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "machines_close_night", floor: 3, x: 72.2, y: 37.6, yaw: 15, pitch: -12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&ambient=2&fov=75" },
   { name: "foodcourt_tables", floor: 2, x: 60, y: 33, yaw: 180, pitch: 4 },
   { name: "foodcourt_tables_floor3", floor: 3, x: 66, y: 22, yaw: 180, pitch: 4 },
   // the food court's restaurants (scripts/kit/restaurants.mts, pieces.mts "the food court's restaurants"), lit up to see them
@@ -127,7 +134,32 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "shops_hall", floor: 1, x: 30, y: 80, yaw: 0, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "shops_hall_night", floor: 1, x: 30, y: 80, yaw: 0, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "lod_shops", floor: 1, x: 30, y: 80, yaw: 0, pitch: 2, extra: "&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
+  // ?sky=holes: the sky magenta, so a hole onto it shows down the whole hall (none may; the south front's shutters
+  // let a little of it through their holes at the far south end, as they should)
+  { name: "holes_f1_north", floor: 1, x: 30, y: 80, yaw: 0, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "holes_f1_south", floor: 1, x: 30, y: 160, yaw: 180, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "holes_f2_north", floor: 2, x: 80.5, y: 40, yaw: 0, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "holes_f2_south", floor: 2, x: 80.5, y: 160, yaw: 180, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "holes_f3_south", floor: 3, x: 80.5, y: 160, yaw: 180, pitch: 1, extra: "&sky=holes&stats=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "shops_close", floor: 1, x: 30.5, y: 86, yaw: 300, pitch: -4, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
+  // the stores (store_* in scripts/kit/pieces.mts): the east hall on floor 2, a unit seen square on, the hall kiosks
+  // under their discs (cross-corridor, a kiosk spot), the wood kiosk by the W2 N elevators, the entrance's multitienda
+  { name: "stores_east_f2", floor: 2, x: 80.5, y: 75, yaw: 0, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
+  { name: "stores_unit", floor: 1, x: 31.2, y: 95, yaw: 270, pitch: -2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=20&fov=80" },
+  { name: "stores_unit_night", floor: 1, x: 31.5, y: 101, yaw: 280, pitch: -6, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
+  // floor 3: the cross corridor's dropped ceiling with its fascia (asked by Augusto, 2026-12-16), and the wall over the
+  // stores where the halls open to the roof
+  { name: "cross_f3", floor: 3, x: 47.5, y: 117, yaw: 270, pitch: 8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "stores_f3_wall", floor: 3, x: 49.5, y: 95, yaw: 60, pitch: 22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "kiosks_cross_f1", floor: 1, x: 52, y: 119, yaw: 265, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14&fov=80" },
+  { name: "kiosk_spot_f2", floor: 2, x: 58, y: 61, yaw: 200, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "wood_kiosk", floor: 1, x: 28.5, y: 141, yaw: 325, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "multitienda", floor: 1, x: 72.5, y: 15, yaw: 225, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "multitienda_close", floor: 1, x: 75.6, y: 12.6, yaw: 210, pitch: -5, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  // the entrance lobby's kiosks and columns, from the photos' places (entrance_from-inside, entrance_concourse-near-entrance)
+  { name: "lobby_to_bank", floor: 1, x: 73, y: 14, yaw: 280, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "lobby_concourse", floor: 1, x: 79, y: 12.5, yaw: 40, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
+  { name: "lobby_from_hall", floor: 1, x: 72, y: 34, yaw: 180, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
   { name: "elevators_a", floor: 1, x: 71.25, y: 47.5, yaw: 0, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14" },
   { name: "elevators_a_night", floor: 1, x: 70, y: 47, yaw: 10, pitch: -2, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
   { name: "elevators_b_night", floor: 2, x: 73, y: 164, yaw: 160, pitch: 0, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=4" },
@@ -177,6 +209,19 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "hidden_counter", floor: 3, x: 63, y: 167.9, yaw: 0, pitch: 0, extra: "&hide=cinema_counter_popcorn&shadow=off&girl=off&watchers=off&guard=off&noise=off&ambient=12" },
   { name: "hidden_look_up", floor: 2, x: 60, y: 10, yaw: 0, pitch: 55, extra: "&hide=1&shadow=off&ambient=30" },
   { name: "hide_table_outside", floor: 2, x: 63.4, y: 5.2, yaw: 0, pitch: -12, extra: "&shadow=off&ambient=30" },
+  // the atrium roofs (scripts/blockout/roof.mts): the glazed pyramids, their hubs and rafters, the white soffit over the
+  // floor 3 halls; lit up to see them, then at night. The first ones are the photos' views (atrium_* in reference/photos)
+  { name: "roof_a_up", floor: 1, x: 64.5, y: 66, yaw: 0, pitch: 62, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_b_from_se", floor: 1, x: 75, y: 126, yaw: 40, pitch: 48, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_b_hub", floor: 2, x: 66, y: 139, yaw: 0, pitch: 80, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=45" },
+  { name: "roof_a_hub", floor: 1, x: 64.5, y: 74, yaw: 0, pitch: 82, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=35" },
+  { name: "roof_f3_edge", floor: 3, x: 49.5, y: 128, yaw: 300, pitch: 24, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_f3_soffit", floor: 3, x: 82, y: 90, yaw: 90, pitch: 30, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_f3_cross", floor: 3, x: 48, y: 114, yaw: 290, pitch: 22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_a_tower", floor: 2, x: 64.5, y: 80, yaw: 180, pitch: 32, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=80" },
+  { name: "roof_a_night", floor: 1, x: 64.5, y: 66, yaw: 0, pitch: 62, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&fov=80" },
+  { name: "roof_b_night", floor: 1, x: 75, y: 126, yaw: 40, pitch: 48, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&fov=80" },
+  { name: "roof_holes", floor: 3, x: 48, y: 100, yaw: 290, pitch: 35, extra: "&sky=holes&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=12&fov=90" },
   // the guard of the opening, 7 m ahead of the start (?guard=now plays it from wherever the game starts)
   { name: "guard_opening", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&guard=now&shadow=off&ambient=2" },
   { name: "guard_opening_lit", floor: 1, x: 72, y: 28, yaw: 0, pitch: 0, extra: "&guard=now&shadow=off&ambient=25" },
@@ -259,6 +304,23 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   // hall, held (?exit=main puts the player there with the note read)
   { name: "garage_gate_shut", floor: 1, x: 76, y: 2.2, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=3" },
   { name: "garage_gate_open", floor: 1, x: 76, y: 2.2, yaw: 270, pitch: 0, extra: "&area=garage&garagestage=2&shadow=off&guard=off&noise=off&ambient=3" },
+  // the south front closed for the night (perforated roll-down shutters): the main entrance from the lobby, up close and
+  // its ceiling; the balcony on floor 2 from the food court, along it, and its ceiling
+  { name: "south_entrance_lobby", floor: 1, x: 66, y: 22, yaw: 215, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "south_entrance_close", floor: 1, x: 72.2, y: 10.2, yaw: 222, pitch: 8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "south_entrance_ceiling", floor: 1, x: 72.2, y: 10.2, yaw: 222, pitch: 40, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "south_entrance_night", floor: 1, x: 66, y: 22, yaw: 215, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off" },
+  { name: "south_balcony_from_fc", floor: 2, x: 64, y: 10, yaw: 185, pitch: 8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "south_balcony_along", floor: 2, x: 59, y: -1, yaw: 265, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "south_balcony_ceiling", floor: 2, x: 63, y: 0, yaw: 185, pitch: 40, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "south_balcony_night", floor: 2, x: 64, y: 10, yaw: 185, pitch: 8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off" },
+  { name: "south_entrance_door_night", floor: 1, x: 72.5, y: 9.5, yaw: 225, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off" },
+  { name: "south_curtain_macro", floor: 1, x: 70.9, y: 3.6, yaw: 210, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&fov=60" },
+  { name: "south_curtain_foot", floor: 1, x: 70.6, y: 4.2, yaw: 210, pitch: -40, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&fov=70" },
+  { name: "south_doors_open", floor: 1, x: 70, y: 14, yaw: 215, pitch: 4, extra: "&shutters=open&forcerun=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off" },
+  // the run's west end, where it meets the west block: floor 1 and floor 3 (its half column)
+  { name: "south_west_end", floor: 1, x: 60, y: 5, yaw: 143, pitch: 5, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
+  { name: "south_west_end_floor3", floor: 3, x: 60, y: 5, yaw: 143, pitch: 5, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },
   { name: "main_doors_far", floor: 1, x: 81, y: 120, yaw: 180, pitch: 0, extra: "&exit=main&forcerun=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "main_doors_idle", floor: 1, x: 80, y: 30, yaw: 180, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   // the office level (?area=offices; x, y in office coordinates): the arrival corridor, and the light well east of it,

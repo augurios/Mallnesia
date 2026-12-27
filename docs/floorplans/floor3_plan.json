@@ -511,12 +511,12 @@
   },
   {
    "id": "south_shop_1",
-   "label": "Candy / toy coin machines",
+   "label": "Candy / toy coin machines (open floor; the machines are kit pieces)",
    "x0": 51,
    "x1": 60,
    "y0": 36,
    "y1": 45,
-   "kind": "machines"
+   "kind": "hall"
   },
   {
    "id": "south_pass_1",
@@ -529,12 +529,12 @@
   },
   {
    "id": "south_shop_3",
-   "label": "Candy / toy coin machines",
+   "label": "Candy / toy coin machines (open floor; the machines are kit pieces)",
    "x0": 69,
    "x1": 78,
    "y0": 36,
    "y1": 45,
-   "kind": "machines"
+   "kind": "hall"
   },
   {
    "id": "b_elevators",

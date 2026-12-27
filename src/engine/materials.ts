@@ -27,6 +27,8 @@ const KINDS: Record<string, Kind> = {
   walls: "plaster",
   wall_orange: "plaster", // the cinema's walls, painted orange
   slab: "plaster",
+  soffit: "plaster", // the sloped soffit under the atrium roofs (scripts/blockout/roof.mts)
+  roof: "painted", // the roofs' painted steel
   falsewall: "plaster", // the false wall into the office level (false-wall.ts): it must read as any other wall
   doors: "plaster", // the same pattern as the walls: a closed secret door has to vanish into them
   stairs: "stair",
@@ -106,6 +108,48 @@ const KINDS: Record<string, Kind> = {
   partition: "painted",
   mirror: "mirror",
   caution: "molded",
+  // the stores and the hall kiosks (scripts/kit/pieces.mts): tiled floors, painted drywall and ceilings, varnished
+  // wood, painted fronts, brass, fabric
+  store_floor: "glazed",
+  store_wall: "plaster",
+  store_ceil: "plaster",
+  store_door: "painted",
+  wood_dark: "molded",
+  wood_light: "molded",
+  frosted: "molded",
+  red_paint: "painted",
+  cream: "plaster",
+  magenta: "painted",
+  pink_paint: "painted",
+  gold: "brushed",
+  velvet: "darkplastic",
+  neon_off: "molded",
+  sheet_white: "molded",
+  sheet_blue: "molded",
+  leather_brown: "molded",
+  leather_black: "darkplastic",
+  cloth_blue: "molded",
+  cloth_pink: "molded",
+  cloth_white: "molded",
+  cloth_black: "darkplastic",
+  cloth_khaki: "molded",
+  cloth_red: "molded",
+  cloth_green: "molded",
+  cloth_sky: "molded",
+  cloth_yellow: "molded",
+  // floor 3's coin machines: molded cabinets, the changer's paint, LED diffusers, glossy candy
+  arcade_pink: "molded",
+  arcade_white: "molded",
+  arcade_purple: "molded",
+  arcade_red: "painted",
+  led_strip: "molded",
+  candy_white: "molded",
+  candy_red: "molded",
+  candy_orange: "molded",
+  candy_yellow: "molded",
+  candy_green: "molded",
+  candy_blue: "molded",
+  candy_purple: "molded",
 };
 
 // Baked ambient occlusion (scripts/blockout/ao.mts): one pixel per 0.5 m plan cell, the floors stacked, 255 = open.
@@ -691,6 +735,20 @@ function unpatch(material: THREE.Material) {
   m.onBeforeCompile = () => {};
   m.customProgramCacheKey = () => "plain";
   m.needsUpdate = true;
+}
+
+/**
+ * The outside glass (the blockout's "glass": the street doors, the food court's windows) turns opaque in the fog: the
+ * fog darkens its colour, and here its alpha rises with the same factor, so from past the fog a window is the fog's
+ * colour like the walls round it. Without this the sky (unfogged, behind everything) shows through it at full
+ * strength from any distance, and a far window reads as a hole in the mall onto the night.
+ */
+export function fogGlass(material: THREE.Material) {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <fog_fragment>", "#include <fog_fragment>\n#ifdef USE_FOG\ngl_FragColor.a = mix(gl_FragColor.a, 1.0, fogFactor);\n#endif");
+  };
+  material.customProgramCacheKey = () => "fogglass";
+  material.needsUpdate = true;
 }
 
 /**

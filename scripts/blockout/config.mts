@@ -15,7 +15,6 @@ export const FOODCOURT_CEIL_H = 4.2;
  *  0.45 m stage (src/engine/stage.ts) and would otherwise reach the ceiling. */
 export const HIGH_CEIL: Record<string, number> = { foodcourt: FOODCOURT_CEIL_H, cinema_lobby: 4.2, cinema_hall: 4.2 };
 export const ceilFor = (kind: string) => HIGH_CEIL[kind] ?? CEIL_H;
-export const ROOF_Y = 20;
 export const RAIL_H = 1.1;
 // Meshes the player collides with (walls, glass, rails, stairs and their steel and columns). Keep in sync with src/engine/runtime.ts.
 export const COLLIDERS = ["walls", "wall_orange", "bath_tile", "glass", "rails", "stairs", "elev", "column", "steel", "planter", "barrier", "esc_clad", "stair_band"];
@@ -24,7 +23,9 @@ export type Box = { id: string; kind: string; x0: number; x1: number; y0: number
 export type Poly = { id: string; kind: string; points: [number, number][] };
 export type Plan = { boxes: Box[]; polygons: Poly[] };
 
-export const WALKABLE = new Set(["hall", "office", "foodcourt", "balcony", "bath", "restroom", "secret", "garage", "cinema_lobby", "cinema_hall", "restaurant_open", "bridge"]);
+// Not "balcony": the food court's balcony (floors 2 and 3) is outside, behind the south front's shutters (closed at night,
+// src/engine/shutters-geom.ts), and so not built.
+export const WALKABLE = new Set(["hall", "office", "foodcourt", "bath", "restroom", "secret", "garage", "cinema_lobby", "cinema_hall", "restaurant_open", "bridge"]);
 export const SOLID = new Set([
   "shop", "restaurant", "cinema", "kiosk", "elevator", "escalator", "intermittent", "machines", "stairs", "wall",
 ]);

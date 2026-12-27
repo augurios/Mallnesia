@@ -1,5 +1,6 @@
 // Builds the kit piece files and the placement list the game reads.
-// Run: npm run props   (writes public/models/kit/<piece>.glb and public/models/props.json)
+// Run: npm run props   (writes public/models/kit/<piece>.glb and public/models/props.json; ONLY=a,b rebuilds just
+// those pieces' files, for working on them)
 //
 // Each piece file holds the piece (one node per material), its far version (the same materials, nodes named
 // "<material>_far", see scripts/kit/lod.mts) and a "collider" node. src/engine/props.ts picks near or far per
@@ -19,7 +20,7 @@ import { stageLift } from "../src/engine/stage.ts";
 import { floors, plans, at, kindAt, inPoly } from "./blockout/grid.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { isZone } from "./blockout/towers.mts";
-import { type Fronts, type Island, type Run, type Extra, FRONTS, ISLANDS, DOORS, frontRuns, runEdge, runBays, bayOverDoor, extraFace, extraEdges, extraBays } from "./blockout/fronts.mts";
+import { type Fronts, type Island, type Extra, FRONTS, ISLANDS, DOORS, frontRuns, frontLayout, runEdge, runBays, extraFace, extraEdges, extraBays } from "./blockout/fronts.mts";
 import { overOpening, underOpening } from "./blockout/fcstair.mts";
 import { makeMaterial } from "./blockout/write.mts";
 import { Geo, addTo, boxGeo } from "./blockout/geo.mts";
@@ -50,9 +51,18 @@ paintGrid(); // the grid the mall is built from, before anything is placed
 mkdirSync(KIT_DIR, { recursive: true });
 await MeshoptEncoder.ready;
 const pieces = Object.fromEntries(Object.entries(PIECES).map(([name, make]) => [name, make()]));
-const onlyPieces = process.env.ONLY?.split(","); // ONLY=car_sedan,car_van rewrites just those kit files (the placement is written as always)
+// A piece that closes an opening in the blockout's walls (a store's room, a shop front) is drawn as far as the fog:
+// culled nearer, it leaves a hole onto the night sky (the sky is not fogged).
+for (const [name, p] of Object.entries(pieces))
+  if ((p.closes || p.front) && p.draw !== undefined)
+    throw new Error(`${name}: it closes an opening in a wall (closes/front), so it may not have a draw limit (draw: ${p.draw})`);
+// What the game draws even past the fog (props.ts): what closes an opening, and an island with the sides round it.
+const closing = new Set(Object.entries(pieces).flatMap(([name, p]) => (p.closes || p.island ? [name, ...(p.island?.sides.flat() ?? [])] : [])));
+for (const name of closing) if (pieces[name]?.draw !== undefined) throw new Error(`${name}: it closes an opening in a wall, so it may not have a draw limit`);
+// ONLY=a,b writes only those pieces' files (the rest are left as they are on disk); placement still covers every piece
+const only = process.env.ONLY?.split(","); // ONLY=car_sedan,car_van rewrites just those kit files (the placement is written as always)
 for (const [name, piece] of Object.entries(pieces)) {
-  if (onlyPieces && !onlyPieces.includes(name)) continue;
+  if (only && !only.includes(name)) continue;
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene(name);
@@ -269,6 +279,24 @@ function placeFronts(rule: Fronts) {
     }
     let dealt = 0;
     choose = () => deck[dealt++] ?? rule.pieces[rule.pieces.length - 1];
+  } else if (rule.cycle) {
+    // shuffled, dealt, shuffled again when they run out; never the same piece twice in a row
+    const deck: string[] = [];
+    let last = "";
+    choose = () => {
+      if (!deck.length) {
+        deck.push(...rule.pieces);
+        for (let k = deck.length - 1; k > 0; k--) {
+          const j = Math.floor(next() * (k + 1));
+          [deck[k], deck[j]] = [deck[j], deck[k]];
+        }
+        if (deck[deck.length - 1] === last) [deck[0], deck[deck.length - 1]] = [deck[deck.length - 1], deck[0]];
+      }
+      let card = deck.pop()!;
+      if (card === last && deck.length) [card, deck[deck.length - 1]] = [deck[deck.length - 1], card];
+      last = card;
+      return card;
+    };
   } else
     choose = () => {
       const pick = next();
@@ -278,7 +306,7 @@ function placeFronts(rule: Fronts) {
     };
   // runs of wall along the line between a hall column (walls facing east or west) or row and the shop beside it
   for (const e of rule.extra ?? []) if (rule.floors.includes(e.floor)) for (const b of extraBays(e, width)) extraBay(b, choose);
-  for (const floor of rule.floors) for (const run of frontRuns(floors[floor - 1], rule)) bays(floor, rule, run, width, choose);
+  for (const floor of rule.floors) bays(floor, rule, width, choose);
 }
 
 /** An inset bay on a face off the grid (the food court's diagonal corner): the unit turned to face the open floor, its
@@ -301,10 +329,15 @@ function extraBay(e: Extra, choose: () => string) {
 }
 
 /** The bays along one run of shop wall (scripts/blockout/fronts.mts lays them out, so the blockout opens the same ones). */
-function bays(floor: number, rule: Fronts, run: Run, width: number, choose: () => string) {
-  const { dx, dy, line } = run;
-  const edge = runEdge(run); // the wall's plane
-  for (const [a0, a1] of runBays(run, rule, width)) {
+function bays(floor: number, rule: Fronts, width: number, choose: () => string) {
+  for (const { run, a0, a1, drop } of frontLayout(floor, floors[floor - 1], rule, width)) {
+    const { dx, dy, line } = run;
+    const edge = runEdge(run); // the wall's plane
+    if (drop && drop !== "over a secret door") {
+      const tally = (counts[`${rule.pieces[0]} (rule) floor ${floor}`] ??= { placed: 0, dropped: {} });
+      tally.dropped[drop] = (tally.dropped[drop] ?? 0) + 1;
+      continue;
+    }
     const name = choose();
     const piece = pieces[name];
     // the bay's centre line half a bay depth in front of the wall, or behind it for an inset rule (its face on the wall's line)
@@ -313,7 +346,7 @@ function bays(floor: number, rule: Fronts, run: Run, width: number, choose: () =
     const across = edge - out * (dx || dy) * (piece.collider.hx + (rule.inset ? 0 : 0.005));
     const [x, y] = dx ? [across, (a0 + a1) / 2] : [(a0 + a1) / 2, across];
     const tally = (counts[`${name} floor ${floor}`] ??= { placed: 0, dropped: {} });
-    if (bayOverDoor(floor, run, a0, a1)) {
+    if (drop) {
       tally.dropped["over a secret door"] = (tally.dropped["over a secret door"] ?? 0) + 1;
       continue;
     }
@@ -405,7 +438,7 @@ for (const rule of data.scatter) {
 
 writeFileSync(
   `${OUT_DIR}/props.json`,
-  JSON.stringify({ note: "Generated by scripts/build-props.mts from docs/floorplans/props.json. Per piece: flat [x, y, z, yaw] groups; y is the floor's height, z = -plan y.", pieces: Object.fromEntries(Object.keys(pieces).map((n) => [n, `./models/kit/${n}.glb`])), instances }),
+  JSON.stringify({ note: "Generated by scripts/build-props.mts from docs/floorplans/props.json. Per piece: flat [x, y, z, yaw] groups; y is the floor's height, z = -plan y.", pieces: Object.fromEntries(Object.keys(pieces).map((n) => [n, `./models/kit/${n}.glb`])), instances, lod: Object.fromEntries(Object.entries(pieces).flatMap(([n, p]) => (p.lod ? [[n, p.lod]] : []))), draw: Object.fromEntries(Object.entries(pieces).flatMap(([n, p]) => (p.draw ? [[n, p.draw]] : []))), closes: [...closing] }),
 );
 for (const [what, t] of Object.entries(counts)) {
   const dropped = Object.entries(t.dropped).map(([why, n]) => `${n} ${why}`).join(", ");

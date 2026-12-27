@@ -12,6 +12,14 @@ export interface PropsManifest {
   pieces: Record<string, string>;
   /** Per piece: flat groups of [x, y, z, yaw]. */
   instances: Record<string, number[]>;
+  /** Per piece, optional: its share of the LOD distance (a store's fit-out goes far at half of it). Default 1. */
+  lod?: Record<string, number>;
+  /** Per piece, optional: how far it is drawn at most, meters (a store's fit-out, unseen in the dark past 20 m).
+   *  The fog's distance still applies when it is nearer. */
+  draw?: Record<string, number>;
+  /** Pieces drawn even past the fog: they close an opening the blockout leaves in a wall (a store's room, a
+   *  restaurant's shell, an island), and the sky behind it is not fogged, so culled they would show it. */
+  closes?: string[];
 }
 
 export interface Props {
@@ -47,6 +55,12 @@ interface Bucket {
   far: Level | null;
   /** Last level per instance: 0 near, 1 far (for the hysteresis). */
   wasFar: Uint8Array;
+  /** The piece's share of the LOD distance. */
+  lodScale: number;
+  /** The furthest it is drawn (meters), before the fog's distance. */
+  drawMax: number;
+  /** Drawn past the fog too (see PropsManifest.closes): only the view culls it. */
+  closes: boolean;
 }
 
 /**
@@ -138,6 +152,9 @@ export async function buildProps(manifest: PropsManifest, loadPiece: (url: strin
       near: level(near, name, matrices, true),
       far: far.length ? level(far, name, matrices, false) : null,
       wasFar: new Uint8Array(matrices.length),
+      lodScale: manifest.lod?.[name] ?? 1,
+      drawMax: manifest.draw?.[name] ?? Infinity,
+      closes: manifest.closes?.includes(name) ?? false,
     });
     for (const mesh of solid)
       for (const mx of matrices) colliders.push(worldCollider(mesh.geometry, mx));
@@ -171,8 +188,8 @@ export async function buildProps(manifest: PropsManifest, loadPiece: (url: strin
       if (b.far) b.far.count = 0;
       for (let k = 0; k < b.matrices.length; k++) {
         const d = eye.distanceTo(b.centers[k]);
-        if (d - b.radius > drawDistance || !frustum.intersectsSphere(bound.set(b.centers[k], b.radius))) continue;
-        const isFar = b.far !== null && d > lodDistance + (b.wasFar[k] ? 0 : LOD_HYSTERESIS);
+        if ((!b.closes && d - b.radius > Math.min(drawDistance, b.drawMax)) || !frustum.intersectsSphere(bound.set(b.centers[k], b.radius))) continue;
+        const isFar = b.far !== null && d > lodDistance * b.lodScale + (b.wasFar[k] ? 0 : LOD_HYSTERESIS);
         b.wasFar[k] = isFar ? 1 : 0;
         put(isFar ? b.far! : b.near, k, b.matrices[k]);
       }

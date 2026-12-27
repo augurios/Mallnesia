@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { PLANS, CELL, NX, NY, type Plan, WALKABLE, SOLID, EMPTY, WALK, SOLIDC, HOLE } from "./config.mts";
+import { shutterDepth } from "../../src/engine/shutters-geom.ts";
 
 export function inPoly(x: number, y: number, pts: [number, number][]): boolean {
   let inside = false;
@@ -15,6 +16,9 @@ export interface Floor {
   cls: Uint8Array;
   kind: string[]; // kind per cell, for materials and storefront glass
 }
+
+/** How far inside the shutter line the walkable grid stops (m). */
+export const SHUTTER_CLEAR = 0.3;
 
 export function rasterize(plan: Plan, floor: number): Floor {
   const cls = new Uint8Array(NX * NY);
@@ -45,6 +49,18 @@ export function rasterize(plan: Plan, floor: number): Floor {
     const j1 = Math.round(b.y1 / CELL);
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) paint(j * NX + i, b.kind);
   }
+  // The south front's shutters (src/engine/shutters-geom.ts) stand on the real outline, not on the grid: the floor stops
+  // 0.3 m short of them, so the grid's stair-stepped edge stays behind the line (the blockout fills the floor and the
+  // ceiling up to it, scripts/blockout/shutters.mts) and nothing is placed in the curtains or under the bulkhead.
+  for (let j = 0; j < NY; j++)
+    for (let i = 0; i < NX; i++) {
+      if (cls[j * NX + i] !== WALK) continue;
+      const s = shutterDepth(floor - 1, (i + 0.5) * CELL, (j + 0.5) * CELL);
+      if (s !== null && s < SHUTTER_CLEAR && s > -3) {
+        cls[j * NX + i] = EMPTY;
+        kind[j * NX + i] = "";
+      }
+    }
   return { cls, kind };
 }
 

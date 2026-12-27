@@ -27,7 +27,13 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   ceilings: { color: hex("#9a9890"), rough: 0.9, double: true },
   ceiling_smooth: { color: hex("#a8a397"), rough: 0.9, double: true }, // the food courts: smooth painted ceiling
   slab: { color: hex("#a8a59c"), rough: 0.92 }, // the edge band of a floor structure, plaster like the walls
-  roof: { color: hex("#797872"), rough: 0.8 }, // painted steel truss
+  // the atrium roofs (scripts/blockout/roof.mts; photos atrium_roof-truss-ceiling, atrium_upper-floors-from-center-*)
+  roof: { color: hex("#9a9b97"), rough: 0.6 }, // the light grey painted steel: rafters, purlins, glazing bars, the hub, the eave trusses
+  roof_plate: { color: hex("#9a9b97"), rough: 0.6, double: true }, // the scalloped plates between the rafters at the hub (thin)
+  // the glazing's grey translucent panels, with the night sky's faint city glow coming through them
+  roof_glass: { color: hex("#6f7779"), rough: 0.5, glow: [0.022, 0.025, 0.035] },
+  soffit: { color: hex("#a8a59c"), rough: 0.92 }, // the white plaster soffit sloping up from the floor 3 halls to the glazing
+  lamp_trim: { color: hex("#3a3a3c"), rough: 0.6 }, // the slot lights' recessed trim
   walls: { color: hex("#a8a59c"), rough: 0.92 },
   falsewall: { color: hex("#a8a59c"), rough: 0.92 }, // the false wall into the office level: the walls' plaster, but no collider (src/engine/false-wall.ts)
   wall_orange: { color: hex("#c4561c"), rough: 0.85 }, // the cinema's concourse and hallways: painted the stand's orange (cin_orange) // near-white plaster, slightly warm
@@ -130,5 +136,48 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   partition: { color: hex("#7b8d90"), rough: 0.5 }, // the stalls and urinal screens: grey-teal powder coat
   mirror: { color: hex("#14171a"), rough: 0.04 }, // a mirror at night: dark, with the flashlight's glint in it
   caution: { color: hex("#d6a61a"), rough: 0.35 }, // the wet-floor sign's yellow plastic
-  floor_ramp: { color: [1, 1, 1, 0], rough: 1, blend: true }, // the smooth ground over the steps: never drawn (the runtime hides it)
+  floor_ramp: { color: [1, 1, 1, 0], rough: 1, blend: true },
+  // the stores (store_* in scripts/kit/pieces.mts, scripts/kit/stores.mts) and the hall kiosks
+  store_floor: { color: hex("#b7b1a5"), rough: 0.3 }, // the units' own floor tiles
+  store_wall: { color: hex("#b9b5ac"), rough: 0.85 }, // painted drywall: partitions, back walls
+  store_ceil: { color: hex("#aeaaa1"), rough: 0.9 }, // the suspended ceiling's tiles
+  store_door: { color: hex("#8e8b84"), rough: 0.6 }, // the staff doors' painted leaves
+  wood_dark: { color: hex("#3b2418"), rough: 0.35 }, // varnished mahogany: the 90s fronts, the wood kiosk
+  wood_light: { color: hex("#a07a4c"), rough: 0.45 }, // light oak shelving and tables
+  frosted: { color: hex("#cfcdc6"), rough: 0.5 }, // the empty units' frosted panels
+  red_paint: { color: hex("#a8261e"), rough: 0.45 }, // their red painted posts and plinth (hall_storefronts photo)
+  cream: { color: hex("#cbbf9f"), rough: 0.6 }, // the wood kiosk's cornice
+  magenta: { color: hex("#a8205e"), rough: 0.4 }, // the entrance kiosk's base and cornice
+  pink_paint: { color: hex("#e3b8c9"), rough: 0.4 }, // and its posts and rails
+  gold: { color: hex("#a5833d"), rough: 0.3 }, // brass hardware, gilt, jewellery
+  velvet: { color: hex("#2a1830"), rough: 0.95 }, // the jewellers' trays and busts
+  neon_off: { color: hex("#8f8490"), rough: 0.2 }, // neon tubes, off
+  sheet_white: { color: hex("#bdb8ad"), rough: 0.95, double: true }, // the sheets over a kiosk shut for the night
+  sheet_blue: { color: hex("#3c5677"), rough: 0.95, double: true },
+  leather_brown: { color: hex("#5a3622"), rough: 0.5 },
+  leather_black: { color: hex("#1c1a1b"), rough: 0.45 },
+  // clothes and plush (dull fabric)
+  cloth_blue: { color: hex("#34507a"), rough: 0.95 },
+  cloth_pink: { color: hex("#c98398"), rough: 0.95 },
+  cloth_white: { color: hex("#c9c6bd"), rough: 0.95 },
+  cloth_black: { color: hex("#1f1e21"), rough: 0.95 },
+  cloth_khaki: { color: hex("#8f7e5e"), rough: 0.95 },
+  cloth_red: { color: hex("#8e2a2a"), rough: 0.95 },
+  cloth_green: { color: hex("#3f5d3a"), rough: 0.95 },
+  cloth_sky: { color: hex("#8fb3cf"), rough: 0.95 },
+  cloth_yellow: { color: hex("#d4b452"), rough: 0.95 }, // the smooth ground over the steps: never drawn (the runtime hides it)
+  // floor 3's candy and toy coin machines (claw_*, claw_double, capsule_tower, gumball_stand, coin_changer in
+  // scripts/kit/pieces.mts): molded and painted cabinets, as in the photo stairs_southern-to-foodcourt
+  arcade_pink: { color: hex("#d4569a"), rough: 0.35 },
+  arcade_white: { color: hex("#d8d5ce"), rough: 0.35 },
+  arcade_purple: { color: hex("#5e2f8e"), rough: 0.35 },
+  arcade_red: { color: hex("#b8222a"), rough: 0.4 }, // the coin changer and the globe machines' cast bodies
+  led_strip: { color: hex("#b9b3c2"), rough: 0.25 }, // the cabinets' edge LED strips, off: a milky diffuser
+  candy_white: { color: hex("#dcd6c8"), rough: 0.3 }, // glossy candy and capsule halves
+  candy_red: { color: hex("#c2232a"), rough: 0.3 },
+  candy_orange: { color: hex("#e0761c"), rough: 0.3 },
+  candy_yellow: { color: hex("#e3c02a"), rough: 0.3 },
+  candy_green: { color: hex("#3d9a3c"), rough: 0.3 },
+  candy_blue: { color: hex("#2a6ec4"), rough: 0.3 },
+  candy_purple: { color: hex("#7a3ab0"), rough: 0.3 },
 };

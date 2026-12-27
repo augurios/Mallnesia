@@ -1,4 +1,4 @@
-import { CELL, NX, NY, FLOOR_H, CEIL_H, ceilFor, ROOF_Y, RAIL_H, EMPTY, WALK, HOLE, SOLIDC } from "./config.mts";
+import { CELL, NX, NY, FLOOR_H, CEIL_H, ceilFor, RAIL_H, EMPTY, WALK, HOLE, SOLIDC } from "./config.mts";
 import { type Floor, floors, at, kindAt, outsideMask } from "./grid.mts";
 import { flatRun } from "./geo.mts";
 import { type Dir, type Edge, wallRuns } from "./walls.mts";
@@ -8,6 +8,14 @@ import { inWell, WELL_FI } from "./fcstair.mts";
 import { openEdges } from "./fronts.mts";
 import { FALSE_WALL } from "../../src/engine/false-wall.ts";
 import { EL, CAR, SHAFTS, SHAFT_HOLE, SHAFT_WALLS } from "../../src/engine/elevators-geom.ts";
+import { shutterDepth } from "../../src/engine/shutters-geom.ts";
+
+/** Whether the edge of cell (i, j) toward (i + di, j + dj) lies along the south front's shutter line (just inside it,
+ *  where the grid stops short of it: grid.mts). */
+const behindShutters = (fi: number, i: number, j: number, di: number, dj: number) => {
+  const s = shutterDepth(fi, (i + 0.5 + di / 2) * CELL, (j + 0.5 + dj / 2) * CELL, 1);
+  return s !== null && s > -1 && s < 1.2;
+};
 
 export const OPP: Record<Dir, Dir> = { N: "S", S: "N", E: "W", W: "E" };
 export const DIRS: { d: Dir; di: number; dj: number }[] = [
@@ -22,8 +30,21 @@ export const stats = { walkable: [0, 0, 0] };
 // Floor 3: the halls and bridges around the atriums have no dropped ceiling; they open up to the roof truss.
 export const OPEN_X = [45, 84];
 export const OPEN_Y = [45, 159]; // the north hall (y 159 to 165) keeps its low ceiling, in front of the cinemas
+// Except the cross corridor between the two atriums (asked by Augusto, 2026-12-16): it keeps the 3.5 m ceiling of the
+// floors below, level with its hanging discs and the kiosks under them. Its edges get a fascia, not a wall to the roof:
+// floor 3 is the top floor, so nobody sees over it, and a wall would cut the atriums' upper space in two.
+const CROSS = { x0: 51, x1: 78, y0: 111, y1: 123 };
+const FASCIA = 1.0;
+/** An edge's height for a wall that goes up to the roof (roof.mts): its top follows the roof's slopes. */
+const TO_ROOF = { h: 0, roof: true } as const;
+const inCross = (i: number, j: number) => {
+  const x = (i + 0.5) * CELL;
+  const y = (j + 0.5) * CELL;
+  return x >= CROSS.x0 && x < CROSS.x1 && y >= CROSS.y0 && y < CROSS.y1;
+};
 export const isOpenCeiling = (f: Floor, fi: number, i: number, j: number) => {
   if (fi !== 2 || at(f, i, j) !== WALK || kindAt(f, i, j) !== "hall") return false;
+  if (inCross(i, j)) return false;
   const x = (i + 0.5) * CELL;
   const y = (j + 0.5) * CELL;
   return x >= OPEN_X[0] && x < OPEN_X[1] && y >= OPEN_Y[0] && y < OPEN_Y[1];
@@ -126,13 +147,13 @@ floors.forEach((f, fi) => {
           // Floor 3 has no floor above, but the open side goes on up to the roof: close it from the ceiling to the roof,
           // or from the atrium you look over the ceiling into the night. (A sealed tower closes its own sides above.)
           if (floorNo === 3 && !noCeiling && openSide && k !== "stair_landing" && nk !== "stairzone" && nk !== "stair_landing")
-            edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: y0 + ceilFor(k), h: ROOF_Y - y0 - ceilFor(k) });
+            edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: y0 + ceilFor(k), ...(inCross(i, j) ? { h: FASCIA } : TO_ROOF) });
           // Floor 3's free-standing stair (the center one in Atrium B) has no ceiling either: it opens to the roof too.
           const openAbove = isOpenCeiling(f, fi, i + di, j + dj) || nk === "void" || (floorNo === 3 && (nk === "stair_landing_o" || nk === "stairzone_o"));
           const lintel = () => {
             // lintel where an open-ceiling hall meets a room that keeps its dropped ceiling
             if (open && !openAbove)
-              edges.push({ dir: d, i, j, mat: "walls", y0: y0 + CEIL_H, h: ROOF_Y - y0 - CEIL_H });
+              edges.push({ dir: d, i, j, mat: "walls", y0: y0 + CEIL_H, ...(inCross(i + di, j + dj) ? { h: FASCIA } : TO_ROOF) });
           };
           // A sealed tower on floor 3 goes on up to its floor 4 landing and its cap at 18.5: close that volume all round.
           // Toward the atrium, the band from the cap up to the roof (or you look over the cap into the night); beside a
@@ -140,7 +161,7 @@ floors.forEach((f, fi) => {
           // hall's ceiling); and the edge of the floor 4 landing's slab, facing the stairwell.
           if (floorNo === 3 && (k === "stairzone" || k === "stair_landing")) {
             const capY = y0 + FLOOR_H + CEIL_H;
-            if (nc === HOLE) edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: capY, h: ROOF_Y - capY });
+            if (nc === HOLE) edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: capY, ...TO_ROOF });
             else if (nc === WALK && !isZone(nk)) edges.push({ dir: d, i, j, mat: "walls", y0: y0 + ceilFor(nk), h: FLOOR_H + CEIL_H - ceilFor(nk) });
             if (k === "stair_landing" && nk === "stairzone") edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "slab", y0: y0 + ceilFor(k), h: FLOOR_H - ceilFor(k) });
           }
@@ -167,19 +188,24 @@ floors.forEach((f, fi) => {
               } else {
                 edges.push({ dir: d, i, j, mat: floorNo > 1 ? "barrier" : "rails", y0, h: RAIL_H });
                 // Floor 3: the flights go on up to the sealed floor 4 landing; the open-ceiling hall is walled off above it.
-                if (floorNo === 3 && open && nk === "stairzone") edges.push({ dir: d, i, j, mat: "walls", y0: y0 + FLOOR_H, h: ROOF_Y - y0 - FLOOR_H });
+                if (floorNo === 3 && open && nk === "stairzone") edges.push({ dir: d, i, j, mat: "walls", y0: y0 + FLOOR_H, ...TO_ROOF });
               }
             } else lintel();
             continue;
           }
           // A tower is one tall room, no slab between floors; on floor 3 it goes on up to the sealed floor 4 (y 15 to 18.5).
           const towerH = floorNo === 3 ? FLOOR_H + CEIL_H : FLOOR_H;
-          const wallH = k === "stairzone_o" && floorNo === 3 ? ROOF_Y - y0 : k === "stairzone" || (k === "stair_landing" && floorNo === 3) ? towerH : nearVoid ? FLOOR_H : open ? ROOF_Y - y0 : ceilFor(k);
+          // Infinity: up to the roof (floor 3's top landing of the center stair, and the halls open to the roof)
+          const wallH = k === "stairzone_o" && floorNo === 3 ? Infinity : k === "stairzone" || (k === "stair_landing" && floorNo === 3) ? towerH : nearVoid ? FLOOR_H : open ? Infinity : ceilFor(k);
+          const upTo = (from: number) => (wallH === Infinity ? TO_ROOF : { h: wallH - from }); // a wall from `from` (over the floor) to the top
           // A restaurant unit or a kiosk stands in this wall, its face on the wall's line: open up to its top, a plain
           // wall above it (up to the ceiling) and where a run of units leaves a gap.
-          const opened = nc === SOLIDC ? opens.get(`${i}:${j}:${di}:${dj}`) : undefined;
+          // A unit stands up to the room's ceiling (Infinity in openEdges): above it, where the hall is open to the
+          // roof (floor 3), the wall goes on up, or the shop block is see-through over the units.
+          const openedRaw = nc === SOLIDC ? opens.get(`${i}:${j}:${di}:${dj}`) : undefined;
+          const opened = openedRaw === Infinity ? ceilFor(k) : openedRaw;
           if (opened !== undefined) {
-            if (opened < wallH) edges.push({ dir: d, i, j, mat: "walls", y0: y0 + opened, h: wallH - opened });
+            if (opened < wallH) edges.push({ dir: d, i, j, mat: "walls", y0: y0 + opened, ...upTo(opened) });
             continue;
           }
           // Along a stair's open sides there is no floating pane of glass at floor level (it would hang in the
@@ -198,21 +224,23 @@ floors.forEach((f, fi) => {
           else if (k === "garage" && nc === EMPTY) edges.push({ dir: d, i, j, mat: "rails", y0, h: RAIL_H });
           // the outer wall is glass, except round the floor 2 sub shop and the secret hallways of floors 2 and 3 (plain walls, decided by Augusto, 2026-12-13)
           // and round the bathrooms (docs/floorplans/baths.json), which are closed rooms
-          else if (nc === EMPTY && isOutside(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) edges.push({ dir: d, i, j, mat: "glass", y0, h: wallH });
+          else if (nc === EMPTY && isOutside(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) {
+            // none along the south front: its shutters close it (shutters.mts), on the real outline, in front of this edge
+            if (!behindShutters(fi, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "glass", y0, ...upTo(0) });
+          }
           // A restaurant block's walls are plain where no unit stands in them (the units bring their own fronts): glass
           // there showed the units' unbuilt backs, e.g. from the east bathrooms (Augusto, 2026-12-14).
           // the cinema's concourse and hallways: walls painted the stand's orange (cinema-food-stand photos)
           // the men's and women's rooms (kind restroom, docs/floorplans/baths.json): tiled to the ceiling. Their entry halls
           // (kind bath) keep plaster, so the secret doors at their ends still vanish into the wall.
-          else if (nk === "elevator" && elevDoorway(i, j, di, dj)) edges.push({ dir: d, i, j, mat: "elev", y0: y0 + ELEV_HOLE_TOP, h: wallH - ELEV_HOLE_TOP });
-          else edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : k === "restroom" ? "bath_tile" : "walls", y0, h: wallH });
+          else if (nk === "elevator" && elevDoorway(i, j, di, dj)) edges.push({ dir: d, i, j, mat: "elev", y0: y0 + ELEV_HOLE_TOP, ...upTo(ELEV_HOLE_TOP) });
+          else edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : k === "restroom" ? "bath_tile" : "walls", y0, ...upTo(0) });
         } else {
           // HOLE cell: walls face into the atrium from solid or outside neighbours, full floor height
           // (the top floor continues up to the truss roof).
           if (nc === HOLE || nc === WALK) continue;
-          const h = floorNo === 3 ? ROOF_Y - y0 : FLOOR_H;
           const glass = nc === EMPTY && isOutside(i + di, j + dj);
-          edges.push({ dir: d, i, j, mat: glass ? "glass" : nk === "elevator" ? "elev" : "walls", y0, h });
+          edges.push({ dir: d, i, j, mat: glass ? "glass" : nk === "elevator" ? "elev" : "walls", y0, ...(floorNo === 3 ? TO_ROOF : { h: FLOOR_H }) });
         }
       }
     }
@@ -244,21 +272,6 @@ floors.forEach((f, fi) => {
         if (k === "stairzone" || k === "stair_landing") flatRun("ceilings", i, i + 1, j, y0 + FLOOR_H + CEIL_H, false);
         if (k === "stair_landing") flatRun("floors", i, i + 1, j, y0 + FLOOR_H, true);
       }
-
-  // Roof over the atriums and the open-ceiling halls (top floor).
-  if (floorNo === 3) {
-    for (let j = 0; j < NY; j++) {
-      let start = -1;
-      for (let i = 0; i <= NX; i++) {
-        const kind = i < NX ? f.kind[j * NX + i] : "";
-        const hole = i < NX && !inWell(fi, i, j) && (f.cls[j * NX + i] === HOLE || isOpenCeiling(f, fi, i, j) || kind === "stairzone_o" || kind === "stair_landing_o" || kind === "esczone");
-        if (hole && start < 0) start = i;
-        if (!hole && start >= 0) {
-          flatRun("roof", start, i, j, ROOF_Y, false);
-          start = -1;
-        }
-      }
-    }
-  }
+  // The roof over the atriums and the open-ceiling halls is built in roof.mts.
 });
 }

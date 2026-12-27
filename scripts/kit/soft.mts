@@ -70,7 +70,8 @@ export function roundedLoop(cx: number, cz: number, hx: number, hz: number, r: n
   const rr = Math.max(0.0005, Math.min(r, hx, hz));
   const pts: [number, number][] = [];
   for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]] as const)
-    for (let k = 0; k <= steps; k++) {
+    if (steps <= 0) pts.push([cx + sx * hx, cz + sz * hz]); // no rounding: a sharp corner (0 / 0 would be NaN below)
+    else for (let k = 0; k <= steps; k++) {
       const a = ((a0 + (90 * k) / steps) * Math.PI) / 180;
       pts.push([cx + sx * (hx - rr) + Math.cos(a) * rr * 1, cz + sz * (hz - rr) + Math.sin(a) * rr]);
     }
