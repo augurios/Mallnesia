@@ -66,11 +66,11 @@ def fit_fingers(rig, body):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def hide_under(body, covers, name="under_clothes", erode=2, keep=None):
+def hide_under(body, covers, name="under_clothes", erode=2, keep=None, reach=0.06):
     """Masks off the body wherever the given meshes cover it (it pokes through at the knees and belly, and costs
     triangles), eroded by a few rings so the skin stays a little way under every hem. Covered means a ray out of the
-    skin along its normal meets the cloth within a few centimetres, so the skin under an open collar stays. `keep`, a
-    per-vertex bool array, marks vertices never hidden."""
+    skin along its normal meets the cloth within `reach`, so the skin under an open collar stays. `keep`, a per-vertex
+    bool array, marks vertices never hidden."""
     trees = []
     for o in covers:
         co = world_coords(o)
@@ -87,7 +87,7 @@ def hide_under(body, covers, name="under_clothes", erode=2, keep=None):
         n = Vector(normals[i])
         origin = Vector(c) - n * 0.003
         for tree in trees:
-            if tree.ray_cast(origin, n, 0.06)[0] is not None:
+            if tree.ray_cast(origin, n, reach)[0] is not None:
                 under[i] = True
                 break
     nbr = [[] for _ in bco]
@@ -95,6 +95,10 @@ def hide_under(body, covers, name="under_clothes", erode=2, keep=None):
         a, b = e.vertices
         nbr[a].append(b)
         nbr[b].append(a)
+    # close the ragged edge first: skin mostly ringed by covered skin goes too (rays out of a sleeve's opening miss,
+    # and the teeth they leave poke through the cloth once the arm turns)
+    for _ in range(3):
+        under = under | np.array([bool(nbr[i]) and np.mean(under[nbr[i]]) >= 0.5 for i in range(len(bco))])
     if keep is not None:
         under &= ~keep
     for _ in range(erode):

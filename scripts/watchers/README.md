@@ -18,7 +18,8 @@ there are no eyebrows or eyelashes. Four looks:
   what lets a watcher pass for him on a camera feed.
 
 In the game (`src/engine/watchers-view.ts`) they hold still poses: standing, or sitting (on a food court chair or a
-bench). When the flashlight lands on one, its head slowly tilts over, the only motion it makes while watched.
+bench). While watched the body holds still and only the head follows the player; when the flashlight lands on one, its
+head slowly tilts over.
 
 ## Sources (all CC0)
 
@@ -30,19 +31,31 @@ bench). When the flashlight lands on one, its head slowly tilts over, the only m
   the skull, hair and suit, with an oval opening that narrows to a V at the neckline, a lining, a rolled hem, a seam to
   the body and drawstrings with aglets. The hoodie's body, cuffs, waistband and kangaroo pocket are painted onto the
   suit's texture.
-- **Poses:** our own, authored in `poses.py` with IK from the rest pose: `stand`, `sit45` and `sit50` (seat heights of
-  0.45 and 0.50 m). The retarget step needs one library clip to run (`Idle_Loop`, Quaternius' Universal Animation
-  Library), which is then dropped.
+- **Poses:** our own, authored in `poses.py` with IK from the rest pose: `stand` (arms hanging at the sides, palms
+  toward the thighs; the hands start beside the thighs at the body's own mid-depth, then move out until the posed skin
+  of the forearms and hands clears the posed torso, checked point by point (a sleeve may press 2 cm into the clothes
+  it rests on): MakeHuman's bones run near the back of the body and along the top of the arms, so placing the bones
+  alone sank the arms into the clothes. The palms' turn is shared between the wrists and a 45 degree roll of the whole
+  arm, since either alone crumpled the wrist or twisted the upper arm out of the sleeve), `sit45` and `sit50` (seat
+  heights of 0.45 and 0.50 m: the knees set at their width, since the legs' IK let them fall in and the thighs
+  crossed; each palm on the crest of its thigh, found with rays at the posed trousers, two thirds of the way to the
+  knee, its skin centred there and lowered until it touches; the palm's turn shared between a 60 degree roll of the
+  arm, the forearm's own roll and the wrist). Every pose relaxes the hands: MakeHuman's rest hands are splayed flat,
+  so the fingers curl a little toward the palm and close up, and the thumb comes in beside the index finger. The
+  retarget step needs one library clip to run (`Idle_Loop`, Quaternius' Universal Animation Library), which is then
+  dropped.
 
 ## Steps (`build.sh`)
 
 1. `build_watcher.py <look>` (Blender), or `build_guard.py --faceless` for the guard-like: makes the character, then
    `blank_face.py` seals the face: each eye, the mouth and the nostrils is filled with a smooth patch of the
-   surrounding skin (a harmonic fill that cannot fold), smoothed into the face, and its texture repainted from the skin
-   around it. Then the body under the clothes is hidden, the clothes repainted (`common.py`; each piece of cloth, a
-   UV island, is the trousers or the top as a whole, by the bones it follows and, for a piece in between, its colour:
-   labelling triangles one by one made a zigzag at the hems; `PIECES_DEBUG=1` prints the pieces), the hood added
-   (`hood.py`; the hoodie under it is hidden except where it moves with the shoulders), and glTF exported.
+   surrounding skin (a harmonic fill that cannot fold), smoothed into the face, and its texture repainted from the
+   skin around it. Then the body under the clothes is hidden (up to 10 cm under them, for loose sleeves, with the
+   ragged edge filled in: skin left inside a sleeve pokes through when the arm turns), the clothes repainted
+   (`common.py`; each piece of cloth, a UV island, is the trousers or the top as a whole, by the bones it follows and,
+   for a piece in between, its colour: labelling triangles one by one made a zigzag at the hems; `PIECES_DEBUG=1`
+   prints the pieces), the hood added (`hood.py`; the hoodie under it is hidden except where it moves with the
+   shoulders), and glTF exported.
 2. `scripts/guard/retarget.py --post scripts/watchers/poses.py`: the poses, baked to held clips.
 3. `scripts/guard/finish.mts`: hair alpha-tested, vertex data quantized, meshopt compression.
 

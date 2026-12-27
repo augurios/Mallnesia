@@ -94,6 +94,23 @@ check("counts by sanity: none when calm, more as it falls", targetCount(1) === 0
   check("unwatched: straight again", one.tilt === 0);
 }
 {
+  // standing and watched: the body holds still, only the head follows the player (as far as a neck turns)
+  const w = new Watchers(seeded(11));
+  w.list.push({ id: 1, x: 30.5, y: 20.5, floor: 0, facing: Math.PI, look: "shopper", height: 1, frozen: false, seen: false, path: [], repath: 0 });
+  const at = (px: number, py: number, seen: boolean) => ctx({ px, py, sanity: 0.5, observed: (x) => seen && x === 30.5 });
+  w.update(1 / 30, at(10.5, 20.5, true));
+  const s = w.list.find((x) => x.id === 1)!;
+  check("watched, player ahead: facing them, head straight", s.facing === Math.PI && Math.abs(s.headTurn ?? 0) < 1e-6);
+  w.update(1 / 30, at(25.5, 15.5, true)); // the player walks round to its side (45 degrees off)
+  check("the player moves: the body stays put", s.facing === Math.PI);
+  check("and the head follows them", Math.abs((s.headTurn ?? 0) - Math.PI / 4) < 1e-6, (s.headTurn ?? 0).toFixed(3));
+  w.update(1 / 30, at(35.5, 15.5, true)); // behind its shoulder: further than a neck turns
+  check("no further than a neck turns", Math.abs(Math.abs(s.headTurn ?? 0) - WATCH.HEAD_TURN) < 1e-6);
+  w.update(1 / 30, at(35.5, 15.5, false));
+  const toPlayer = Math.atan2(15.5 - s.y, 35.5 - s.x);
+  check("unwatched: it turns to face the player whole", Math.abs(Math.sin(s.facing - toPlayer)) < 1e-6 && s.headTurn === 0);
+}
+{
   // the alternating gaze: a player who keeps glancing never lets one reach them faster than the unobserved time allows
   const w = new Watchers(seeded(4));
   w.list.push({ id: 1, x: 50.5, y: 20.5, floor: 0, facing: Math.PI, look: "hoodie", height: 1, frozen: false, seen: false, path: [], repath: 0 });

@@ -46,7 +46,8 @@ export const WATCH = {
    *  the range), usually one nearer the player, but never one closer than HOP_MIN. */
   HOP: [3, 7] as [number, number],
   HOP_MIN: 4,
-  /** How far a seated one can turn its head toward the player (radians either way); its body faces where the seat does. */
+  /** How far one can turn its head toward the player (radians either way): a seated one's body faces where the seat
+   *  does; a standing one's body holds still while watched, wherever it faced when it froze (decided by Augusto). */
   HEAD_TURN: 1.4,
   /** The hint (legend asleep): one at most, this far off (m), every HINT_GAP seconds, gone (unseen) after HINT_LIFE. */
   HINT_MIN: 25,
@@ -136,7 +137,8 @@ export interface Watcher {
   seat?: Seat;
   /** Seated: seconds left before it changes seats (counts only while unobserved). */
   hop?: number;
-  /** How far the head is turned from the body toward the player (radians; 0 for a standing one, which faces the player). */
+  /** How far the head is turned from the body toward the player (radians). A standing one faces the player while
+   *  unwatched (0); watched, its body holds still and only the head follows. */
   headTurn?: number;
   /** Debug/test watchers: kept regardless of sanity (the sanity cull would remove them at once). */
   pinned?: boolean;
@@ -205,6 +207,16 @@ export class Watchers {
     return n;
   }
   private firstSights = 0;
+  /** A standing one: unwatched, it turns to face the player whole; watched, the body holds still where it froze and
+   *  only the head follows the player, as far as a neck can turn. */
+  private standFacing(w: Watcher, looked: boolean, toPlayer: number) {
+    if (looked) w.headTurn = Math.max(-WATCH.HEAD_TURN, Math.min(WATCH.HEAD_TURN, wrapAngle(toPlayer - w.facing)));
+    else {
+      w.facing = toPlayer;
+      w.headTurn = 0;
+    }
+  }
+
   /** The head's tilt: it goes over while the beam holds it, stays while watched, and is straight once unwatched. */
   private tilting(w: Watcher, looked: boolean, dt: number, ctx: WatchContext) {
     if (!looked) w.tilt = 0;
@@ -344,7 +356,7 @@ export class Watchers {
         }
         continue;
       }
-      w.facing = toPlayer;
+      this.standFacing(w, looked, toPlayer);
       if (looked || dist <= WATCH.STOP_DISTANCE) continue; // frozen while watched; and it never comes closer than this
       w.repath -= dt;
       if (w.repath <= 0 || w.path.length === 0) {
@@ -411,7 +423,7 @@ export class Watchers {
       this.sighted(w, dist);
       this.tilting(w, looked, dt, ctx);
       if (w.seat) w.headTurn = Math.max(-WATCH.HEAD_TURN, Math.min(WATCH.HEAD_TURN, wrapAngle(toPlayer - w.seat.heading)));
-      else w.facing = toPlayer;
+      else this.standFacing(w, looked, toPlayer);
     }
   }
 }

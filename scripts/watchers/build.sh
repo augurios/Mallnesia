@@ -23,7 +23,7 @@ for look in $LOOKS; do
     blender -b --python scripts/watchers/build_watcher.py -- $look "$TMP/$look.glb" "$TMP/$look.blend" | grep -E "lifted|blank face|hidden|hood:|cloth|exported|Error|Traceback|line [0-9]" || true
     rig=$look
   fi
-  blender -b "$TMP/$look.blend" --python scripts/guard/retarget.py -- "$UAL" "$TMP/${look}_anim.glb" --rig $rig --clips Idle_Loop:idle --post scripts/watchers/poses.py | grep -E "baked|sit|poses|exported|unmapped|Error|Traceback|line [0-9]" || true
+  blender -b "$TMP/$look.blend" --python scripts/guard/retarget.py -- "$UAL" "$TMP/${look}_anim.glb" --rig $rig --clips Idle_Loop:idle --post scripts/watchers/poses.py | grep -E "baked|sit|stand|poses|exported|unmapped|Error|Traceback|line [0-9]" || true
   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/guard/finish.mts "$TMP/${look}_anim.glb" public/models/watchers/$look.glb
 done
 ls -la public/models/watchers

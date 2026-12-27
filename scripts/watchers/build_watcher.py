@@ -107,7 +107,7 @@ if LOOK == "hoodie":
     import hood  # noqa: E402
 
     hood.strip_collar(suit, rig)
-c.hide_under(body, (suit, shoes))
+c.hide_under(body, (suit, shoes), reach=0.1)  # (loose sleeves stand off the arm: the turned arm pushed skin through)
 
 # ---- skin: tinted, the face painted plain ---------------------------------------------------------------------------
 skin = c.pixels(c.texture_of(body))
