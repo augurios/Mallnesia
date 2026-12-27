@@ -38,7 +38,7 @@ const FAR_ERROR = 0.01;
 type Scatter = { piece: string; floors: number[]; area?: string; box?: [number, number, number, number]; spacing: [number, number]; jitter?: number; turn?: number; skip?: number; aisle?: number; seed: number; wall?: boolean; max?: number; kinds?: string[] };
 /** `inWall`: it stands on a wall's line, half in it (the engaged columns at the restaurant rows' ends and corners): not
  *  checked against the floor or the shop fronts beside it, only counted, so the tables keep clear of it. */
-type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number; beside?: boolean; lift?: number; inWall?: boolean };
+type Place = { piece: string; floor: number; x: number; y: number; rot?: number; aisle?: number; beside?: boolean; lift?: number; inWall?: boolean; edge?: [number, number] };
 /** Where a piece stands, in meters above the ground floor: its floor, plus the cinema stand's stage under it if its
  *  centre is on the stage (src/engine/stage.ts), unless `lift` says otherwise (a railing that runs down the steps). */
 const standAt = (floor: number, x: number, y: number, lift?: number) => +((floor - 1) * FLOOR_H + (lift ?? stageLift(floor - 1, x, y))).toFixed(3);
@@ -165,7 +165,7 @@ const coveredEdges = new Set<string>();
 /** `toWall` is the plan direction of the wall behind a wall piece: cells on or past its back plane are not checked. */
 /** `beside`: it stands against a piece already placed (a tray stand against a column, an end panel against a shop
  *  front bay), so it may touch it. */
-function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: number, aisle: number, toWall?: [number, number], beside = false, lift?: number): boolean {
+function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: number, aisle: number, toWall?: [number, number], beside = false, lift?: number, back?: number): boolean {
   const tally = (counts[`${name} floor ${floor}`] ??= { placed: 0, dropped: {} });
   const drop = (why: string) => {
     tally.dropped[why] = (tally.dropped[why] ?? 0) + 1;
@@ -194,7 +194,7 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
       const cx = (i + 0.5) * CELL;
       const cy = (j + 0.5) * CELL;
       if (Math.hypot(cx - x, cy - y) > r) continue;
-      if (toWall && (cx - x) * toWall[0] + (cy - y) * toWall[1] > piece.collider.hx - 0.05) continue; // the wall itself
+      if (toWall && (cx - x) * toWall[0] + (cy - y) * toWall[1] > (back ?? piece.collider.hx) - 0.05) continue; // the wall itself (or the edge behind an `edge` piece)
       if (at(f, i, j) !== WALK) return drop("not clear floor");
       if (isZone(kindAt(f, i, j))) return drop("near a stair");
     }
@@ -381,6 +381,13 @@ function placeIsland(isl: Island) {
   const tally = (counts[`${isl.piece} floor ${isl.floor}`] ??= { placed: 0, dropped: {} });
   tally.placed++;
 }
+/** How far a piece reaches from its origin along plan direction `u`, turned `rotDeg` (local x is plan (cos, sin), local
+ *  z plan (sin, -cos), since plan y = -z): the back plane of a piece set against an `edge`. */
+function halfAlong(name: string, rotDeg: number, [ux, uy]: [number, number]): number {
+  const { hx, hz } = pieces[name].collider;
+  const a = (rotDeg * Math.PI) / 180;
+  return Math.abs(ux * Math.cos(a) + uy * Math.sin(a)) * hx + Math.abs(ux * Math.sin(a) - uy * Math.cos(a)) * hz;
+}
 const inBox = (i: number, j: number, [x0, y0, x1, y1]: [number, number, number, number]) => (i + 0.5) * CELL > x0 && (i + 0.5) * CELL < x1 && (j + 0.5) * CELL > y0 && (j + 0.5) * CELL < y1;
 
 for (const rule of FRONTS) placeFronts(rule);
@@ -388,7 +395,7 @@ for (const isl of ISLANDS) placeIsland(isl);
 // single pieces next (the food court columns), so the scattered ones keep clear of them
 for (const p of data.place) {
   if (!p.inWall) {
-    tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9, undefined, p.beside, p.lift);
+    tryPlace(p.piece, p.floor, p.x, p.y, p.rot ?? 0, p.aisle ?? 0.9, p.edge, p.beside, p.lift, p.edge && halfAlong(p.piece, p.rot ?? 0, p.edge));
     continue;
   }
   const piece = pieces[p.piece];

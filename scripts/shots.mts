@@ -152,6 +152,9 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "cross_f3", floor: 3, x: 47.5, y: 117, yaw: 270, pitch: 8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
   { name: "stores_f3_wall", floor: 3, x: 49.5, y: 95, yaw: 60, pitch: 22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
   { name: "kiosks_cross_f1", floor: 1, x: 52, y: 119, yaw: 265, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14&fov=80" },
+  // the photo's view (hall_kiosks-first-floor): from the east end of the cross corridor looking west down its kiosks
+  { name: "kiosks_cross_photo", floor: 1, x: 77, y: 113, yaw: 90, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14&fov=80" },
+  { name: "kiosks_west_hall_f2", floor: 2, x: 48, y: 100, yaw: 0, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=14&fov=80" },
   { name: "kiosk_spot_f2", floor: 2, x: 58, y: 61, yaw: 200, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
   { name: "wood_kiosk", floor: 1, x: 28.5, y: 141, yaw: 325, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
   { name: "multitienda", floor: 1, x: 72.5, y: 15, yaw: 225, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=16&fov=80" },
