@@ -213,7 +213,7 @@ The routes and the 3 m width are my choices, within what Augusto picked. The hal
 - **Bathrooms:** walkable rooms. Split into an entry hall and a men's and a women's room since 2026-12-14 (see "Bathrooms" at the end).
 - **Bathroom doors:** on the hall each bathroom faces (NW and NE on the north hall, SE on the short hall spur); I pick the exact spot. No doors: open entries with a privacy screen inside each room's doorway.
 - **Garage side:** just the strip as drawn, with openings in the wall, open to the dark. The real garage stays the separate procedural level.
-- **Windows:** glass walls where the plan has the real outline (main entrance, food court, balcony walls), with a flat dark backdrop outside. No skyline for now.
+- **Windows:** glass walls where the plan has the real outline (main entrance, food court, balcony walls), with a flat dark backdrop outside. No skyline for now. **Update (2026-12-26):** the south front (the floor 1 entrance and the food courts' edge onto the balcony) is closed by perforated roll-down shutters instead, on the real outline; the balcony is outside them and not built (its polygon also lies mostly south of y 0, off the grid). See `docs/engine-architecture.md`, "South front shutters".
 - **Not asked, my defaults:** wall thickness about 0.3 m, stairs and escalators as simple ramps and steps, plain glass railings, flat materials taken from the photos.
 
 ## Small open restaurant (floor 2)

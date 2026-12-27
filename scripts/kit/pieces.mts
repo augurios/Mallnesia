@@ -1525,8 +1525,7 @@ function arcLathe(profile: [number, number][], a0: number, a1: number, segs: num
   }));
   return loft(rings, false, [0, profile[Math.floor(profile.length / 2)][1], 0]);
 }
-function wallColumn(open: number, R = WC.r, angles = true): Piece {
-  const { ceil } = WC;
+function wallColumn(open: number, R = WC.r, angles = true, ceil = WC.ceil): Piece {
   const [a0, a1] = [-open / 2, open / 2];
   const segs = Math.ceil((open / (Math.PI * 2)) * 48);
   const piece: Piece = { parts: {}, collider: { hx: R - 0.05, hz: R - 0.05, h: ceil }, radius: R, refine: 0.5, farError: 0.02, coarse: {} };
@@ -4426,6 +4425,7 @@ export const PIECES: Record<string, () => Piece> = {
   foodcourt_column: () => foodcourtColumn(false),
   foodcourt_column_tv: () => foodcourtColumn(true),
   column_half: () => wallColumn(Math.PI),
+  column_half_hall: () => wallColumn(Math.PI, WC.r, true, 3.5), // under a hall's 3.5 m ceiling (floor 1's entrance lobby)
   column_corner: () => wallColumn(Math.PI + 0.1, 0.35, false), // a square corner: 0.5 m of each wall (R * sqrt 2)
   column_corner_obtuse: () => wallColumn(Math.PI + 0.1, 0.48, false), // the 135 degree corner: 0.52 m of each wall
   cinema_counter_popcorn: () => cinemaCounter("popcorn"),

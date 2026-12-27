@@ -7,7 +7,7 @@ import { moodOf } from "./shadow-voice";
 import { NavGrid, type NavData } from "./nav";
 import { Doors } from "./doors";
 import { EXIT_MIN, EXIT_FLAGS, MAIN_DOORS, MAIN_NOTE, MAIN_SIGHT, MAIN_WATCH_START, MainDoorsWatch, atMainDoors, exitVisibility, mainDoorsDist } from "./exits";
-import { createExitView } from "./exit-view";
+import { createShuttersView } from "./shutters-view";
 import {
   GARAGE,
   GARAGE_ENTRANCES,
@@ -315,6 +315,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (props) styleBlockout(props.group, preset.detail);
     styleBlockout(escView.group, preset.detail);
     styleBlockout(elevView.group, preset.detail);
+    styleBlockout(shuttersView.object, preset.detail);
     styleGarageCars(preset.detail);
     resize();
   };
@@ -421,8 +422,11 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   // The elusive exits (exits.ts): the garage (answer the payphone, the gate rises, up the ramp) and the main doors (held open
   // only while watched, from far off; `MainDoorsWatch`). Exits fade as sanity drops. `progress.exits` (saved) holds what was
   // seen and opened. ?exit=main reads the doors' note and (without ?x) puts the player up the east hall facing them (debug).
-  const exitView = createExitView();
-  scene.add(exitView.object);
+  // The south front's roll-down shutters (shutters-view.ts): the main doors' two bays roll up while they are held.
+  const shuttersView = createShuttersView(scene.fog as THREE.Fog);
+  const shuttersOpen = params.get("shutters") === "open"; // debug (screenshots): the main doors' bays rolled up, lit as held
+  mallRoot.add(shuttersView.object);
+  clipMall(shuttersView.object);
   const mark = (flag: string) => {
     if (!progress.exits.includes(flag)) progress.exits.push(flag);
   };
@@ -1123,6 +1127,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (props) props.group.visible = shown;
     escView.group.visible = shown; // (the escalators were drawn in the garage and the offices too: 38k triangles for nothing)
     if (noiseWorld) noiseWorld.object.visible = shown;
+    shuttersView.object.visible = shown;
     sky.mesh.visible = inMall;
     notesView.object.visible = inMall;
     securityView.object.visible = inMall;
@@ -2578,8 +2583,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       const target = mainWatch.glow(dist);
       // dark at once when they slam, a slow swell when they open or come back
       mainGlow += (target - mainGlow) * Math.min(1, dt * (target < mainGlow ? 14 : 1.2));
-      exitView.update(mainGlow, exitVisibility(sanity.level), now / 1000);
-    } else exitView.update(0, 0, 0);
+      shuttersView.update(dt, now / 1000, shuttersOpen ? { held: true, level: 1, strength: 1, instant: true } : { held: mainWatch.state === "held", level: mainGlow, strength: exitVisibility(sanity.level) });
+    } else shuttersView.update(dt, now / 1000, { held: false, level: 0, strength: 0 });
     // The guard's rounds: scouting, his return, cues, the meeting, the escort (with the mall fighting to keep the
     // player: escort.ts) and the ending.
     if (area === "mall" && nav && !ended) {
@@ -2820,7 +2825,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       stats?.remove();
       blackout.remove();
       guardView.dispose();
-      exitView.dispose();
+      shuttersView.dispose();
       securityView.dispose();
       notesView.dispose();
       girlView.dispose();

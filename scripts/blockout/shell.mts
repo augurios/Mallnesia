@@ -8,6 +8,14 @@ import { inWell, WELL_FI } from "./fcstair.mts";
 import { openEdges } from "./fronts.mts";
 import { FALSE_WALL } from "../../src/engine/false-wall.ts";
 import { EL, CAR, SHAFTS, SHAFT_HOLE, SHAFT_WALLS } from "../../src/engine/elevators-geom.ts";
+import { shutterDepth } from "../../src/engine/shutters-geom.ts";
+
+/** Whether the edge of cell (i, j) toward (i + di, j + dj) lies along the south front's shutter line (just inside it,
+ *  where the grid stops short of it: grid.mts). */
+const behindShutters = (fi: number, i: number, j: number, di: number, dj: number) => {
+  const s = shutterDepth(fi, (i + 0.5 + di / 2) * CELL, (j + 0.5 + dj / 2) * CELL, 1);
+  return s !== null && s > -1 && s < 1.2;
+};
 
 export const OPP: Record<Dir, Dir> = { N: "S", S: "N", E: "W", W: "E" };
 export const DIRS: { d: Dir; di: number; dj: number }[] = [
@@ -216,7 +224,10 @@ floors.forEach((f, fi) => {
           else if (k === "garage" && nc === EMPTY) edges.push({ dir: d, i, j, mat: "rails", y0, h: RAIL_H });
           // the outer wall is glass, except round the floor 2 sub shop and the secret hallways of floors 2 and 3 (plain walls, decided by Augusto, 2026-12-13)
           // and round the bathrooms (docs/floorplans/baths.json), which are closed rooms
-          else if (nc === EMPTY && isOutside(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) edges.push({ dir: d, i, j, mat: "glass", y0, ...upTo(0) });
+          else if (nc === EMPTY && isOutside(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) {
+            // none along the south front: its shutters close it (shutters.mts), on the real outline, in front of this edge
+            if (!behindShutters(fi, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "glass", y0, ...upTo(0) });
+          }
           // A restaurant block's walls are plain where no unit stands in them (the units bring their own fronts): glass
           // there showed the units' unbuilt backs, e.g. from the east bathrooms (Augusto, 2026-12-14).
           // the cinema's concourse and hallways: walls painted the stand's orange (cinema-food-stand photos)
