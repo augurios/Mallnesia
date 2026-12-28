@@ -43,7 +43,7 @@ import { ARRIVAL as OFFICE_ARRIVAL, ELEVATOR_DOCK, EXIT_DOOR, OFFICES, OfficeWor
 import { rng } from "./rng";
 import { createOfficesView, type OfficesView } from "./offices-view";
 import { FALSE_WALL, crossedFalseWall, falseWallExit } from "./false-wall";
-import { CAMERAS, MALL_ROOM, Monitoring, SECURITY, consoleInReach, consoleOf, copyCamera, roomPoint, roomSolids, type Camera, type ConsoleSpot, type OfficeRoom } from "./security";
+import { CAMERAS, MALL_ROOM, Monitoring, ROOM_CULL, SECURITY, consoleInReach, consoleOf, copyCamera, doorwayCorners, roomDrawn, roomPoint, roomSolids, type Camera, type ConsoleSpot, type OfficeRoom } from "./security";
 import { createSecurityView } from "./security-view";
 import { NOTES, hideNote, logNote, noteInReach, type Note } from "./notes";
 import { createNotesView } from "./notes-view";
@@ -451,6 +451,27 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   // used to ring. E takes it: sanity back up to 75% (the garage keeps draining), the garage lets the player go (the first
   // column swaps back to the mall), and it is saved (`progress.keys`). ?key=1 starts with it (debug).
   const SECURITY_KEY = "security";
+  const SECURITY_DOOR = "f3_security";
+  // The office is drawn only when it can be seen (security.ts, `roomDrawn`): from in it, or with its doorway on screen
+  // (shut, only close enough to look through the door's glass). Always while the feeds are watched (CAM 8 sees it).
+  const officeFrustum = new THREE.Frustum();
+  const officeView = new THREE.Matrix4();
+  const officeBox = new THREE.Box3();
+  const officeCorner = new THREE.Vector3();
+  const officeSeen = (room: OfficeRoom, doorShut: boolean): boolean => {
+    if (monitoring.active || params.get("roomcull") === "off") return true; // (?roomcull=off: debug, always drawn)
+    const eye = { x: camera.position.x, y: -camera.position.z, floor: Math.floor(camera.position.y / FLOOR_HEIGHT) };
+    if (eye.floor !== room.floor) return false;
+    officeBox.makeEmpty();
+    const base = room.floor * FLOOR_HEIGHT;
+    for (const c of doorwayCorners(room)) {
+      officeBox.expandByPoint(officeCorner.set(c.x, base, -c.y));
+      officeBox.expandByPoint(officeCorner.set(c.x, base + ROOM_CULL.HEIGHT, -c.y));
+    }
+    camera.updateMatrixWorld();
+    officeFrustum.setFromProjectionMatrix(officeView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    return roomDrawn(room, eye, officeFrustum.intersectsBox(officeBox), doorShut);
+  };
   const hasKey = () => progress.keys.includes(SECURITY_KEY);
   if (params.get("key") === "1") progress.keys.push(SECURITY_KEY); // debug: start holding the key
   /** The booth reached: the first column will swap back to the mall; sanity back up to 75% (the drain goes on). */
@@ -896,8 +917,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       const piece = (name: string) => loader.loadAsync(`./models/kit/${name}.glb`).then((g) => g.scene).catch(() => null); // optional: no model, no event of that kind
       if (params.get("secdoor") === "open") {
         // debug (screenshots): the security office's door unlocked and open
-        doors.unlock("f3_security");
-        doors.openNow("f3_security");
+        doors.unlock(SECURITY_DOOR);
+        doors.openNow(SECURITY_DOOR);
       }
       // the key on the garages' booth hook (any built already too)
       void piece("sec_key_ring").then((o) => {
@@ -2004,7 +2025,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           hiding.enter(spot, player.x, -player.z, yaw);
           flashOn = false; // hiding is done in the dark
         } else if (door) {
-          if (door.locked && door.lock && progress.keys.includes(door.lock)) {
+          if (door.lock && progress.keys.includes(door.lock)) {
             // the player holds its key: unlocked for good (a plain player door from now on), and opened
             doors.unlock(door.id);
             say(es.keyTurn, 2200);
@@ -2853,9 +2874,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (drawn === "mall") {
       const lodDistance = Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance;
       props?.update(camera, lodDistance, preset.fogFar);
-      securityView.lod(camera, lodDistance, preset.fogFar);
+      securityView.lod(camera, lodDistance, preset.fogFar, officeSeen(MALL_ROOM, doors.angleOf(SECURITY_DOOR) < 0.02));
     }
-    if (drawn === "offices" && copyRoom) copyView.lod(camera, Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance, preset.fogFar);
+    if (drawn === "offices" && copyRoom) copyView.lod(camera, Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance, preset.fogFar, officeSeen(copyRoom.room, false));
     // the garage's cars: near within the props' distance (a near car is 9k to 15k triangles, a far one 2k to 3.4k), none past the fog
     carLod.near = Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance;
     carLod.draw = preset.fogFar;

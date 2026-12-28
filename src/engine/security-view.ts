@@ -24,8 +24,9 @@ export interface SecurityView {
   load(prepare?: (model: THREE.Object3D) => Promise<void> | void, style?: (model: THREE.Object3D) => void): Promise<void>;
   /** `clock`: the time the wall clock shows, in seconds since midnight; below CLOCK_BACKWARDS `sanity` its second hand ticks backwards. */
   update(seconds: number, glitch: number, clock: number, sanity: number): void;
-  /** Near or far models by the camera's distance (meters); nothing at all past `drawDistance` (in the fog, like the kit pieces). */
-  lod(camera: THREE.Camera, distance: number, drawDistance: number): void;
+  /** Near or far models by the camera's distance (meters); nothing at all past `drawDistance` (in the fog, like the kit
+   *  pieces), nor while `seen` is false (the room cannot be seen: security.ts, `roomDrawn`). */
+  lod(camera: THREE.Camera, distance: number, drawDistance: number, seen?: boolean): void;
   dispose(): void;
 }
 
@@ -288,6 +289,20 @@ export function createSecurityView(fetchModel: ((url: string) => Promise<Securit
         console.error("Could not load the security office furniture; the stand-in stays", err);
         return;
       }
+      // Glass with transmission (the wall clock's, from Poly Haven) makes three.js draw the whole scene a second time
+      // every frame it is on screen, through the walls too (measured 2026-12-28: about twice the draw calls near the
+      // office). Plain see-through glass instead: in the dark it looks the same.
+      for (const scene of loaded.values())
+        scene.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          for (const m of Array.isArray(o.material) ? o.material : [o.material])
+            if (m instanceof THREE.MeshPhysicalMaterial && m.transmission > 0) {
+              m.transmission = 0;
+              m.transparent = true;
+              m.opacity = Math.min(m.opacity, 0.2);
+              m.depthWrite = false;
+            }
+        });
       const g = new THREE.Group();
       g.name = "security-office-models";
       // the console, in the console's frame
@@ -370,9 +385,9 @@ export function createSecurityView(fetchModel: ((url: string) => Promise<Securit
       const on = seconds % 1.4 < 0.7;
       for (const l of recLights) l.visible = on && !showingFar;
     },
-    lod(camera, distance, drawDistance) {
+    lod(camera, distance, drawDistance, seen = true) {
       const d = camera.position.distanceTo(scratch.set(consoleRoot.position.x, consoleRoot.position.y, consoleRoot.position.z));
-      const out = d > drawDistance + 8; // (8 m: about the office's reach from the desk)
+      const out = !seen || d > drawDistance + 8; // (8 m: about the office's reach from the desk)
       if (out !== hidden) {
         hidden = out;
         (model ?? standIn).visible = !out;
