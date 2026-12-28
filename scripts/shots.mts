@@ -36,6 +36,13 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "stairs_a_from_hall", floor: 1, x: a.x0 + 1.5, y: a.y0 - 4, yaw: 0, pitch: 12 },
   { name: "stairs_b_from_hall", floor: 1, x: b.x0 + 1.5, y: b.y1 + 4, yaw: 180, pitch: 12 },
   { name: "stairs_a_mid_flight", floor: 2, x: a.x0 + 4.5, y: a.y0 + 4, yaw: 0, pitch: -15 },
+  // Atrium A's floor: the play area between the jeweller's island and the tech kiosk (play_*, kiosk_isla_*), lit up to see it,
+  // from the atrium's middle, close in the flashlight at night, each kiosk, and from floor 2's east hall
+  { name: "atrium_a_play", floor: 1, x: 64.5, y: 92, yaw: 180, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_a_play_night", floor: 1, x: 68.2, y: 81.6, yaw: 205, pitch: -22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&ambient=3&fov=75" },
+  { name: "atrium_a_jewel", floor: 1, x: 60.5, y: 93.5, yaw: 132, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_a_tech", floor: 1, x: 68.5, y: 93.5, yaw: 228, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_a_from_floor2", floor: 2, x: 79.5, y: 95, yaw: 140, pitch: -32, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
   // the garden pit in front of the south tower (scripts/blockout/pit.mts), lit up to see it
   { name: "pit_from_atrium", floor: 1, x: 64.5, y: 82, yaw: 180, pitch: 8, extra: "&ambient=8&fov=80" },
   { name: "pit_over_rail", floor: 1, x: 64.5, y: 68.6, yaw: 180, pitch: -38, extra: "&ambient=8&fov=80" },
