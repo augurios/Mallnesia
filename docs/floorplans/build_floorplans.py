@@ -42,7 +42,7 @@ BOXES = [
     ("parking", "Parking lot / garage side", 3, 15, 84, 183, "garage"),
     ("west_n", "W1 stores north", 15, 27, 117, 159, "shop"),
     ("hall_ew_garage", "East-west hall to the garage", 15, 45, 111, 117, "hall"),
-    ("west_hall_outer", "West hall (outer)", 27, 33, 63, 159, "hall"),
+    ("west_hall_outer", "West hall (outer)", 27, 33, 65, 159, "hall"),  # starts on the diagonal hall's corner (27, 65), no notch past its wall
     ("west_2n", "W2 stores north", 33, 45, 117, 159, "shop"),
     ("west_hall_inner", "West hall (next to the atriums), runs down to the lobby / food court", 45, 51, 30, 159, "hall"),
     # east side

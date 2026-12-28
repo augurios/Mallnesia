@@ -15,9 +15,11 @@
 //   pit      the sunken garden by the south tower    rail     glass rails with stainless handrails
 //   escalators  the escalator pairs between the atriums (static parts; the steps move in src/engine)
 //   fcstair  the food court stairs (floors 2 to 3) and the opening round them in floor 3
+//   diag     the south-west's 45-degree walls built straight, its diagonal halls floored exactly, the side exit
 //   roof     the glazed pyramids over the atriums and the white soffit over the floor 3 halls
 //   shutters the south front's roll-down shutters: bulkhead, posts, guides, sill (the curtains are drawn by the game)
 import { buildShell } from "./blockout/shell.mts";
+import { buildDiag } from "./blockout/diag.mts";
 import { buildRoof } from "./blockout/roof.mts";
 import { paintGrid } from "./blockout/paint.mts";
 import { buildTowers, buildElevatorPiers } from "./blockout/towers.mts";
@@ -35,6 +37,7 @@ import { writeGlb } from "./blockout/write.mts";
 // The order matters: it is the order of the triangles in the file.
 paintGrid();
 buildShell();
+buildDiag();
 buildRoof();
 buildTowers();
 buildElevatorPiers();

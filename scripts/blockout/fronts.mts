@@ -20,7 +20,9 @@ import { isZone } from "./towers.mts";
  *  `depth` (inset rules, m): how far the units reach into the block. A bay is left as plain wall where the block
  *  behind it is shallower than that, where a unit facing the other way could meet it (the block is less than twice
  *  that deep and open floor lies past it), or where it would run into a unit already laid out (a block's corner). */
-export type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number; deal?: boolean; cycle?: boolean; inset?: boolean; bay?: number; depth?: number; extra?: Extra[] };
+/** `top` (inset rules, m): how high the units stand; the blockout walls the rest of the opening up to the ceiling (the
+ *  stores, 3.5 m, in the food courts' 4.2 m halls). Default: the units reach the ceiling. */
+export type Fronts = { pieces: string[]; weights?: number[]; floors: number[]; seed: number; shops?: string[]; kinds?: string[]; minRun?: number; deal?: boolean; cycle?: boolean; inset?: boolean; bay?: number; depth?: number; top?: number; extra?: Extra[] };
 /** An inset rule's bays on a face that is not along the grid (the food court's diagonal corner, the diagonal hall): the
  *  face's two ends. As many bays as fit stand along it, centred, in order from its first end; the units face the open
  *  floor, and the rest of the face is plain wall. `piece`: this piece in each of its bays, instead of one dealt (the
@@ -200,13 +202,13 @@ export function openEdges(floor: number, f: Floor): Map<string, number> {
       for (const b of layout) if (b.run.dx === run.dx && b.run.dy === run.dy && b.run.line === run.line && b.run.start === run.start && !b.drop) for (let c = Math.round(b.a0 / CELL); c < Math.round(b.a1 / CELL); c++) open.add(c);
       for (let s = run.start; s < run.end; s++) {
         const [i, j] = run.dx ? [run.line, s] : [s, run.line];
-        out.set(`${i}:${j}:${run.dx}:${run.dy}`, open.has(s) ? Infinity : 0);
+        out.set(`${i}:${j}:${run.dx}:${run.dy}`, open.has(s) ? rule.top ?? Infinity : 0);
       }
     }
     for (const e of rule.extra ?? []) {
       if (e.floor !== floor) continue;
       for (const key of extraEdges(f, e)) if (!out.has(key)) out.set(key, 0);
-      for (const b of extraBays(e, rule.bay)) for (const key of extraEdges(f, b)) out.set(key, Infinity);
+      for (const b of extraBays(e, rule.bay)) for (const key of extraEdges(f, b)) out.set(key, rule.top ?? Infinity);
     }
   }
   for (const isl of ISLANDS) {

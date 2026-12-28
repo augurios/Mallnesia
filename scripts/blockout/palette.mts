@@ -13,6 +13,7 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   // Floors and ceilings are drawn on both sides (their back is the slab seen from the other floor).
   floors: { color: hex("#b4b1a8"), rough: 0.3, double: true }, // glossy off-white porcelain
   floor_atrium: { color: hex("#aaa79e"), rough: 0.3, double: true },
+  floor_diag: { color: hex("#b4b1a8"), rough: 0.3, double: true }, // the floors' porcelain, laid square to the diagonal hall (diag.mts)
   floor_bath: { color: hex("#7f8a88"), rough: 0.35, double: true },
   floor_garage: { color: hex("#817c77"), rough: 0.95, double: true }, // patched concrete
   // the cinema food stand's stage (scripts/blockout/stage.mts): black granite platform, white porcelain steps
@@ -25,6 +26,7 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   fc_riser: { color: hex("#c3c1ba"), rough: 0.3 },
   stair_band: { color: hex("#6e645d"), rough: 0.75 },
   ceilings: { color: hex("#9a9890"), rough: 0.9, double: true },
+  ceiling_diag: { color: hex("#9a9890"), rough: 0.9, double: true }, // the ceilings' grid, square to the diagonal hall (diag.mts)
   ceiling_smooth: { color: hex("#a8a397"), rough: 0.9, double: true }, // the food courts: smooth painted ceiling
   slab: { color: hex("#a8a59c"), rough: 0.92 }, // the edge band of a floor structure, plaster like the walls
   // the atrium roofs (scripts/blockout/roof.mts; photos atrium_roof-truss-ceiling, atrium_upper-floors-from-center-*)
