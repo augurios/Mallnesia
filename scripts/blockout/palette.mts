@@ -190,4 +190,20 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   door_steel: { color: hex("#6b7176"), rough: 0.45 }, // the security office's painted steel door
   key_tag: { color: hex("#b0281d"), rough: 0.4, glow: [0.05, 0.006, 0.004] }, // the key's red plastic tag, faintly catching the booth's light
   led_green: { color: hex("#0a4a14"), rough: 0.3, glow: [0.05, 1, 0.15] },
+  // Atrium A's floor (play_* and kiosk_isla_* in scripts/kit/pieces.mts; photos stairs_southern-tower-and-elevators-
+  // from-ground, atrium_upper-floors-from-center-1/2): the play area's turf and EVA puzzle mat, the vinyl (PVC) of the
+  // foam blocks, cushions and the slumped inflatables, their black mesh windows; the jeweller's dark green lacquer, the
+  // tech kiosk's yellow lightbox (off)
+  turf: { color: hex("#3e6a2d"), rough: 0.95 },
+  foam_yellow: { color: hex("#dcb01e"), rough: 0.75 },
+  foam_blue: { color: hex("#2b5cb2"), rough: 0.75 },
+  foam_red: { color: hex("#bf2b25"), rough: 0.75 },
+  pvc_red: { color: hex("#c0262a"), rough: 0.4 },
+  pvc_blue: { color: hex("#2356b4"), rough: 0.4 },
+  pvc_yellow: { color: hex("#e0b422"), rough: 0.4 },
+  pvc_green: { color: hex("#36963a"), rough: 0.4 },
+  pvc_purple: { color: hex("#6a34a6"), rough: 0.4 },
+  net_black: { color: hex("#18181a"), rough: 0.9 },
+  jewel_green: { color: hex("#1c2a24"), rough: 0.35 },
+  tech_yellow: { color: hex("#e0bb22"), rough: 0.4 },
 };

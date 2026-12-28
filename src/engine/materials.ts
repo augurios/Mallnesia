@@ -6,7 +6,7 @@ import * as THREE from "three";
 // plaster grain, skirting and corner darkening on the walls, panel joints on the ceilings, stains on the
 // concrete. Roughness varies with the pattern so the flashlight picks out grout, inserts and polish.
 
-type Kind = "porcelain" | "porcelain45" | "porcelainDiag" | "tile" | "concrete" | "panels" | "panelsDiag" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile" | "escstep" | "escplate" | "escclad" | "bathtile" | "china" | "mirror" | "carpaint" | "carglass";
+type Kind = "porcelain" | "porcelain45" | "porcelainDiag" | "tile" | "concrete" | "panels" | "panelsDiag" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile" | "escstep" | "escplate" | "escclad" | "bathtile" | "china" | "mirror" | "carpaint" | "carglass" | "turf" | "foam";
 
 const KINDS: Record<string, Kind> = {
   floors: "porcelain",
@@ -159,6 +159,19 @@ const KINDS: Record<string, Kind> = {
   key_tag: "molded",
   candy_blue: "molded",
   candy_purple: "molded",
+  // Atrium A's play area and island kiosks: turf pile, EVA foam, vinyl over foam and inflatables, lacquer, lightbox
+  turf: "turf",
+  foam_yellow: "foam",
+  foam_blue: "foam",
+  foam_red: "foam",
+  pvc_red: "vinyl",
+  pvc_blue: "vinyl",
+  pvc_yellow: "vinyl",
+  pvc_green: "vinyl",
+  pvc_purple: "vinyl",
+  net_black: "darkplastic",
+  jewel_green: "painted",
+  tech_yellow: "molded",
 };
 
 // Baked ambient occlusion (scripts/blockout/ao.mts): one pixel per 0.5 m plan cell, the floors stacked, 255 = open.
@@ -266,6 +279,26 @@ const panels = (angle: number) => /* glsl */ `
   }`;
 
 const COLOR: Record<Kind, string> = {
+  // artificial turf: blades in clumps, the darker thatch showing between them, paths matted flat and paler by feet
+  turf: /* glsl */ `
+  {
+    float blades = vnoise(vec3(vWPos.x * 210.0, vWPos.y * 30.0, vWPos.z * 210.0));
+    float clump = fbm(vWPos * 3.0);
+    float matted = smoothstep(0.5, 0.85, fbm(vec3(vWPos.x * 0.9, 0.0, vWPos.z * 0.9) + 11.0));
+    vec3 c = diffuseColor.rgb * (0.65 + 0.7 * blades) * (0.82 + 0.36 * clump);
+    c = mix(c, diffuseColor.rgb * vec3(1.15, 1.1, 0.78), matted * 0.45);
+    c = mix(c, vec3(0.07, 0.065, 0.03), smoothstep(0.72, 0.95, vnoise(vWPos * 95.0)) * 0.45 * (1.0 - matted));
+    diffuseColor.rgb = c;
+    gGrout = matted;
+  }`,
+  // EVA foam: a fine pebbled skin, scuffed grey where shoes and socks have been
+  foam: /* glsl */ `
+  {
+    float peb = vnoise(vWPos * 260.0);
+    float scuff = smoothstep(0.62, 0.9, fbm(vec3(vWPos.x * 3.5, vWPos.y * 2.0, vWPos.z * 3.5) + 3.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb * (0.92 + 0.12 * peb), vec3(0.32, 0.3, 0.27), scuff * 0.35);
+    gGrout = scuff;
+  }`,
   porcelain: tiles(1.2, 0, true),
   porcelain45: tiles(1.2, Math.PI / 4, false),
   porcelainDiag: tiles(1.2, Math.PI / 4, true, [-1.436, 0.08]),
@@ -536,6 +569,9 @@ const WEAR_COMMON = /* glsl */ `
   }
 `;
 const WEAR: Partial<Record<Kind, string>> = {
+  // mats lie on the floor, inside the common wear's band of floor dirt: keep half of their own colour
+  turf: "diffuseColor.rgb = mix(diffuseColor.rgb, preWear, 0.5);",
+  foam: "diffuseColor.rgb = mix(diffuseColor.rgb, preWear, 0.55);",
   // powder-coated steel: chips down to bare grey metal on edges, a little rust where the dirt sits low
   painted: /* glsl */ `
   {
@@ -640,6 +676,8 @@ const LEAF = /* glsl */ `
 
 // Normal perturbation, run after the normal map chunk (kit pieces only).
 const NORMAL: Partial<Record<Kind, string>> = {
+  turf: "normal = bumpN(normal, vnoise(vec3(vWPos.x * 240.0, vWPos.y * 30.0, vWPos.z * 240.0)) * 0.0011 * (1.0 - 0.6 * gGrout));",
+  foam: "normal = bumpN(normal, vnoise(vWPos * 260.0) * 0.00035);",
   vinyl: "normal = bumpN(normal, (vnoise(vWPos * 260.0) * 0.5 + vnoise(vWPos * 90.0) * 0.5) * 0.0007 + 0.0014 * fbm(vWPos * 18.0));",
   molded: "normal = bumpN(normal, vnoise(vWPos * 160.0) * 0.0003 + 0.0006 * vnoise(vWPos * 60.0));",
   painted: "normal = bumpN(normal, vnoise(vWPos * 300.0) * 0.0004 - gGrout * 0.0008);",
@@ -680,6 +718,8 @@ const BACK: Partial<Record<Kind, string>> = {
 };
 
 const ROUGHNESS: Partial<Record<Kind, string>> = {
+  turf: "roughnessFactor = mix(0.95, 0.7, gGrout);",
+  foam: "roughnessFactor = mix(0.72, 0.88, gGrout);",
   porcelain: "roughnessFactor = mix(mix(0.26, 0.1, gBlack), 0.85, gGrout);",
   porcelain45: "roughnessFactor = mix(mix(0.26, 0.1, gBlack), 0.85, gGrout);",
   porcelainDiag: "roughnessFactor = mix(mix(0.26, 0.1, gBlack), 0.85, gGrout);",

@@ -19,6 +19,7 @@ import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-s
 import { type ClawStyle, CLAW_STYLES, clawMarqueeSvg, clawFrontSvg, clawSideSvg, clawDeckSvg, doubleMarqueeSvg, doubleFrontSvg, capsuleCardSvg, capsuleHeaderSvg, gumballStickerSvg, changerPanelSvg, rulesBannerSvg } from "./arcade.mts";
 import { STORE_BRANDS, STORE_PROMOS, STORE_BOX_UV, PROMO_STORE_PX, RENT_PX, type StoreBrand, type Trade, storeFasciaSvg, storeVacantFasciaSvg, eyeChartSvg, rentSvg, multitiendaSvg } from "./stores.mts";
 import { CAR_PIECES } from "./cars.mts";
+import { playSignSvg, closedCardSvg, CLOSED_PX, jewelFasciaSvg, jewelCardSvg, JEWEL_CARD_PX, techHeaderSvg, repairSignSvg, REPAIR_PX } from "./playarea.mts";
 import { salidaSvg } from "./exit-sign.mts";
 import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg, logPageSvg, doorPlacardSvg, keyTagSvg } from "./security-papers.mts";
 import { LOG_PAPER } from "../../src/engine/security.ts";
@@ -4949,6 +4950,949 @@ function secDvr(): Piece {
   return piece;
 }
 
+// ---- Atrium A's floor: the children's play area and the two island kiosks --------------------------------------
+// From stairs_southern-tower-and-elevators-from-ground and atrium_upper-floors-from-center-1/2 (reference/photos): in
+// the middle of Atrium A's floor 1 a children's play area behind belt stanchions (artificial turf, a yellow puzzle mat,
+// giant foam building blocks stacked into towers, foam cube seats, bean bags, a padded ball pit with an inflatable
+// slide, a bounce house, a shoe cubby and the board with its rules), and beside it two big kiosks: a jeweller's island
+// (dark green lacquer, light wood trim, glass counters, a script fascia carried on corner posts) and a white tech kiosk
+// under a yellow lightbox header. At night the blowers are off, so the bounce house and the slide lie slumped (decided
+// by Augusto, 2026-12-28). The names and the printed art are ./playarea.mts; placed by props.json (floor 1, Atrium A).
+
+const vAdd = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vSub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vMul = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
+const vCross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vUnit = (a: V3): V3 => {
+  const l = Math.hypot(...a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const hash2 = (i: number, j: number, s: number) => {
+  let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1013904223)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** Smooth value noise in the plane, 0..1: the wrinkles and folds of fabric, the heap of a slumped inflatable. */
+const noise2 = (x: number, z: number, s = 0) => {
+  const i = Math.floor(x);
+  const j = Math.floor(z);
+  const fx = x - i;
+  const fz = z - j;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fz * fz * (3 - 2 * fz);
+  const a = hash2(i, j, s);
+  const b = hash2(i + 1, j, s);
+  const c = hash2(i, j + 1, s);
+  const d = hash2(i + 1, j + 1, s);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+};
+/** A smooth maximum: heaps that run into each other without a crease. */
+const smax = (a: number, b: number, k = 14) => Math.max(a, b) + Math.log(1 + Math.exp(-k * Math.abs(a - b))) / k;
+/** Catmull-Rom through `path`, `steps` points per span. */
+function catmull(path: V3[], steps: number): V3[] {
+  const out: V3[] = [];
+  for (let k = 0; k < path.length - 1; k++) {
+    const p = [path[Math.max(k - 1, 0)], path[k], path[k + 1], path[Math.min(k + 2, path.length - 1)]];
+    for (let q = 0; q < steps; q++) {
+      const t = q / steps;
+      out.push([0, 1, 2].map((c) => 0.5 * (2 * p[1][c] + (-p[0][c] + p[2][c]) * t + (2 * p[0][c] - 5 * p[1][c] + 4 * p[2][c] - p[3][c]) * t * t + (-p[0][c] + 3 * p[1][c] - 3 * p[2][c] + p[3][c]) * t * t * t)) as V3);
+    }
+  }
+  out.push(path[path.length - 1]);
+  return out;
+}
+
+/** A one-sided surface y = h(x, z), facing up, over x0..x1 by z0..z1 in cells of about `step`. Each cell goes to the
+ *  material mat(x, z) names at its centre (null: left out); normals come from h's slope. */
+function heightfield(piece: Piece, x0: number, x1: number, z0: number, z1: number, step: number, h: (x: number, z: number) => number, mat: (x: number, z: number) => string | null) {
+  const nx = Math.max(1, Math.round((x1 - x0) / step));
+  const nz = Math.max(1, Math.round((z1 - z0) / step));
+  const e = step * 0.5;
+  const pts = Array.from({ length: nx + 1 }, (_, i) => Array.from({ length: nz + 1 }, (_, j): V3 => {
+    const x = x0 + ((x1 - x0) * i) / nx;
+    const z = z0 + ((z1 - z0) * j) / nz;
+    return [x, h(x, z), z];
+  }));
+  const nrm = pts.map((row) => row.map(([x, , z]): V3 => vUnit([-(h(x + e, z) - h(x - e, z)) / (2 * e), 1, -(h(x, z + e) - h(x, z - e)) / (2 * e)])));
+  const geos: Record<string, Geo> = {};
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < nz; j++) {
+      const m = mat(x0 + ((x1 - x0) * (i + 0.5)) / nx, z0 + ((z1 - z0) * (j + 0.5)) / nz);
+      if (m) (geos[m] ??= new Geo()).quadN(pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1], nrm[i][j], nrm[i + 1][j], nrm[i + 1][j + 1], nrm[i][j + 1]);
+    }
+  for (const [m, g] of Object.entries(geos)) part(piece, m, g);
+}
+
+/** A copy of g turned by `a` about the x axis through (y, z) = (py, pz) (positions and normals): a block on its side. */
+function leanX(g: Geo, a: number, py = 0, pz = 0): Geo {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const out = new Geo();
+  for (let i = 0; i < g.pos.length; i += 3) {
+    const y = g.pos[i + 1] - py;
+    const z = g.pos[i + 2] - pz;
+    out.pos.push(g.pos[i], py + y * c - z * s, pz + y * s + z * c);
+    out.nrm.push(g.nrm[i], g.nrm[i + 1] * c - g.nrm[i + 2] * s, g.nrm[i + 1] * s + g.nrm[i + 2] * c);
+  }
+  out.idx.push(...g.idx);
+  return out;
+}
+
+/** A slack fabric tube along `path` (a deflated slide, a blower hose): an oval `halfW` wide and `halfH` tall, pressed
+ *  flat underneath, its width wobbling and its skin creased (seeded), closed at both ends. */
+function slumpTube(path: V3[], halfW: number, halfH: number, seed: number, ringN = 16, steps = 6): Geo {
+  const pts = catmull(path, steps);
+  const L = pts.length - 1;
+  const rings = pts.map((p, i) => {
+    const t = vUnit(vSub(pts[Math.min(L, i + 1)], pts[Math.max(0, i - 1)]));
+    let side = vCross(t, [0, 1, 0]);
+    side = Math.hypot(...side) < 1e-3 ? [0, 0, 1] : vUnit(side);
+    const up = vCross(side, t);
+    const s = i / L;
+    const w = halfW * (0.82 + 0.36 * noise2(s * 7, 0.5, seed)) * (i === 0 || i === L ? 0.92 : 1);
+    const hh = halfH * (0.7 + 0.6 * noise2(s * 5, 3.5, seed));
+    return Array.from({ length: ringN }, (_, k): V3 => {
+      const a = (k / ringN) * Math.PI * 2;
+      const crease = 1 + 0.07 * Math.sin(a * 3 + s * 31 + seed) + 0.05 * (noise2(s * 23, k * 0.7, seed + 1) - 0.5);
+      const cy = Math.sin(a) * hh * (Math.sin(a) < 0 ? 0.3 : 1);
+      return vAdd(p, vAdd(vMul(side, Math.cos(a) * w * crease), vMul(up, cy * crease)));
+    });
+  });
+  const g = loft(rings, true);
+  addTo(g, cap(rings[0], vMul(vUnit(vSub(pts[1], pts[0])), -1)));
+  addTo(g, cap(rings[L], vUnit(vSub(pts[L], pts[L - 1]))));
+  return g;
+}
+
+const PVC = ["pvc_red", "pvc_blue", "pvc_yellow", "pvc_green"];
+
+// ---- the turf and the puzzle mat ---------------------------------------------------------------------------------
+
+/** The play area's artificial turf: two 4 m rolls laid side by side (a seam down the middle), a black binding tape all
+ *  round, the north-east corner kicked up. Balls escaped from the pit, a child's sock. 10 by 8 m, a decal (walked on). */
+function playTurf(): Piece {
+  const [hx, hz] = [5.0, 4.0];
+  const t = 0.02;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: t }, radius: 0.5, decal: true, refine: 0.5 };
+  const lift = (x: number, z: number) => {
+    const u = Math.max(0, (x - (hx - 0.8)) / 0.8);
+    const v = Math.max(0, (-z - (hz - 0.8)) / 0.8);
+    return 0.07 * (u * v) ** 1.4;
+  };
+  const tape = 0.04;
+  heightfield(piece, -hx + tape, hx - tape, -hz + tape, hz - tape, 0.2, (x, z) => t + lift(x, z) + 0.003 * noise2(x * 3, z * 3, 5), () => "turf");
+  // the binding tape: from the floor up over the cut edge and 4 cm onto the pile, following the curled corner
+  const bind = band(0, 0, hx, hz, 0.03, [[0, 0.0005], [0.003, 0.003], [0.004, t - 0.002], [0.001, t + 0.003], [-tape * 0.5, t + 0.0035], [-tape - 0.002, t + 0.001]], 2);
+  part(piece, "cloth_black", warped(bind, ([x, y, z]) => [x, y + lift(x, z), z]));
+  // the seam, a rib where the rolls meet
+  fine(piece, "turf", tubePath([[-hx + tape, t + 0.001, 0], [hx - tape, t + 0.001, 0]], 0.004, 0.004, 5, 1));
+  // balls that got out of the pit (it stands at about x 2.6, z 1.8 on the turf), and a sock
+  const r = rng(808);
+  const colors = ["candy_red", "candy_yellow", "candy_blue", "candy_green", "candy_orange", "candy_purple", "candy_white"];
+  for (let k = 0; k < 26; k++) {
+    const a = r() * Math.PI * 2;
+    const d = 1.4 + r() * r() * 2.6;
+    const [bx, bz] = [2.6 + Math.cos(a) * d, 1.8 + Math.sin(a) * d * 0.8];
+    if (Math.abs(bx) > hx - 0.1 || Math.abs(bz) > hz - 0.1) continue;
+    fine(piece, pick(r, colors), ball(bx, t + 0.034, bz, 0.036, 8));
+  }
+  const sock: V3[] = [[-1.2, t + 0.012, -2.4], [-1.05, t + 0.014, -2.35], [-0.95, t + 0.012, -2.28], [-0.9, t + 0.013, -2.18]];
+  fine(piece, "cloth_pink", warped(tubePath(sock, 0.024, 0.02, 7, 3), ([x, y, z]) => [x, t + (y - t) * 0.45, z]));
+  return piece;
+}
+
+/** A yellow puzzle mat of EVA foam tiles (60 cm, 12 mm thick, a blue or red one here and there), interlocking by
+ *  trapezoid teeth, with sloped border strips; one tile pulled loose and dropped askew. 3.6 m square, a decal. */
+function playFoam(): Piece {
+  const n = 6;
+  const s = 0.6;
+  const t = 0.012;
+  const h = (n * s) / 2;
+  const piece: Piece = { parts: {}, collider: { hx: h, hz: h, h: t }, radius: 0.5, decal: true, refine: 0.4 };
+  const loose = [4, 1];
+  // one edge from a to b (a tile's own outline runs anticlockwise in x, z), its teeth out (+1), sockets in (-1) or straight (0)
+  const edge = (a: [number, number], b: [number, number], sign: number): [number, number][] => {
+    const pts: [number, number][] = [a];
+    if (sign) {
+      const d: [number, number] = [b[0] - a[0], b[1] - a[1]];
+      const L = Math.hypot(...d);
+      const u: [number, number] = [d[0] / L, d[1] / L];
+      const o: [number, number] = [u[1], -u[0]]; // outward, for an anticlockwise outline
+      for (const c of [0.28, 0.72]) {
+        const at = (f: number, w: number, dep: number): [number, number] => [a[0] + u[0] * (L * f + w) + o[0] * dep, a[1] + u[1] * (L * f + w) + o[1] * dep];
+        pts.push(at(c, -0.05, 0), at(c, -0.034, sign * 0.03), at(c, 0.034, sign * 0.03), at(c, 0.05, 0));
+      }
+    }
+    return pts;
+  };
+  const tile = (i: number, j: number): [number, number][] => {
+    const [x0, z0] = [-h + i * s + 0.0006, -h + j * s + 0.0006];
+    const [x1, z1] = [x0 + s - 0.0012, z0 + s - 0.0012];
+    return [
+      ...edge([x0, z0], [x1, z0], j === 0 ? 0 : -1), // -z
+      ...edge([x1, z0], [x1, z1], i === n - 1 ? 0 : 1), // +x
+      ...edge([x1, z1], [x0, z1], j === n - 1 ? 0 : 1), // +z
+      ...edge([x0, z1], [x0, z0], i === 0 ? 0 : -1), // -x
+    ];
+  };
+  const slab = (outline: [number, number][], cx: number, cz: number): Geo => {
+    const inset = (p: [number, number], d: number): [number, number] => {
+      const l = Math.hypot(p[0] - cx, p[1] - cz) || 1;
+      return [p[0] - ((p[0] - cx) / l) * d, p[1] - ((p[1] - cz) / l) * d];
+    };
+    const ring = (y: number, d: number) => outline.map((p): V3 => { const q = inset(p, d); return [q[0], y, q[1]]; });
+    const top = ring(t, 0.0025);
+    const g = loft([ring(0.0004, 0), ring(t - 0.0025, 0), top], true, [cx, t / 2, cz]);
+    addTo(g, cap(top, [0, 1, 0], [cx, t, cz]));
+    return g;
+  };
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      const m = i === 1 && j === 4 ? "foam_red" : (i === 3 && j === 3) || (i === 5 && j === 0) ? "foam_blue" : "foam_yellow";
+      const [cx, cz] = [-h + (i + 0.5) * s, -h + (j + 0.5) * s];
+      const g = slab(tile(i, j), cx, cz);
+      if (i === loose[0] && j === loose[1]) {
+        // pulled out and dropped half over its neighbours: turned, and leaning on the mat
+        part(piece, m, placed(leanZ(placed(g, 0, -cx, 0, -cz), 0.05, 0, 0), 0.24, cx + 0.31, t + 0.004, cz + 0.22)); // its hole shows the floor
+      } else part(piece, m, g);
+    }
+  // the border strips: a sloped edge all round, cut where the tiles' straight outer edges meet it
+  part(piece, "foam_yellow", band(0, 0, h, h, 0.006, [[0.05, 0.0004], [0.048, 0.0025], [0.004, t - 0.0015], [0, t - 0.0005]], 1));
+  return piece;
+}
+
+// ---- the giant foam blocks, the cube seats -----------------------------------------------------------------------
+
+/** One giant foam building block, `nx` by `nz` studs of `u` and `h` tall, vinyl over foam: a soft body, welts sewn
+ *  round its top and bottom edges, round studs. Built at the origin standing on y = 0. */
+function foamBlockGeo(nx: number, nz: number, u = 0.15, h = 0.15, studR = 0.045, studH = 0.035): Geo {
+  const [hx, hz] = [(nx * u) / 2 - 0.002, (nz * u) / 2 - 0.002];
+  const g = softBox(-hx, hx, 0, h, -hz, hz, { r: 0.028, e: 0.022, steps: 2, corner: 2 });
+  for (const y of [0.016, h - 0.016]) addTo(g, band(0, 0, hx - 0.002, hz - 0.002, 0.026, cord(0.0035, y, 0.0045, 4), 2));
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < nz; j++) {
+      const [x, z] = [-hx + (i + 0.5) * u, -hz + (j + 0.5) * u];
+      addTo(g, lathe(x, z, [[studR + 0.005, h - 0.002], [studR + 0.003, h + 0.004], [studR, h + 0.006], [studR, h + studH - 0.009], [studR * 0.86, h + studH - 0.001], [studR * 0.4, h + studH], [0, h + studH]], 12)); // the stud and its welt
+    }
+  return g;
+}
+
+type BlockSpec = { m: string; nx: number; nz: number; x: number; y: number; z: number; yaw: number; tilt?: number; roll?: number };
+/** Blocks placed in the piece: each turned by yaw, leaned by tilt (about its z) and roll (about its x), its centre
+ *  of footprint at (x, z) and its foot at y. */
+function blocks(piece: Piece, list: BlockSpec[]) {
+  for (const b of list) {
+    let g = foamBlockGeo(b.nx, b.nz);
+    if (b.roll) g = leanX(g, b.roll, 0.075, 0);
+    if (b.tilt) g = leanZ(g, b.tilt, 0, 0);
+    part(piece, b.m, placed(g, b.yaw, b.x, b.y, b.z));
+  }
+}
+
+/** Towers of foam blocks stacked by children and left standing: three columns of two-stud blocks, the tall one's top
+ *  knocked crooked, a few at their feet. */
+function playBlocksTower(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.42, hz: 0.38, h: 1.45 }, radius: 0.6, refine: 0.3, farError: 0.02 };
+  const r = rng(515);
+  const list: BlockSpec[] = [];
+  const column = (x: number, z: number, n: number, yaw0: number, seed: number) => {
+    let k0 = seed;
+    for (let k = 0; k < n; k++) {
+      const top = k === n - 1;
+      list.push({ m: PVC[(k + k0) % PVC.length], nx: 2, nz: 1, x: x + (r() - 0.5) * 0.02, y: k * 0.15 + (top && n > 7 ? 0.004 : 0), z: z + (r() - 0.5) * 0.02, yaw: yaw0 + (r() - 0.5) * 0.12 + (k % 3 === 2 ? Math.PI / 2 : 0), tilt: top && n > 7 ? 0.22 : 0 });
+      if (r() < 0.3) k0++;
+    }
+  };
+  column(-0.18, -0.12, 9, 0.1, 0);
+  column(0.17, -0.1, 6, -0.2, 2);
+  column(0.02, 0.2, 4, 0.4, 1);
+  list.push({ m: "pvc_red", nx: 2, nz: 1, x: 0.3, y: 0, z: 0.25, yaw: 1.1, roll: Math.PI / 2 });
+  list.push({ m: "pvc_yellow", nx: 1, nz: 1, x: -0.3, y: 0, z: 0.22, yaw: 0.4 });
+  blocks(piece, list);
+  return piece;
+}
+
+/** Blocks tipped out and left on the floor: a wall of three half built, two stacked, the rest lying where they fell. */
+function playBlocksLoose(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.62, hz: 0.5, h: 0.32 }, radius: 0.75, refine: 0.3, farError: 0.02 };
+  const r = rng(616);
+  const list: BlockSpec[] = [
+    { m: "pvc_blue", nx: 2, nz: 1, x: -0.35, y: 0, z: -0.3, yaw: 0.05 },
+    { m: "pvc_green", nx: 2, nz: 1, x: -0.05, y: 0, z: -0.3, yaw: 0.02 },
+    { m: "pvc_red", nx: 2, nz: 1, x: -0.2, y: 0.15, z: -0.3, yaw: 0.04 },
+    { m: "pvc_yellow", nx: 2, nz: 1, x: 0.35, y: 0, z: 0.15, yaw: 0.9 },
+    { m: "pvc_blue", nx: 1, nz: 1, x: 0.35, y: 0.15, z: 0.15, yaw: 0.6 },
+  ];
+  for (let k = 0; k < 8; k++) {
+    const side = r() < 0.4;
+    list.push({ m: PVC[k % PVC.length], nx: r() < 0.6 ? 2 : 1, nz: 1, x: (r() - 0.5) * 1.05, y: 0, z: (r() - 0.5) * 0.85, yaw: r() * Math.PI, roll: side ? Math.PI / 2 : 0 });
+  }
+  // keep them apart: drop those that would sink into another (a rough test on their footprints)
+  const kept: BlockSpec[] = [];
+  for (const b of list) if (b.y > 0 || !kept.some((o) => o.y === 0 && Math.hypot(o.x - b.x, o.z - b.z) < 0.24)) kept.push(b);
+  blocks(piece, kept);
+  return piece;
+}
+
+/** A foam cube seat: a 40 cm vinyl cube with four studs, welts on every edge, a carry strap on one side. */
+function playCube(m: string): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.2, hz: 0.2, h: 0.45 }, radius: 0.3, refine: 0.2 };
+  part(piece, m, foamBlockGeo(2, 2, 0.2, 0.4, 0.06, 0.04));
+  fine(piece, m, tubePath([[0.202, 0.3, -0.07], [0.215, 0.32, -0.035], [0.215, 0.32, 0.035], [0.202, 0.3, 0.07]], 0.008, 0.008, 6, 3)); // the strap
+  for (const z of [-0.07, 0.07]) fine(piece, m, softBox(0.199, 0.205, 0.285, 0.315, z - 0.012, z + 0.012, TINY)); // stitched tabs
+  return piece;
+}
+
+/** A vinyl bean bag, sat in and left: a squat pear on the floor, a hollow where the last child sat, six gores with
+ *  welted seams, a carry loop on top and a zip flap low at the back. */
+function playBeanBag(m: string, seed: number): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.42, hz: 0.42, h: 0.58 }, radius: 0.5, refine: 0.2 };
+  const R = 0.43;
+  const H = 0.6;
+  const NT = 30;
+  const NP = 12;
+  const surf = (phi: number, th: number): V3 => {
+    // phi from the bottom (-pi/2) to the top (pi/2); the bag spreads where it meets the floor and rises at the back (-x)
+    const c = Math.cos(phi);
+    const sy = (Math.sin(phi) + 1) / 2;
+    let rr = R * (c ** 0.7) * (1 + 0.12 * (1 - sy) ** 2) * (1 + 0.035 * Math.sin(th * 6) * c) * (1 + 0.05 * (noise2(th * 2.5, phi * 3, seed) - 0.5));
+    let y = H * sy ** 0.9;
+    const x0 = Math.cos(th);
+    y *= 1 + 0.16 * -x0 * sy; // the back stands higher
+    // the seat: a hollow on top, toward the front
+    const px = rr * x0;
+    const pz = rr * Math.sin(th);
+    const d = Math.hypot(px - 0.1, pz);
+    y -= 0.16 * Math.exp(-((d / 0.2) ** 2)) * sy ** 2;
+    if (phi < -1.2) { rr *= 1.02; y = Math.max(y, 0.004); }
+    return [rr * x0, y, rr * Math.sin(th)];
+  };
+  const rings: V3[][] = [];
+  for (let p = 0; p <= NP; p++) {
+    const phi = -Math.PI / 2 + (Math.PI * p) / NP;
+    rings.push(Array.from({ length: NT }, (_, k) => surf(phi, (k / NT) * Math.PI * 2)));
+  }
+  part(piece, m, loft(rings.slice(1, NP), true, [0, 0.25, 0]));
+  part(piece, m, cap(rings[1], [0, -1, 0]));
+  part(piece, m, cap(rings[NP - 1], [0, 1, 0]));
+  // the gores' welts, from the bottom to the top, standing a few millimetres off the skin
+  for (let k = 0; k < 6; k++) {
+    const th = (k / 6) * Math.PI * 2 + 0.26;
+    const line: V3[] = [];
+    for (let p = 1; p < NP; p++) {
+      const phi = -Math.PI / 2 + (Math.PI * p) / NP;
+      const q = surf(phi, th);
+      const o = vUnit([q[0], (q[1] - 0.25) * 0.6, q[2]]);
+      line.push(vAdd(q, vMul(o, 0.004)));
+    }
+    fine(piece, m, tubePath(line, 0.0055, 0.0055, 5, 2));
+  }
+  const top = surf(Math.PI / 2 - Math.PI / NP, Math.PI);
+  fine(piece, m, tubePath([vAdd(top, [-0.05, 0, -0.06]), vAdd(top, [-0.07, 0.06, -0.02]), vAdd(top, [-0.07, 0.06, 0.03]), vAdd(top, [-0.05, 0, 0.07])], 0.012, 0.012, 7, 3)); // the loop
+  const z0 = surf(-1.0, Math.PI);
+  fine(piece, "cloth_black", tubePath([vAdd(z0, [-0.012, 0, -0.16]), vAdd(z0, [-0.018, 0.01, 0]), vAdd(z0, [-0.012, 0, 0.16])], 0.006, 0.006, 5, 4)); // the zip
+  fine(piece, "chrome", orient(softBox(-0.008, 0.008, 0, 0.004, -0.02, 0.02, TINY), [-1, 0, 0], vAdd(z0, [-0.02, 0.008, 0.16]))); // its pull
+  return piece;
+}
+
+// ---- the ball pit, the bounce house ------------------------------------------------------------------------------
+
+/** A padded ball pit, 2.4 m square: vinyl wall cushions between round corner posts, a bolster along each top, a foam
+ *  step up on the north side, plastic balls heaped inside (deeper where children pushed them), and the red inflatable
+ *  slide that ran into it, slumped over the east wall with its blower off. */
+function playBallPit(): Piece {
+  const h = 1.2;
+  const H = 0.58;
+  const w = 0.22;
+  const piece: Piece = {
+    parts: {}, collider: { hx: h, hz: h + 0.55, h: H + 0.1 }, radius: 1.6, refine: 0.4, farError: 0.03, coarse: {}, lod: 0.6,
+    solids: [{ x0: -h, x1: h, z0: -h, z1: h, h: H + 0.1 }, { x0: -0.45, x1: 0.45, z0: -h - 0.6, z1: -h, h: 0.4 }, { x0: h, x1: h + 0.75, z0: -0.45, z1: 0.55, h: 0.25 }],
+  };
+  // the corner posts: padded columns with a domed cap and a welt
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const [x, z] = [sx * (h - 0.16), sz * (h - 0.16)];
+    part(piece, "pvc_red", lathe(x, z, [[0.15, 0.0], [0.16, 0.02], [0.16, H + 0.02], [0.14, H + 0.07], [0.08, H + 0.1], [0, H + 0.105]], 18));
+    fine(piece, "pvc_red", lathe(x, z, cord(0.162, H + 0.025, 0.006, 4), 18));
+  }
+  // the walls between them: a cushion each, its face quilted in two panels, a yellow bolster along the top
+  for (let k = 0; k < 4; k++) {
+    const yaw = (k * Math.PI) / 2;
+    const at = (g: Geo) => placed(g, yaw, 0, 0, 0);
+    const m = k % 2 ? "pvc_blue" : "pvc_green";
+    part(piece, m, at(softBox(h - w, h, 0, H - 0.08, -h + 0.28, h - 0.28, { r: 0.05, e: 0.04, steps: 2, corner: 2 })));
+    fine(piece, m, at(tubePath([[h + 0.004, 0.06, 0], [h + 0.004, H - 0.12, 0]], 0.006, 0.006, 5, 1))); // the quilting seam
+    part(piece, "pvc_yellow", at(tubePath([[h - w / 2, H - 0.04, -h + 0.3], [h - w / 2, H - 0.035, 0], [h - w / 2, H - 0.04, h - 0.3]], 0.085, 0.085, 12, 4)));
+    fine(piece, "pvc_yellow", at(tubePath([[h - w / 2 + 0.084, H - 0.04, -h + 0.3], [h - w / 2 + 0.084, H - 0.04, h - 0.3]], 0.005, 0.005, 4, 1)));
+  }
+  part(piece, "pvc_blue", softBox(-h + w, h - w, 0, 0.03, -h + w, h - w, SMALL)); // the floor pad
+  // the balls: a top layer on a heap, higher in the south-west corner where they were pushed; under it, a bed of the
+  // same colours for the far version
+  const r = rng(1234);
+  const colors = ["candy_red", "candy_yellow", "candy_blue", "candy_green", "candy_orange", "candy_purple", "candy_white"];
+  const heap = (x: number, z: number) => 0.38 + 0.08 * Math.exp(-(((x + 0.6) / 0.6) ** 2 + ((z - 0.6) / 0.6) ** 2)) - 0.05 * Math.exp(-(((x - 0.5) / 0.4) ** 2 + ((z + 0.4) / 0.4) ** 2));
+  const br = 0.036;
+  const lim = h - w - br;
+  for (let row = 0, z = -lim; z <= lim; z += br * 1.85, row++)
+    for (let x = -lim + (row % 2 ? br * 1.0 : 0); x <= lim; x += br * 2.05) {
+      const jx = x + (r() - 0.5) * 0.012;
+      const jz = z + (r() - 0.5) * 0.012;
+      fine(piece, pick(r, colors), ball(jx, heap(jx, jz) + (r() - 0.5) * 0.02, jz, br, 5));
+    }
+  for (let x = -lim; x < lim; x += 0.48) for (let z = -lim; z < lim; z += 0.48) farOnly(piece, pick(r, colors), softBox(x, Math.min(x + 0.48, lim), 0.03, heap(x + 0.24, z + 0.24) + br, z, Math.min(z + 0.48, lim), SMALL));
+  // a few balls over the wall, on the floor round it
+  for (let k = 0; k < 9; k++) {
+    const a = r() * Math.PI * 2;
+    const d = h + 0.15 + r() * 0.5;
+    const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
+    if (z < -h - 0.05 && Math.abs(x) < 0.5) continue; // not on the step
+    fine(piece, pick(r, colors), ball(x, br, z, br, 6));
+  }
+  // the step up on the north side (-z): two foam treads
+  part(piece, "pvc_red", softBox(-0.42, 0.42, 0, 0.2, -h - 0.58, -h - 0.01, { r: 0.04, e: 0.035, steps: 2, corner: 2 }));
+  part(piece, "pvc_blue", softBox(-0.42, 0.42, 0, 0.4, -h - 0.29, -h - 0.01, { r: 0.04, e: 0.035, steps: 2, corner: 2 }));
+  for (const [y, z0, z1] of [[0.2, -h - 0.58, -h - 0.29], [0.4, -h - 0.29, -h - 0.01]] as const) fine(piece, "pvc_yellow", band(0, (z0 + z1) / 2, 0.42, (z1 - z0) / 2, 0.04, cord(0.002, y - 0.014, 0.004, 4), 2));
+  // the slide, slumped: from its foot on the floor east of the pit up over the bolster and down into the balls
+  const slide: V3[] = [[h + 0.7, 0.04, 0.35], [h + 0.42, 0.06, 0.28], [h + 0.12, 0.33, 0.18], [h - 0.12, H + 0.06, 0.1], [h - 0.45, 0.5, 0.05], [h - 0.85, 0.44, 0.1]];
+  part(piece, "pvc_red", slumpTube(slide, 0.3, 0.075, 7, 18, 6));
+  const rail: V3[] = slide.map(([x, y, z]) => [x, y + 0.07, z - 0.27]);
+  part(piece, "pvc_yellow", slumpTube(rail, 0.07, 0.05, 9, 10, 6)); // its side bolster
+  // where the slide's blower hose was: the hose lying flat, its inlet sleeve tied off with a strap
+  const hose: V3[] = [[h + 0.6, 0.03, 0.6], [h + 0.62, 0.03, 0.85], [h + 0.5, 0.03, 1.05]];
+  part(piece, "pvc_red", slumpTube(hose, 0.11, 0.025, 11, 12, 5));
+  fine(piece, "cloth_black", lathe(h + 0.6, 0.72, [[0.0, 0.0], [0.09, 0.0], [0.09, 0.05], [0, 0.05]], 10));
+  return piece;
+}
+
+/** The bounce house with its blower off, 4 m square: the castle's walls fallen into a heap of red vinyl round a blue
+ *  floor, the yellow bolsters along their tops, black mesh windows, a green tower at each corner slumped into a pile
+ *  (the one at the back left still half up, held by its baffles, bent over), the purple turret cones flopped on the
+ *  heaps, the entry flap out front (+x), welted seams. The blower stands on the south side (+z) on its feet, its
+ *  hose slack; sandbags hold the corners by straps to D-rings. */
+function playCastle(): Piece {
+  const B = 2.0; // half the inflated base
+  const piece: Piece = {
+    parts: {}, collider: { hx: 2.3, hz: 2.3, h: 1.35 }, radius: 2.4, refine: 0.5, farError: 0.04, coarse: {},
+    solids: [{ x0: -2.3, x1: 2.75, z0: -2.3, z1: 2.3, h: 1.35 }, { x0: -1.25, x1: -0.55, z0: 2.3, z1: 3.05, h: 0.62 }],
+  };
+  const S = 31;
+  const standing: [number, number] = [-1.72, -1.72]; // the tower still half up
+  const along = (x: number, z: number) => (Math.abs(x) > Math.abs(z) ? z * Math.sign(x) + (x > 0 ? 0 : 8) : x * -Math.sign(z) + (z > 0 ? 4 : 12));
+  const H = (x: number, z: number) => {
+    const d = B - Math.max(Math.abs(x), Math.abs(z)); // inside the inflated outline (negative outside)
+    const front = x > B - 0.9 && Math.abs(z) < 0.75; // the entry: no wall
+    let y = 0.11 + 0.03 * noise2(x * 2.2, z * 2.2, S);
+    const ridge = (front ? 0.12 : 0.44) * Math.exp(-(((d - 0.3) / 0.33) ** 2)) * (0.55 + 0.6 * noise2(along(x, z) * 1.4, 0.5, S + 1));
+    y = smax(y, ridge + 0.05);
+    for (const [cx, cz] of [[B - 0.28, B - 0.28], [-B + 0.28, B - 0.28], [B - 0.28, -B + 0.28], [-B + 0.28, -B + 0.28]]) {
+      const rc = Math.hypot(x - cx, z - cz);
+      const half = Math.abs(cx - standing[0]) < 0.5 && Math.abs(cz - standing[1]) < 0.5;
+      const a = Math.atan2(z - cz, x - cx);
+      // a tower's skin fallen in folds: a low, lopsided pile, lobed where the panels lie over each other
+      const R = 0.78 * (0.75 + 0.5 * noise2(Math.cos(a) * 1.6 + cx, Math.sin(a) * 1.6 + cz, S + 4));
+      const pile = (half ? 0.3 : 0.4 + 0.12 * noise2(cx, cz, S)) * Math.exp(-((rc / R) ** 2)) * (1 + 0.16 * Math.sin(a * 4 + cx * 3) * Math.min(1, rc / 0.25));
+      y = smax(y, pile);
+    }
+    // fabric creases, and the hem out on the floor beyond the base
+    y += 0.022 * (noise2(x * 5.5, z * 5.5, S + 2) - 0.5) + 0.018 * Math.abs(Math.sin(x * 2.1 + z * 1.3 + 3 * noise2(x, z, S + 3))) ** 6;
+    if (d < 0) y *= Math.max(0, Math.min(1, (d + 0.28) / 0.3)) ** 1.5;
+    if (front && x > B) y = Math.max(y, 0.09 * Math.max(0, Math.min(1, (2.72 - x) / 0.2)) * (1 + 0.15 * noise2(z * 4, x, S)));
+    return Math.max(0.002, y);
+  };
+  const region = (x: number, z: number): string | null => {
+    const d = B - Math.max(Math.abs(x), Math.abs(z));
+    const front = x > B - 0.9 && Math.abs(z) < 0.75;
+    if (front && x > B - 0.25) return x < 2.72 ? "pvc_yellow" : null; // the entry flap
+    if (d < -0.3) return null;
+    if (Math.min(Math.hypot(x - (B - 0.28), z - (B - 0.28)), Math.hypot(x + B - 0.28, z - (B - 0.28)), Math.hypot(x - (B - 0.28), z + B - 0.28), Math.hypot(x + B - 0.28, z + B - 0.28)) < 0.62) return "pvc_green";
+    if (d > 0.68) return "pvc_blue";
+    if (d > 0.2 && d < 0.42 && !front) return "pvc_yellow";
+    const sc = Math.abs(x) > Math.abs(z) ? z : x; // along this side
+    const win = d >= 0.42 && d <= 0.66 && !front && Math.abs(Math.abs(sc) - 0.95) < 0.38; // two windows a side
+    return win ? "net_black" : "pvc_red";
+  };
+  heightfield(piece, -2.3, 2.75, -2.3, 2.3, 0.065, H, region);
+  // the welts along the colour seams: round the floor, along the bolsters
+  for (const [d, m] of [[0.68, "pvc_blue"], [0.42, "pvc_red"], [0.2, "pvc_yellow"]] as const) {
+    const q = B - d;
+    const loop: V3[] = [];
+    for (let k = 0; k <= 96; k++) {
+      const a = (k / 96) * Math.PI * 2;
+      const [cx, cz] = [Math.cos(a), Math.sin(a)];
+      const s = q / Math.max(Math.abs(cx), Math.abs(cz));
+      const [x, z] = [cx * s, cz * s];
+      if (x > B - 0.9 && Math.abs(z) < 0.75 && d < 0.6) { if (loop.length > 1) fine(piece, m, tubePath(loop.splice(0), 0.007, 0.007, 5, 1)); else loop.length = 0; continue; }
+      loop.push([x, H(x, z) + 0.004, z]);
+    }
+    if (loop.length > 1) fine(piece, m, tubePath(loop, 0.007, 0.007, 5, 1));
+  }
+  // the tower still half up, bent over the castle, its cone hanging off the end
+  const tower: V3[] = [[standing[0], 0.1, standing[1]], [standing[0] + 0.02, 0.6, standing[1] + 0.02], [standing[0] + 0.12, 1.02, standing[1] + 0.12], [standing[0] + 0.38, 1.24, standing[1] + 0.38], [standing[0] + 0.66, 1.16, standing[1] + 0.66]];
+  part(piece, "pvc_green", slumpTube(tower, 0.31, 0.3, 21, 18, 6));
+  const tip = tower[tower.length - 1];
+  const cone = lathe(0, 0, [[0, 0], [0.34, 0.0], [0.36, 0.04], [0.22, 0.24], [0.08, 0.42], [0, 0.48]], 16);
+  const dirTip = vUnit(vSub(tip, tower[tower.length - 2]));
+  // its cone hangs limp off the end: squashed flat, the point folded down the tower's outer side
+  const limp = warped(cone, ([x, y, z]) => [x * (1 + 0.12 * Math.sin(y * 9)) + (y / 0.48) ** 2 * 0.22, y * 0.9, z * (0.55 - 0.25 * (y / 0.48))]);
+  const hang = vUnit(vAdd(vMul(dirTip, 0.35), [0, -1, 0]));
+  part(piece, "pvc_purple", orient(limp, hang, vAdd(tip, vMul(dirTip, 0.12))));
+  fine(piece, "pvc_yellow", orient(warped(lathe(0, 0, cord(0.345, 0.01, 0.018, 5), 16), ([x, y, z]) => [x, y, z * 0.55]), hang, vAdd(tip, vMul(dirTip, 0.12)))); // the cone's rim bolster
+  // the other three cones, flopped flat on their piles
+  for (const [cx, cz, yaw] of [[B - 0.28, B - 0.28, 0.6], [-B + 0.28, B - 0.28, 2.4], [B - 0.28, -B + 0.28, -1.0]] as const) {
+    // slid off its pile: lying on its side, flattened, the tip folded under, the rim draped over the pile
+    const flat = warped(cone, ([x, y, z]) => {
+      const u = y / 0.48;
+      return [x * 1.2 + u * 0.55, 0.05 + Math.max(0, 0.12 - Math.abs(x) * 0.25) * (1 - u) + 0.015 * Math.sin(z * 17 + u * 5), z * (1.25 - 0.4 * u)];
+    });
+    const off = 0.35;
+    const [px, pz] = [cx + Math.cos(yaw) * off, cz - Math.sin(yaw) * off];
+    part(piece, "pvc_purple", placed(flat, yaw, px, H(px, pz) - 0.06, pz));
+  }
+  // D-rings at three corners, a sandbag strapped to each
+  for (const [cx, cz] of [[B + 0.05, B + 0.05], [-B - 0.05, B + 0.05], [B + 0.05, -B - 0.05]] as const) {
+    const out = vUnit([Math.sign(cx), 0, Math.sign(cz)]);
+    const ring: V3 = [cx, 0.05, cz];
+    fine(piece, "chrome", orient(lathe(0, 0, cord(0.025, 0, 0.005, 6), 10), vUnit([out[0], 0.3, out[2]]), ring));
+    const bag: V3 = vAdd(ring, vMul(out, 0.42));
+    part(piece, "cloth_khaki", placed(softBox(-0.22, 0.22, 0, 0.13, -0.13, 0.13, { r: 0.08, e: 0.06, steps: 2, corner: 2, crown: 0.03 }), Math.atan2(-out[2], out[0]) + Math.PI / 2, bag[0], 0, bag[2]));
+    fine(piece, "cloth_black", tubePath([ring, vAdd(ring, vMul(out, 0.18)), [bag[0], 0.13, bag[2]], vAdd([bag[0], 0.14, bag[2]], vMul(out, 0.12))], 0.008, 0.008, 4, 3));
+  }
+  // the blower, on the south side: a molded snail housing on two runners, the intake grille, its switch box and cord
+  const [bx, bz] = [-0.9, 2.72];
+  part(piece, "rest_blue", orient(lathe(0, 0, [[0, -0.13], [0.2, -0.13], [0.23, -0.11], [0.24, 0.0], [0.23, 0.11], [0.2, 0.13], [0, 0.13]], 22), [1, 0, 0], [bx, 0.3, bz]));
+  part(piece, "rest_blue", softBox(bx - 0.13, bx + 0.13, 0.38, 0.56, bz - 0.24, bz - 0.05, { r: 0.05, e: 0.03, steps: 2, corner: 2 })); // the outlet's neck
+  part(piece, "rest_blue", orient(lathe(0, 0, [[0.1, 0], [0.11, 0.02], [0.11, 0.1], [0.1, 0.12]], 16), [0, 0, -1], [bx, 0.47, bz - 0.24])); // the outlet sleeve
+  for (const x of [bx - 0.1, bx + 0.1]) part(piece, "tv_plastic", softBox(x - 0.02, x + 0.02, 0.0, 0.08, bz - 0.22, bz + 0.22, { r: 0.015, e: 0.012, steps: 2, corner: 2 })); // runners
+  for (const rr of [0.06, 0.11, 0.16]) fine(piece, "chrome", orient(lathe(0, 0, cord(rr, 0, 0.004, 4), 20), [1, 0, 0], [bx + 0.135, 0.3, bz]));
+  for (const a of [0, Math.PI / 2]) fine(piece, "chrome", tubePath([[bx + 0.137, 0.3 + Math.sin(a) * 0.17, bz + Math.cos(a) * 0.17], [bx + 0.137, 0.3 - Math.sin(a) * 0.17, bz - Math.cos(a) * 0.17]], 0.004, 0.004, 4, 1));
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; fine(piece, "chrome", orient(boltHead(0.006, false), [1, 0, 0], [bx + 0.13, 0.3 + Math.sin(a) * 0.205, bz + Math.cos(a) * 0.205])); }
+  fine(piece, "tv_plastic", tubePath([[bx, 0.52, bz + 0.15], [bx, 0.64, bz + 0.1], [bx, 0.64, bz - 0.02], [bx, 0.55, bz - 0.06]], 0.014, 0.014, 6, 3)); // the handle
+  part(piece, "tv_plastic", softBox(bx - 0.17, bx - 0.125, 0.18, 0.3, bz + 0.05, bz + 0.15, AS)); // the switch box
+  fine(piece, "arcade_red", softBox(bx - 0.18, bx - 0.165, 0.23, 0.26, bz + 0.08, bz + 0.12, TINY)); // the switch, off
+  fine(piece, "tv_plastic", tubePath([[bx - 0.17, 0.2, bz + 0.1], [bx - 0.3, 0.02, bz + 0.18], [bx - 0.9, 0.008, bz + 0.25], [bx - 1.6, 0.008, bz + 0.1]], 0.006, 0.006, 5, 3)); // the cord, off to the floor box
+  // the hose, slack: from the outlet down to the floor and into the castle's side
+  part(piece, "pvc_red", slumpTube([[bx, 0.47, bz - 0.33], [bx, 0.25, bz - 0.46], [bx + 0.03, 0.07, bz - 0.56], [bx + 0.08, 0.2, 1.95]], 0.15, 0.06, 31, 14, 5));
+  fine(piece, "cloth_black", orient(lathe(0, 0, [[0.118, 0], [0.126, 0], [0.126, 0.05], [0.118, 0.05]], 16), [0, 0, -1], [bx, 0.47, bz - 0.3])); // the hose's strap
+  return piece;
+}
+
+// ---- the shoe cubby, the board, the stanchions ------------------------------------------------------------------
+
+/** A child's sneaker, lying at (x, y, z) pointing along yaw (+x when 0): a rubber sole with a toe bumper, the upper, a
+ *  strap. `s` scales it (1: about 17 cm). */
+function kidShoe(piece: Piece, upper: string, x: number, y: number, z: number, yaw: number, s = 1, onSide = 0) {
+  const g = softBox(-0.085 * s, 0.085 * s, 0, 0.018 * s, -0.032 * s, 0.032 * s, { r: 0.03 * s, e: 0.008 * s, steps: 2, corner: 3 });
+  const up = warped(lathe(0, 0, [[0, 0.015 * s], [0.07 * s, 0.015 * s], [0.075 * s, 0.035 * s], [0.06 * s, 0.06 * s], [0.03 * s, 0.07 * s], [0, 0.07 * s]], 12), ([px, py, pz]) => [px * (px > 0 ? 1.05 : 0.95) - 0.005 * s, py - Math.max(0, px) * 0.25 * (py / (0.07 * s)), pz * 0.42]);
+  const strap = tubePath([[0.01 * s, 0.06 * s, -0.032 * s], [0.015 * s, 0.072 * s, 0], [0.01 * s, 0.06 * s, 0.032 * s]], 0.006 * s, 0.006 * s, 5, 3);
+  const T = (q: Geo) => placed(onSide ? leanX(q, onSide, 0, 0) : q, yaw, x, y + (onSide ? 0.03 * s : 0), z);
+  fine(piece, "candy_white", T(g));
+  fine(piece, upper, T(up));
+  fine(piece, "cloth_sky", T(strap));
+}
+
+/** The shoe cubby by the play area's gap: a purple melamine unit of nine pigeonholes on a recessed plinth with levelling
+ *  feet, edge banding, cam covers on its sides, a number plate on each hole. A pair of small sneakers left in one, a
+ *  folded jacket in another, and a single small white shoe on its own. Front +x, its back to the stanchions. */
+function playCubby(): Piece {
+  const [hx, hz, H] = [0.17, 0.6, 0.92];
+  const b = 0.018;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: H }, radius: 0.65, refine: 0.3, coarse: {} };
+  const M = "arcade_purple";
+  const board = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => part(piece, M, softBox(x0, x1, y0, y1, z0, z1, { r: 0.003, e: 0.0025, steps: 1, corner: 1 }));
+  const y0 = 0.08;
+  board(-hx, hx, y0, y0 + b, -hz, hz); // the bottom
+  board(-hx, hx, H - b, H, -hz, hz); // the top
+  for (const z of [-hz, hz - b]) board(-hx, hx, y0, H, z, z + b); // the sides
+  const cw = (2 * hz - 2 * b) / 3;
+  for (const k of [1, 2]) board(-hx + 0.01, hx - 0.004, y0 + b, H - b, -hz + b + k * cw - b / 2, -hz + b + k * cw + b / 2); // dividers
+  const ch = (H - y0 - 2 * b) / 3;
+  for (const k of [1, 2]) board(-hx + 0.01, hx - 0.004, y0 + b + k * ch - b / 2, y0 + b + k * ch + b / 2, -hz + b, hz - b); // shelves
+  part(piece, M, softBox(-hx, -hx + 0.006, y0, H, -hz + 0.002, hz - 0.002, TINY)); // the back
+  part(piece, "tv_plastic", softBox(-hx + 0.03, hx - 0.03, 0.012, y0, -hz + 0.03, hz - 0.03, TINY)); // the plinth, set back
+  for (const x of [-hx + 0.06, hx - 0.06]) for (const z of [-hz + 0.06, hz - 0.06]) fine(piece, "chrome", lathe(x, z, [[0, 0], [0.018, 0], [0.018, 0.008], [0.006, 0.012], [0.006, 0.03], [0, 0.03]], 10)); // feet
+  for (const z of [-hz - 0.0005, hz + 0.0005]) for (const y of [y0 + 0.01 + b / 2, H - b / 2, y0 + b + ch, y0 + b + 2 * ch]) fine(piece, "tv_plastic", orient(lathe(0, 0, [[0, 0], [0.008, 0], [0.007, 0.002], [0, 0.0025]], 8), [0, 0, Math.sign(z)], [0.0, y, z])); // cam covers
+  // the number plates on the shelves' front edges
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+    const y = y0 + b + row * ch + (row ? b / 2 : 0); // the board's top
+    const z = -hz + b + (col + 0.5) * cw;
+    fine(piece, "candy_white", softBox(hx - 0.003, hx + 0.001, y - b + 0.003, y - 0.003, z - 0.025, z + 0.025, TINY));
+  }
+  // what was left in it
+  const cell = (row: number, col: number): V3 => [0.0, y0 + b + row * ch + (row ? b / 2 : 0), -hz + b + (col + 0.5) * cw];
+  const [ax, ay, az] = cell(1, 0);
+  kidShoe(piece, "cloth_pink", ax + 0.02, ay, az - 0.07, 0.15, 0.95);
+  kidShoe(piece, "cloth_pink", ax - 0.01, ay, az + 0.06, -0.1, 0.95);
+  const [jx, jy, jz] = cell(2, 2);
+  part(piece, "cloth_blue", softBox(jx - 0.12, jx + 0.1, jy, jy + 0.07, jz - 0.15, jz + 0.15, { r: 0.04, e: 0.025, steps: 2, corner: 2, crown: 0.015 }));
+  fine(piece, "cloth_blue", tubePath([[jx + 0.1, jy + 0.05, jz - 0.12], [jx + 0.14, jy + 0.02, jz - 0.05], [jx + 0.15, jy - 0.0, jz + 0.02], [jx + 0.17, jy - 0.06, jz + 0.04]], 0.022, 0.016, 7, 3)); // a sleeve hanging out
+  const [sx, sy, sz] = cell(0, 1);
+  kidShoe(piece, "candy_white", sx + 0.01, sy, sz, 0.35, 0.9);
+  return piece;
+}
+
+/** The A-frame board at the gap: two printed boards in black molded frames, hinged at the top, a chain spreader
+ *  between them, rubber feet. Both faces read the same (play area name, rules, price, hours). */
+function playSign(): Piece {
+  const [w, H, foot] = [0.29, 1.02, 0.27];
+  const piece: Piece = { parts: {}, collider: { hx: foot + 0.02, hz: w + 0.03, h: H }, radius: 0.4, coarse: {} };
+  const doc = playSignSvg();
+  for (const s of [-1, 1]) {
+    // the board: from its foot at x = s * foot up to its top at x = s * 0.03
+    const P = (u: number, v: number, off = 0): V3 => [s * (foot + (0.03 - foot) * v + off), H * v * 0.985, u];
+    const n = vUnit([s * H, foot - 0.03, 0]);
+    // the frame: a rounded tube round the board's edge, the panel just inside it
+    const corners = [P(-w - 0.01, 0.03), P(w + 0.01, 0.03), P(w + 0.01, 0.985), P(-w - 0.01, 0.985)];
+    for (let k = 0; k < 4; k++) part(piece, "tv_plastic", tubePath([corners[k], corners[(k + 1) % 4]], 0.016, 0.016, 8, 1));
+    for (const c of corners) part(piece, "tv_plastic", ball(c[0], c[1], c[2], 0.017, 8));
+    for (const u of [-w - 0.01, w + 0.01]) part(piece, "tv_plastic", tubePath([P(u, 0.0), P(u, 0.03)], 0.016, 0.018, 8, 1)); // the legs
+    for (const u of [-w - 0.01, w + 0.01]) fine(piece, "car_rubber", lathe(P(u, 0)[0], u, [[0, 0], [0.02, 0], [0.02, 0.015], [0, 0.015]], 8));
+    part(piece, "sign", plate([[P(-w, 0.05, 0.004), P(w, 0.05, 0.004)], [P(-w, 0.97, 0.004), P(w, 0.97, 0.004)]], 0.004, n));
+    const [tl, tr, br, bl] = s > 0 ? [P(w - 0.01, 0.95, 0.009), P(-w + 0.01, 0.95, 0.009), P(-w + 0.01, 0.07, 0.009), P(w - 0.01, 0.07, 0.009)] : [P(-w + 0.01, 0.95, 0.009), P(w - 0.01, 0.95, 0.009), P(w - 0.01, 0.07, 0.009), P(-w + 0.01, 0.07, 0.009)];
+    pictureQuad(piece, "pic_play_sign", doc, [tl, tr, br, bl], n);
+  }
+  // the hinges at the top, the spreader chain halfway down
+  for (const z of [-w + 0.05, w - 0.05]) fine(piece, "chrome", tubePath([[-0.04, H * 0.98, z], [0.04, H * 0.98, z]], 0.007, 0.007, 8, 1));
+  for (const z of [-w + 0.02, w - 0.02]) {
+    const x = foot + (0.03 - foot) * 0.45;
+    fine(piece, "chrome", tubePath([[-x + 0.01, H * 0.45, z], [0, H * 0.44, z], [x - 0.01, H * 0.45, z]], 0.003, 0.003, 4, 3));
+  }
+  return piece;
+}
+
+/** A run of belt stanchions along local z, `len` long in `spans`: black weighted posts (with a post at each end when
+ *  `ends`, or belts to the corner posts of the runs it meets), black retractable belts slightly slack between them.
+ *  With `card` the first span's belt carries the laminated "CERRADO" card, read from both sides. */
+function playRail(len: number, spans: number, ends: boolean, card = false): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.07, hz: len / 2, h: 1.0 }, radius: 0.6, coarse: {} };
+  const z0 = -len / 2;
+  const step = len / spans;
+  for (let k = ends ? 0 : 1; k <= (ends ? spans : spans - 1); k++) {
+    const z = z0 + k * step;
+    part(piece, "steel", lathe(0, z, [[0, 0], [0.16, 0], [0.165, 0.006], [0.155, 0.018], [0.05, 0.03], [0.03, 0.05], [0, 0.05]], 20));
+    part(piece, "steel", lathe(0, z, [[0.032, 0.05], [0.032, 0.93], [0, 0.93]], 12));
+    part(piece, "steel", lathe(0, z, [[0.032, 0.86], [0.038, 0.87], [0.038, 0.95], [0.034, 0.97], [0.02, 0.98], [0, 0.985]], 14));
+    fine(piece, "chrome", lathe(0, z, [[0.033, 0.06], [0.036, 0.062], [0.036, 0.075], [0.033, 0.077]], 12));
+    fine(piece, "car_rubber", lathe(0, z, [[0.158, -0.0005], [0.168, 0.0], [0.168, 0.004], [0.158, 0.005]], 20)); // the base's rubber ring
+  }
+  for (let k = 0; k < spans; k++) {
+    const [a, b] = [z0 + k * step + 0.04, z0 + (k + 1) * step - 0.04];
+    const sag = (t: number) => 0.92 - 0.045 * Math.sin(Math.PI * t);
+    const pts: V3[][] = [];
+    for (let q = 0; q <= 12; q++) {
+      const t = q / 12;
+      pts.push([[0, sag(t) - 0.025, a + (b - a) * t], [0, sag(t) + 0.025, a + (b - a) * t]]);
+    }
+    part(piece, "cloth_black", plate(pts, 0.003, [1, 0, 0]));
+    fine(piece, "chrome", softBox(-0.008, 0.008, 0.89, 0.945, b - 0.015, b + 0.012, { r: 0.004, e: 0.002, steps: 1, corner: 1 })); // the belt's clip
+    if (card && k === 0) {
+      const m = (a + b) / 2;
+      const y = sag(0.5);
+      const [cw, ch] = [0.12, (0.12 * CLOSED_PX[1]) / CLOSED_PX[0]];
+      part(piece, "sign", softBox(-0.002, 0.002, y - 0.04 - 2 * ch, y - 0.04, m - cw, m + cw, { r: 0.008, e: 0.0015, steps: 1, corner: 2 }));
+      frontPic(piece, "pic_closed", closedCardSvg(), 0.0025, y - 0.04 - 2 * ch + 0.003, y - 0.043, m - cw + 0.003, m + cw - 0.003);
+      pictureQuad(piece, "pic_closed", closedCardSvg(), [[-0.0025, y - 0.043, m - cw + 0.003], [-0.0025, y - 0.043, m + cw - 0.003], [-0.0025, y - 0.04 - 2 * ch + 0.003, m + cw - 0.003], [-0.0025, y - 0.04 - 2 * ch + 0.003, m - cw + 0.003]], [-1, 0, 0]);
+      for (const dz of [-cw + 0.025, cw - 0.025]) fine(piece, "chrome", tubePath([[0, y - 0.022, m + dz], [0.006, y - 0.032, m + dz], [0, y - 0.043, m + dz]], 0.0025, 0.0025, 4, 2)); // its rings
+    }
+  }
+  return piece;
+}
+
+// ---- the jeweller's island ---------------------------------------------------------------------------------------
+
+// A big jeweller's island beside the play area (the "joyería" island in atrium_upper-floors-from-center-1/2): 6 by 3 m,
+// a ring of counters round the staff: dark green lacquered cabinets in framed panels with a gilt pinstripe, a light
+// wood toe kick and counter rail, low glass cases on top with wood edging; at the corners and halfway along slim wood
+// posts carry the fascia band (dark green, a wood bead under it and a crown on top, the name in gilt script on every
+// face), with a dropped ceiling and its downlights inside. Closed for the night: the trays mostly emptied into the
+// safe, the busts bare, a few cheap pieces left. The north end (+x) has the staff's lift-up flap. Long side along x.
+const JW = { hx: 3.0, hz: 1.5, d: 0.55, kick: 0.1, cab: 0.62, rail: 0.68, top: 1.0, soffit: 2.38, crown: 2.78 };
+
+/** A picture on a face frame (face at local x = 0, outward +x, z along it): the quad from y0 to y1, z0 to z1, in the
+ *  piece turned by yaw and moved by t. */
+function framePic(piece: Piece, name: string, doc: string, yaw: number, t: V3, x: number, y0: number, y1: number, z0: number, z1: number) {
+  const T = (p: V3) => turnY(p, yaw, t);
+  pictureQuad(piece, name, doc, [T([x, y1, z1]), T([x, y1, z0]), T([x, y0, z0]), T([x, y0, z1])], turnY([1, 0, 0], yaw, [0, 0, 0]));
+}
+
+/** One counter in a face frame: its face at x = 0 looking out along +x, from z = -L/2 to L/2, `D` deep. `flap`: the
+ *  middle 0.7 m is the staff's way through (a lift-up wood top on a piano hinge over a swing door). */
+function jewelCounter(piece: Piece, at: (g: Geo) => Geo, L: number, D: number, r: () => number, flap = false, endPanels = false) {
+  const { kick, cab, rail, top } = JW;
+  const [za, zb] = [-L / 2, L / 2];
+  const P = (g: Geo) => part(piece, "jewel_green", at(g));
+  const F = (m: string, g: Geo) => fine(piece, m, at(g));
+  part(piece, "wood_light", at(softBox(-D + 0.03, -0.03, 0.006, kick, za + 0.03, zb - 0.03, SMALL))); // the toe kick
+  P(softBox(-D, 0, kick, cab, za, zb, SMALL));
+  // framed panels with a gilt pinstripe, one about every 0.7 m (the flap's door is its own)
+  const panels = (z0: number, z1: number, face: (g: Geo) => Geo) => {
+    const n = Math.max(1, Math.round((z1 - z0) / 0.7));
+    for (let j = 0; j < n; j++) {
+      const [p0, p1] = [z0 + ((z1 - z0) * j) / n + 0.06, z0 + ((z1 - z0) * (j + 1)) / n - 0.06];
+      const [cy, hy] = [(kick + cab) / 2, (cab - kick) / 2 - 0.06];
+      fine(piece, "jewel_green", at(face(sweep(rectPath([0, cy, (p0 + p1) / 2], [0, 1, 0], [0, 0, 1], hy, (p1 - p0) / 2, 0.015, 2), [1, 0, 0], [[0, 0.012], [0.006, 0.009], [0.009, 0.003], [0.009, -0.003], [0, -0.008]]))));
+      fine(piece, "gold", at(face(sweep(rectPath([0.002, cy, (p0 + p1) / 2], [0, 1, 0], [0, 0, 1], hy - 0.04, (p1 - p0) / 2 - 0.04, 0.01, 1), [1, 0, 0], [[-0.0015, 0], [0, 0.0018], [0.0015, 0]]))));
+    }
+  };
+  if (flap) {
+    panels(za, -0.35, (g) => g);
+    panels(0.35, zb, (g) => g);
+    // the swing door under the flap: a panel with a gap round it, a brass knob, its hinges
+    P(softBox(-0.03, 0.004, kick + 0.01, cab - 0.01, -0.345, 0.345, { r: 0.01, e: 0.006, steps: 1, corner: 2 }));
+    F("display", softBox(-0.02, 0.0005, kick + 0.004, cab - 0.004, -0.351, -0.345, TINY));
+    F("display", softBox(-0.02, 0.0005, kick + 0.004, cab - 0.004, 0.345, 0.351, TINY));
+    F("gold", orient(lathe(0, 0, [[0, 0], [0.012, 0], [0.012, 0.008], [0.006, 0.014], [0.016, 0.026], [0, 0.03]], 10), [1, 0, 0], [0.004, 0.42, 0.27]));
+    for (const y of [kick + 0.06, cab - 0.06]) F("gold", tubePath([[0.006, y - 0.03, -0.335], [0.006, y + 0.03, -0.335]], 0.005, 0.005, 6, 1));
+  } else panels(za, zb, (g) => g);
+  if (endPanels) for (const s of [-1, 1]) {
+    // the counter's ends are the island's corners: a framed panel on each
+    const z = s * L / 2;
+    fine(piece, "jewel_green", at(sweep(rectPath([-D / 2, (kick + cab) / 2, z], [0, 1, 0], [1, 0, 0], (cab - kick) / 2 - 0.06, D / 2 - 0.08, 0.015, 2), [0, 0, s], [[0, 0.012], [0.006, 0.009], [0.009, 0.003], [0.009, -0.003], [0, -0.008]])));
+  }
+  // the counter rail: light wood with a rounded nose and a bead under it
+  const railG = (z0: number, z1: number) => {
+    part(piece, "wood_light", at(softBox(-D, 0.03, cab, rail, z0, z1, { r: 0.02, e: 0.022, steps: 3, corner: 2 })));
+    fine(piece, "wood_light", at(tubePath([[0.004, cab - 0.008, z0 + 0.01], [0.004, cab - 0.008, z1 - 0.01]], 0.007, 0.007, 6, 1)));
+  };
+  if (flap) {
+    railG(za, -0.36);
+    railG(0.36, zb);
+    // the flap: a wood top on the glass's height, a piano hinge along its -z edge, a brass latch
+    part(piece, "wood_light", at(softBox(-D + 0.01, 0.02, top - 0.04, top + 0.005, -0.355, 0.355, { r: 0.015, e: 0.012, steps: 2, corner: 2 })));
+    F("chrome", tubePath([[-D + 0.03, top + 0.006, -0.35], [0.0, top + 0.006, -0.35]], 0.005, 0.005, 6, 1));
+    F("gold", softBox(-0.06, -0.02, top + 0.005, top + 0.012, 0.31, 0.345, TINY));
+    part(piece, "jewel_green", at(softBox(-D + 0.03, -0.03, rail, top - 0.04, -0.35, -0.32, TINY))); // a post under the flap's hinge
+  } else railG(za, zb);
+  // the glass case on the counter: wood edging, the glass front and top, sliding panes on the staff side, a velvet deck
+  const caseRun = (z0: number, z1: number) => {
+    const [x0, x1] = [-D + 0.015, -0.015];
+    part(piece, "velvet", at(softBox(x0 + 0.01, x1 - 0.01, rail, rail + 0.012, z0 + 0.02, z1 - 0.02, TINY)));
+    part(piece, "shop_glass", at(softBox(x1 - 0.006, x1, rail + 0.004, top - 0.012, z0 + 0.015, z1 - 0.015, { r: 0.002, e: 0.002, steps: 1, corner: 1 })));
+    part(piece, "shop_glass", at(softBox(x0, x1, top - 0.012, top - 0.004, z0 + 0.012, z1 - 0.012, { r: 0.002, e: 0.002, steps: 1, corner: 1 })));
+    const mid = (z0 + z1) / 2;
+    part(piece, "shop_glass", at(softBox(x0, x0 + 0.006, rail + 0.01, top - 0.02, z0 + 0.02, mid + 0.02, { r: 0.002, e: 0.002, steps: 1, corner: 1 })));
+    part(piece, "shop_glass", at(softBox(x0 + 0.01, x0 + 0.016, rail + 0.01, top - 0.02, mid - 0.02, z1 - 0.02, { r: 0.002, e: 0.002, steps: 1, corner: 1 })));
+    F("chrome", orient(lathe(0, 0, [[0, 0], [0.009, 0], [0.009, 0.006], [0, 0.008]], 10), [-1, 0, 0], [x0 - 0.001, top - 0.06, mid]));
+    for (const z of [z0 + 0.012, z1 - 0.012]) part(piece, "wood_light", at(softBox(x0 - 0.004, x1 + 0.004, rail, top + 0.004, z - 0.012, z + 0.012, FRAME)));
+    for (const x of [x0, x1]) fine(piece, "wood_light", at(softBox(x - 0.01, x + 0.01, top - 0.006, top + 0.008, z0, z1, TINY)));
+    // what was left in it: a bust every so often, trays, a watch on its pillow, price tags
+    for (let z = z0 + 0.22; z < z1 - 0.15; z += 0.32) {
+      const k = r();
+      const y = rail + 0.012;
+      if (k < 0.3) {
+        const g = new Geo();
+        addTo(g, placed(warped(lathe(0, 0, [[0, 0], [0.075, 0], [0.078, 0.012], [0.06, 0.05], [0.04, 0.1], [0.03, 0.14], [0.028, 0.22], [0.034, 0.235], [0.02, 0.245], [0, 0.247]], 14), ([px, py, pz]) => [px * (py < 0.13 ? 0.55 : 1), py * 0.95, pz * (py < 0.13 ? 1.25 : 1)]), 0, -D / 2, y, z));
+        fine(piece, "velvet", at(g));
+        if (r() < 0.4) {
+          const loop: V3[] = [];
+          for (let q = 0; q <= 14; q++) {
+            const a = (q / 14) * Math.PI * 2;
+            const front = Math.max(0, Math.cos(a));
+            loop.push([-D / 2 + Math.cos(a) * (0.034 + front * 0.012), y + 0.19 - front * 0.07, z + Math.sin(a) * 0.036]);
+          }
+          F("gold", tubePath(loop, 0.0025, 0.0025, 4, 1));
+        }
+      } else if (k < 0.65) {
+        F("velvet", softBox(-D + 0.1, -0.08, y, y + 0.022, z - 0.11, z + 0.11, { r: 0.01, e: 0.008, steps: 1, corner: 2 }));
+        for (let q = 0; q < 3; q++) F("display", softBox(-D + 0.12 + q * 0.11, -D + 0.125 + q * 0.11, y + 0.021, y + 0.023, z - 0.09, z + 0.09, TINY)); // the ring slots
+        for (let q = 0; q < 4; q++) if (r() < 0.45) F(r() < 0.6 ? "gold" : "chrome", orient(lathe(0, 0, cord(0.01, 0.0, 0.0022, 4), 8), [1, 0, 0], [-D + 0.12 + Math.floor(r() * 3) * 0.11, y + 0.03, z - 0.07 + q * 0.045]));
+      } else if (k < 0.85) {
+        // a watch on its pillow: the pillow lying across, the strap round it, the case facing out
+        F("velvet", orient(lathe(0, 0, [[0.024, -0.04], [0.028, -0.035], [0.028, 0.035], [0.024, 0.04]], 10), [0, 0, 1], [-D / 2, y + 0.028, z]));
+        F("leather_black", orient(lathe(0, 0, [[0.03, -0.01], [0.031, -0.008], [0.031, 0.008], [0.03, 0.01]], 12), [0, 0, 1], [-D / 2, y + 0.028, z]));
+        F(r() < 0.5 ? "gold" : "chrome", orient(lathe(0, 0, [[0, 0], [0.018, 0], [0.019, 0.004], [0.017, 0.008], [0, 0.009]], 12), [1, 0.4, 0], [-D / 2 + 0.024, y + 0.05, z]));
+      }
+      if (r() < 0.5) F("candy_white", softBox(-0.06, -0.035, y, y + 0.002, z + 0.08, z + 0.1, TINY)); // a price tag
+    }
+  };
+  if (flap) {
+    caseRun(za, -0.36);
+    caseRun(0.36, zb);
+  } else caseRun(za, zb);
+}
+
+function kioskIslaJoyeria(): Piece {
+  const { hx, hz, d, top, soffit, crown } = JW;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: crown + 0.02 }, radius: 3.2, refine: 0.6, farError: 0.05, coarse: {}, lod: 0.6 };
+  const r = rng(2424);
+  part(piece, "store_floor", softBox(-hx + 0.05, hx - 0.05, 0, 0.012, -hz + 0.05, hz - 0.05, TINY));
+  // the four counters: the long ones full length, the ends between them (the north one, +x, with the flap)
+  const sides: [number, V3, number, boolean, boolean][] = [
+    [-Math.PI / 2, [0, 0, hz], 2 * hx, false, true],
+    [Math.PI / 2, [0, 0, -hz], 2 * hx, false, true],
+    [0, [hx, 0, 0], 2 * hz - 2 * d, true, false],
+    [Math.PI, [-hx, 0, 0], 2 * hz - 2 * d, false, false],
+  ];
+  for (const [yaw, t, L, flap, ends] of sides) jewelCounter(piece, (g) => placed(g, yaw, t[0], t[1], t[2]), L, d, r, flap, ends);
+  // a promotion card standing in the east case, leaning on its glass
+  const cw = 0.08;
+  const ch = (cw * JEWEL_CARD_PX[1]) / JEWEL_CARD_PX[0];
+  pictureQuad(piece, "pic_jewel_card", jewelCardSvg(), [[0.9 + cw, JW.rail + 0.02 + 2 * ch, hz - 0.035], [0.9 - cw, JW.rail + 0.02 + 2 * ch, hz - 0.035], [0.9 - cw, JW.rail + 0.014, hz - 0.06], [0.9 + cw, JW.rail + 0.014, hz - 0.06]], vUnit([0, 0.3, 1]));
+  // the posts: at the corners and halfway along the long sides, light wood with a base and a cap
+  for (const [x, z] of [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz], [0, -hz], [0, hz]] as const) {
+    const [px, pz] = [x - Math.sign(x) * 0.03, z - Math.sign(z) * 0.03];
+    part(piece, "wood_light", softBox(px - 0.025, px + 0.025, top, soffit, pz - 0.025, pz + 0.025, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+    for (const [y0, y1] of [[top, top + 0.05], [soffit - 0.05, soffit]]) fine(piece, "wood_light", softBox(px - 0.033, px + 0.033, y0, y1, pz - 0.033, pz + 0.033, FRAME));
+  }
+  // the fascia: four lacquered boards round the top, a wood bead under them, a crown on top, gilt pinstripes; the
+  // name in the middle of each face
+  const fy0 = soffit;
+  for (const [yaw, t, L, long] of [[-Math.PI / 2, [0, 0, hz], 2 * hx, true], [Math.PI / 2, [0, 0, -hz], 2 * hx, true], [0, [hx, 0, 0], 2 * hz, false], [Math.PI, [-hx, 0, 0], 2 * hz, false]] as [number, V3, number, boolean][]) {
+    part(piece, "jewel_green", placed(softBox(-0.035, 0, fy0, crown - 0.01, -L / 2, L / 2, { r: 0.004, e: 0.004, steps: 1, corner: 1 }), yaw, t[0], t[1], t[2]));
+    framePic(piece, long ? "pic_jewel_long" : "pic_jewel_short", jewelFasciaSvg(long), yaw, t, 0.0015, fy0 + 0.025, crown - 0.04, -L / 2 + 0.004, L / 2 - 0.004);
+  }
+  part(piece, "wood_light", band(0, 0, hx, hz, 0.004, [[0, fy0 - 0.012], [0.01, fy0 - 0.009], [0.018, fy0 + 0.004], [0.012, fy0 + 0.02], [0, fy0 + 0.025]], 1));
+  part(piece, "wood_light", band(0, 0, hx, hz, 0.004, [[0, crown - 0.04], [0.012, crown - 0.035], [0.028, crown - 0.02], [0.04, crown - 0.002], [0.038, crown + 0.008], [0, crown + 0.012]], 1));
+  for (const y of [fy0 + 0.05, crown - 0.065]) fine(piece, "gold", band(0, 0, hx, hz, 0.004, cord(0.0005, y, 0.0025, 3), 1));
+  part(piece, "jewel_green", softBox(-hx + 0.03, hx - 0.03, crown + 0.006, crown + 0.012, -hz + 0.03, hz - 0.03, TINY)); // the lid
+  part(piece, "jewel_green", softBox(-hx + 0.035, hx - 0.035, fy0 - 0.01, fy0, -hz + 0.035, hz - 0.035, TINY)); // the dropped ceiling
+  for (const x of [-2.0, 0, 2.0]) for (const z of [-0.5, 0.5]) {
+    fine(piece, "chrome", lathe(x, z, [[0.06, fy0 - 0.012], [0.065, fy0 - 0.014], [0.055, fy0 - 0.016], [0, fy0 - 0.016]], 14));
+    fine(piece, "display", lathe(x, z, [[0, fy0 - 0.0165], [0.045, fy0 - 0.0165], [0.045, fy0 - 0.017], [0, fy0 - 0.017]], 12));
+  }
+  // inside: two tall glass towers on the centre line, the staff stool, the safe
+  for (const x of [-1.3, 1.3]) glassCase(piece, x - 0.25, x + 0.25, -0.25, 0.25, 2.1, [0.55, 0.95, 1.35, 1.7], (x0, x1, y, z0, z1) => {
+    for (let z = z0 + 0.06; z < z1 - 0.04; z += 0.14) if (r() < 0.5) fine(piece, "velvet", softBox(x0 + 0.05, Math.min(x1, x0 + 0.12), y, y + 0.06 + r() * 0.05, z - 0.04, z + 0.04, STOCK));
+  }, "wood_light", "shop_glass");
+  part(piece, "chrome", lathe(0.4, 0.55, [[0, 0.012], [0.2, 0.012], [0.2, 0.02], [0.03, 0.04], [0.025, 0.62], [0.17, 0.62], [0.17, 0.68], [0, 0.69]], 14));
+  part(piece, "steel", softBox(-0.6, -0.15, 0.012, 0.5, -0.42, 0.0, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
+  fine(piece, "chrome", orient(lathe(0, 0, [[0, 0], [0.045, 0], [0.045, 0.012], [0.035, 0.02], [0, 0.022]], 16), [0, 0, 1], [-0.37, 0.3, 0.0]));
+  fine(piece, "chrome", tubePath([[-0.24, 0.22, 0.002], [-0.24, 0.38, 0.002]], 0.007, 0.007, 6, 1));
+  return piece;
+}
+
+// ---- the tech kiosk ----------------------------------------------------------------------------------------------
+
+// The white tech kiosk under a yellow lightbox header (the "tecnología, gaming, accesorios, reparaciones" kiosk in
+// stairs_southern-tower-and-elevators-from-ground and hall_atrium-side-below-second-floor): 4.8 by 2.4 m of glass
+// display cabinets in white frames all round, cupboards under them, shelves packed with boxed accessories,
+// headphones and controllers; a TV set into one cabinet, a red "repairs" lightbox in another, the staff's glass door
+// at one end; over it a white band and the lightbox with the name on every face (off for the night). Locked.
+const TEC = { hx: 2.4, hz: 1.2, D: 0.4, mod: 0.8, base: 0.1, cup: 0.48, top: 2.2, band: 2.32, head: 2.82 };
+type TechMod = "case" | "tv" | "repair" | "door";
+
+function techModule(piece: Piece, at: (g: Geo) => Geo, z0: number, z1: number, kind: TechMod, r: () => number, lastPost: boolean) {
+  const { D, base, cup, top } = TEC;
+  const P = (m: string, g: Geo) => part(piece, m, at(g));
+  const F = (m: string, g: Geo) => fine(piece, m, at(g));
+  const glassO = { r: 0.002, e: 0.002, steps: 1, corner: 1 };
+  P("laminate", softBox(-D + 0.02, -0.025, 0.004, base, z0, z1, SMALL)); // the plinth, set back
+  F("alu", softBox(-0.03, -0.024, 0.012, base - 0.01, z0 + 0.004, z1 - 0.004, TINY));
+  for (const z of lastPost ? [z0, z1 - 0.035] : [z0]) P("arcade_white", softBox(-0.045, 0, base, top, z, z + 0.035, { r: 0.008, e: 0.005, steps: 1, corner: 2 }));
+  P("arcade_white", softBox(-0.045, 0, top - 0.035, top, z0, z1, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+  P("laminate", softBox(-D, -D + 0.015, base, top, z0, z1, TINY)); // the back, toward the inside
+  const [g0, g1] = [z0 + 0.035, z1 - (lastPost ? 0.035 : 0)];
+  if (kind === "door") {
+    // the staff door: a glass leaf in a white frame, a lever and its lock, three hinges, a kick plate
+    P("arcade_white", softBox(-0.04, -0.005, base, top - 0.035, g0, g0 + 0.045, FRAME));
+    P("arcade_white", softBox(-0.04, -0.005, base, top - 0.035, g1 - 0.045, g1, FRAME));
+    P("arcade_white", softBox(-0.04, -0.005, base, base + 0.05, g0, g1, FRAME));
+    P("arcade_white", softBox(-0.04, -0.005, top - 0.08, top - 0.035, g0, g1, FRAME));
+    P("shop_glass", softBox(-0.025, -0.019, base + 0.05, top - 0.08, g0 + 0.04, g1 - 0.04, glassO));
+    F("alu", softBox(-0.004, 0.0, base + 0.005, base + 0.2, g0 + 0.05, g1 - 0.05, TINY));
+    F("chrome", tubePath([[0.0, 1.05, g1 - 0.08], [0.035, 1.05, g1 - 0.08], [0.04, 1.05, g1 - 0.2]], 0.009, 0.009, 8, 3));
+    F("chrome", orient(lathe(0, 0, [[0, 0], [0.025, 0], [0.025, 0.006], [0.012, 0.01], [0, 0.01]], 12), [1, 0, 0], [0.0, 1.05, g1 - 0.08]));
+    F("chrome", orient(lathe(0, 0, [[0, 0], [0.012, 0], [0.012, 0.012], [0, 0.014]], 10), [1, 0, 0], [0.0, 0.97, g1 - 0.08]));
+    for (const y of [0.3, 1.15, 2.0]) F("chrome", tubePath([[-0.002, y - 0.05, g0 + 0.004], [-0.002, y + 0.05, g0 + 0.004]], 0.007, 0.007, 6, 1));
+    // through it: the inside, a stool and a box of stock on the floor
+    part(piece, "chrome", at(lathe(-D - 0.4, (z0 + z1) / 2, [[0, 0.012], [0.18, 0.012], [0.18, 0.02], [0.03, 0.04], [0.025, 0.6], [0.16, 0.6], [0.16, 0.66], [0, 0.67]], 14)));
+    part(piece, "food_cream", at(softBox(-D - 0.95, -D - 0.55, 0.012, 0.32, z0 + 0.05, z0 + 0.45, { r: 0.01, e: 0.008, steps: 1, corner: 2 })));
+    return;
+  }
+  // the cupboard under the glass: a laminate door, its lock and finger pull
+  P("laminate", softBox(-0.028, -0.004, base + 0.006, cup - 0.006, g0 + 0.004, g1 - 0.004, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+  F("chrome", orient(lathe(0, 0, [[0, 0], [0.011, 0], [0.011, 0.005], [0, 0.007]], 10), [1, 0, 0], [-0.004, cup - 0.07, g1 - 0.06]));
+  F("display", softBox(-0.006, -0.003, cup - 0.03, cup - 0.018, g0 + 0.1, g1 - 0.1, TINY));
+  P("arcade_white", softBox(-0.045, 0, cup, cup + 0.035, z0, z1, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+  // the glass: two sliding panes, one behind the other, a lock where they overlap
+  const mid = (g0 + g1) / 2;
+  P("shop_glass", softBox(-0.022, -0.016, cup + 0.035, top - 0.035, g0, mid + 0.03, glassO));
+  P("shop_glass", softBox(-0.032, -0.026, cup + 0.035, top - 0.035, mid - 0.03, g1, glassO));
+  F("chrome", orient(lathe(0, 0, [[0, 0], [0.01, 0], [0.01, 0.006], [0, 0.008]], 10), [1, 0, 0], [-0.016, cup + 0.1, mid + 0.02]));
+  F("led_strip", tubePath([[-0.07, top - 0.045, g0 + 0.02], [-0.07, top - 0.045, g1 - 0.02]], 0.006, 0.006, 6, 1));
+  const shelves = kind === "tv" ? [0.85, 1.2] : [0.85, 1.2, 1.55, 1.9];
+  const deckX = [-D + 0.03, -0.045] as const;
+  for (const y of [cup + 0.035, ...shelves]) {
+    if (y > cup + 0.04) {
+      P("shop_glass", softBox(deckX[0], deckX[1], y - 0.008, y, g0 + 0.005, g1 - 0.005, glassO));
+      for (const z of [g0 + 0.03, g1 - 0.03]) F("chrome", softBox(deckX[0] + 0.02, deckX[0] + 0.05, y - 0.02, y - 0.008, z - 0.006, z + 0.006, STOCK));
+    }
+    // the stock: boxed accessories, earbuds, headphones on stands, controllers (the far version: two blocks of its colours)
+    if (kind === "repair" && y > 1.8) continue;
+    for (const [c0, c1] of [[g0 + 0.05, mid - 0.02], [mid + 0.02, g1 - 0.05]]) farOnly(piece, pick(r, BOXES), at(softBox(-0.3, -0.1, y, y + 0.12 + r() * 0.1, c0, c1, STOCK)));
+    for (let z = g0 + 0.07; z < g1 - 0.06;) {
+      const k = r();
+      if (k < 0.74) {
+        const [w, h, dd] = [0.06 + r() * 0.08, 0.08 + r() * 0.16, 0.05 + r() * 0.12];
+        F(pick(r, BOXES), softBox(-0.1 - dd, -0.1, y, y + Math.min(h, 0.3), z, z + w, STOCK));
+        z += w + 0.015;
+      } else if (k < 0.86) {
+        // headphones on a little stand
+        F("tv_plastic", lathe(-0.16, z + 0.07, [[0, y], [0.035, y], [0.035, y + 0.006], [0.008, y + 0.012], [0.008, y + 0.2], [0, y + 0.2]], 6));
+        const m = pick(r, ["tv_plastic", "cloth_white", "rest_blue", "arcade_red"]);
+        const band2: V3[] = [];
+        for (let q = 0; q <= 6; q++) { const a = Math.PI * (q / 6); band2.push([-0.16, y + 0.13 + Math.sin(a) * 0.08, z + 0.07 - Math.cos(a) * 0.075]); }
+        F(m, tubePath(band2, 0.008, 0.008, 5, 1));
+        for (const s of [-1, 1]) F(m, orient(lathe(0, 0, [[0, 0], [0.035, 0], [0.04, 0.014], [0, 0.03]], 8), [0, 0, s], [-0.16, y + 0.12, z + 0.07 + s * 0.06]));
+        z += 0.17;
+      } else {
+        // a controller lying on the shelf
+        const m = pick(r, ["tv_plastic", "cloth_white", "arcade_red", "rest_blue"]);
+        const body = warped(softBox(-0.03, 0.03, 0, 0.03, -0.06, 0.06, { r: 0.025, e: 0.012, steps: 1, corner: 2 }), ([px, py, pz]) => [px - Math.abs(pz) * 0.25 * (pz * pz > 0.002 ? 1 : 0), py, pz]);
+        F(m, placed(body, 0.3, -0.2, y, z + 0.07));
+        for (const s of [-1, 1]) F("tv_plastic", lathe(-0.2 + 0.01, z + 0.07 + s * 0.025, [[0, y + 0.03], [0.008, y + 0.03], [0.008, y + 0.038], [0, y + 0.04]], 6));
+        z += 0.16;
+      }
+    }
+  }
+  if (kind === "tv") {
+    // the TV in the top of the cabinet, behind the glass
+    P("tv_plastic", softBox(-0.09, -0.05, 1.42, 2.1, g0 + 0.03, g1 - 0.03, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+    P("display", softBox(-0.05, -0.046, 1.445, 2.075, g0 + 0.055, g1 - 0.055, { r: 0.004, e: 0.0015, steps: 1, corner: 1 }));
+    F("led_red", softBox(-0.05, -0.044, 1.43, 1.436, g1 - 0.08, g1 - 0.07, TINY)); // its standby light
+  }
+  if (kind === "repair") {
+    // the red lightbox, standing on the top shelf behind the glass
+    const [w, h] = [((g1 - g0) / 2) * 0.92, ((g1 - g0) * 0.92 * REPAIR_PX[1]) / REPAIR_PX[0] / 2];
+    P("arcade_red", softBox(-0.12, -0.06, 1.91, 1.91 + 2 * h + 0.02, mid - w - 0.01, mid + w + 0.01, { r: 0.008, e: 0.006, steps: 1, corner: 2 }));
+    const g = new Geo();
+    g.quadN([-0.059, 1.92 + 2 * h, mid + w], [-0.059, 1.92 + 2 * h, mid - w], [-0.059, 1.92, mid - w], [-0.059, 1.92, mid + w], [1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    addTo((piece.parts.pic_repair ??= new Geo()), at(g));
+    (piece.images ??= {}).pic_repair = repairSignSvg();
+  }
+}
+
+function kioskIslaTecno(): Piece {
+  const { hx, hz, D, top, band: bandY, head } = TEC;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: head + 0.02 }, radius: 2.6, refine: 0.6, farError: 0.05, coarse: {}, lod: 0.6 };
+  const r = rng(3131);
+  part(piece, "store_floor", softBox(-hx + 0.05, hx - 0.05, 0, 0.012, -hz + 0.05, hz - 0.05, TINY));
+  // the long sides (6 modules each), the ends between them (2); the TV faces the play area (-z), the door is at +x
+  const sides: [number, V3, number, TechMod[]][] = [
+    [-Math.PI / 2, [0, 0, hz], 2 * hx, ["case", "case", "repair", "case", "case", "case"]],
+    [Math.PI / 2, [0, 0, -hz], 2 * hx, ["case", "case", "tv", "case", "case", "case"]],
+    [0, [hx, 0, 0], 2 * hz - 2 * D, ["door", "case"]],
+    [Math.PI, [-hx, 0, 0], 2 * hz - 2 * D, ["case", "case"]],
+  ];
+  for (const [yaw, t, L, kinds] of sides) {
+    const at = (g: Geo) => placed(g, yaw, t[0], t[1], t[2]);
+    const n = kinds.length;
+    for (let k = 0; k < n; k++) techModule(piece, at, -L / 2 + (k * L) / n, -L / 2 + ((k + 1) * L) / n, kinds[k], r, k === n - 1);
+    if (L > 3) for (const s of [-1, 1]) part(piece, "laminate", at(softBox(-D, -0.002, TEC.base, top, s > 0 ? L / 2 - 0.012 : -L / 2, s > 0 ? L / 2 : -L / 2 + 0.012, TINY))); // the corners' end panels
+  }
+  // the band over the cabinets, an LED strip under its nose, the lightbox header with its aluminium channels
+  part(piece, "laminate", softBox(-hx - 0.01, hx + 0.01, top, bandY, -hz - 0.01, hz + 0.01, { r: 0.01, e: 0.008, steps: 2, corner: 2 }));
+  fine(piece, "led_strip", band(0, 0, hx + 0.004, hz + 0.004, 0.01, cord(0, top + 0.006, 0.004, 4), 1));
+  for (const y of [bandY, head - 0.03]) part(piece, "alu", softBox(-hx - 0.02, hx + 0.02, y, y + 0.03, -hz - 0.02, hz + 0.02, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+  part(piece, "tech_yellow", softBox(-hx - 0.012, hx + 0.012, bandY + 0.03, head - 0.03, -hz - 0.012, hz + 0.012, { r: 0.01, e: 0.004, steps: 1, corner: 2 }));
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) part(piece, "alu", softBox(sx * (hx + 0.02) - 0.022, sx * (hx + 0.02) + 0.022, bandY + 0.03, head - 0.03, sz * (hz + 0.02) - 0.022, sz * (hz + 0.02) + 0.022, { r: 0.012, e: 0.006, steps: 1, corner: 2 }));
+  for (const [yaw, t, L, long] of [[-Math.PI / 2, [0, 0, hz + 0.012], 2 * hx, true], [Math.PI / 2, [0, 0, -hz - 0.012], 2 * hx, true], [0, [hx + 0.012, 0, 0], 2 * hz, false], [Math.PI, [-hx - 0.012, 0, 0], 2 * hz, false]] as [number, V3, number, boolean][])
+    framePic(piece, long ? "pic_tech_long" : "pic_tech_short", techHeaderSvg(long), yaw, t, 0.0015, bandY + 0.03, head - 0.03, -L / 2 + 0.01, L / 2 - 0.01);
+  for (const [yaw, t, L] of [[-Math.PI / 2, [0, 0, hz + 0.02], 2 * hx], [Math.PI / 2, [0, 0, -hz - 0.02], 2 * hx], [0, [hx + 0.02, 0, 0], 2 * hz], [Math.PI, [-hx - 0.02, 0, 0], 2 * hz]] as [number, V3, number][])
+    for (let z = -L / 2 + 0.6; z < L / 2 - 0.3; z += 1.2) for (const y of [bandY + 0.015, head - 0.015]) fine(piece, "chrome", orient(boltHead(0.005, false), turnY([1, 0, 0], yaw, [0, 0, 0]), turnY([0.001, y, z], yaw, t)));
+  part(piece, "laminate", softBox(-hx, hx, head - 0.005, head + 0.005, -hz, hz, TINY)); // the lid
+  part(piece, "laminate", softBox(-hx + D, hx - D, top - 0.012, top, -hz + D, hz - D, TINY)); // the ceiling inside
+  return piece;
+}
+
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: () => elevatorLanding("mall"),
   elevator_landing_garage: () => elevatorLanding("garage"),
@@ -5046,6 +5990,25 @@ export const PIECES: Record<string, () => Piece> = {
   gumball_stand: gumballStand,
   coin_changer: coinChanger,
   rules_banner: rulesBanner,
+  // Atrium A's floor (floor 1): the play area and the two island kiosks (./playarea.mts)
+  play_turf: playTurf,
+  play_foam: playFoam,
+  play_castle: playCastle,
+  play_ballpit: playBallPit,
+  play_blocks_tower: playBlocksTower,
+  play_blocks_loose: playBlocksLoose,
+  play_cube_yellow: () => playCube("pvc_yellow"),
+  play_cube_green: () => playCube("pvc_green"),
+  play_beanbag_yellow: () => playBeanBag("pvc_yellow", 3),
+  play_beanbag_blue: () => playBeanBag("pvc_blue", 8),
+  play_cubby: playCubby,
+  play_sign: playSign,
+  play_rail_15: () => playRail(15, 8, true),
+  play_rail_10: () => playRail(10.5, 6, true),
+  play_rail_3: () => playRail(3, 2, true, true),
+  play_rail_9: () => playRail(9, 5, false),
+  kiosk_isla_joyeria: kioskIslaJoyeria,
+  kiosk_isla_tecno: kioskIslaTecno,
   // the guard's office (placed by the game: src/engine/security-view.ts)
   sec_lockers: secLockers,
   sec_keys: secKeys,
