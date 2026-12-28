@@ -74,6 +74,37 @@ export const roomPoint = (r: OfficeRoom, rx: number, ry: number) => ({ x: r.ox +
 /** A room-frame direction as a plan heading (radians). */
 export const roomHeading = (r: OfficeRoom, fx: number, fy: number) => Math.atan2(r.uy * fx + r.vy * fy, r.ux * fx + r.vx * fy);
 
+/**
+ * Drawing the office only when it can be seen (measured 2026-12-28: its ~150 draw calls and up to 300k triangles were
+ * drawn through the walls from anywhere within the fog, even from the floor below). It is drawn while the eye is in it
+ * (`MARGIN` m round it, the doorway's reveal included), or on its floor with the doorway on screen; with the door shut,
+ * only from within `PEEK` m of it (a look through the door's wired-glass panels). `HEIGHT`: the doorway's (m).
+ */
+export const ROOM_CULL = { MARGIN: 0.4, PEEK: 6, HEIGHT: 2.3 };
+
+/** Whether a plan point is in the room: its inner rectangle grown by `margin` m, or in its doorway's reveal. */
+export function inRoom(r: OfficeRoom, x: number, y: number, margin = 0): boolean {
+  const dx = x - r.ox;
+  const dy = y - r.oy;
+  const rx = dx * r.ux + dy * r.uy;
+  const ry = dx * r.vx + dy * r.vy;
+  if (rx >= -margin && rx <= r.W + margin && ry >= -margin && ry <= r.D + margin) return true;
+  return rx >= r.door[0] - margin && rx <= r.door[1] + margin && ry >= r.D && ry <= r.D + r.wall + margin;
+}
+
+/** The doorway's opening: its four plan corners (inner face, then outer face). */
+export const doorwayCorners = (r: OfficeRoom) => [roomPoint(r, r.door[0], r.D), roomPoint(r, r.door[1], r.D), roomPoint(r, r.door[0], r.D + r.wall), roomPoint(r, r.door[1], r.D + r.wall)];
+
+/** Whether the office's inside is drawn this frame (see ROOM_CULL); `eye` is the camera's plan point and 0-based floor. */
+export function roomDrawn(r: OfficeRoom, eye: { x: number; y: number; floor: number }, doorwayInView: boolean, doorShut: boolean): boolean {
+  if (eye.floor !== r.floor) return false;
+  if (inRoom(r, eye.x, eye.y, ROOM_CULL.MARGIN)) return true;
+  if (!doorwayInView) return false;
+  if (!doorShut) return true;
+  const c = roomPoint(r, (r.door[0] + r.door[1]) / 2, r.D + r.wall);
+  return Math.hypot(eye.x - c.x, eye.y - c.y) < ROOM_CULL.PEEK;
+}
+
 /** The desk's place in the room frame: against the back wall, in the middle of it. */
 const DESK_RY = 0.56;
 

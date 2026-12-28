@@ -44,6 +44,16 @@ const VIEWS: { name: string; q: string }[] = [
   { name: "garage", q: "area=garage" },
   { name: "offices", q: "area=offices" },
   { name: "offices_well", q: "area=offices&x=44&y=-0.9&yaw=180&pitch=-20" },
+  // the security office (floor 3, door at x 24 on the north hall; security-view.ts): from the hall toward its shut door,
+  // the hall with the office behind the player, the door open, inside at the console, and floor 2 right under it
+  { name: "sec_hall", q: "floor=3&x=36&y=161&yaw=100" },
+  { name: "sec_hall_away", q: "floor=3&x=24&y=162&yaw=0" },
+  { name: "sec_door", q: "floor=3&x=24.6&y=161.2&yaw=190&pitch=-4" },
+  { name: "sec_door_open", q: "floor=3&x=24&y=162.5&yaw=200&pitch=-6&secdoor=open" },
+  { name: "sec_inside", q: "floor=3&x=21&y=152.4&yaw=180" },
+  { name: "sec_below", q: "floor=2&x=21&y=154&yaw=0" },
+  // the same look south down the west wing from the north hall, away from the office (what the office views pay for)
+  { name: "n_hall_south", q: "floor=3&x=45&y=161&yaw=180&pitch=-4" },
 ];
 
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".glb": "model/gltf-binary", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".ogg": "audio/ogg" };

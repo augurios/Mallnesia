@@ -1,7 +1,7 @@
 // Security test: the cameras, the console and the lying feeds (src/engine/security.ts), on the real mall.
 // Run: npm run test:security   (the placement check needs npm run assets)
 import { existsSync, readFileSync } from "node:fs";
-import { CAMERAS, CONSOLE, MALL_ROOM, Monitoring, SECURITY, consoleInReach, consoleOf, copyCamera, dressing, roomPoint, roomSolids, type OfficeRoom } from "../src/engine/security.ts";
+import { CAMERAS, CONSOLE, MALL_ROOM, Monitoring, SECURITY, consoleInReach, consoleOf, copyCamera, dressing, inRoom, roomDrawn, ROOM_CULL, roomPoint, roomSolids, type OfficeRoom } from "../src/engine/security.ts";
 import { OFFICES, secRoomAt, secRoomFrame } from "../src/engine/offices-gen.ts";
 import { PLAYER_RADIUS } from "../src/engine/walk.ts";
 import { NavGrid, type NavData } from "../src/engine/nav.ts";
@@ -186,6 +186,18 @@ function roomProblems(r: OfficeRoom): string[] {
     return a.ry > r.D + r.wall && at > r.door[0] + 0.1 && at < r.door[1] - 0.1 && (cam.height ?? 0) < OFFICES.HEIGHT && cam.label.startsWith("CAM 8");
   });
   check("every copy's CAM 8 sees the desk through its doorway", sees);
+}
+
+// Drawing the office only when it can be seen (roomDrawn): the floor 3 room, its door at x 23 to 25 on y 158.5 to 159
+{
+  const r = MALL_ROOM;
+  const at = (x: number, y: number, floor = r.floor) => ({ x, y, floor });
+  check("in the room: drawn, shut door or not, looking anywhere", roomDrawn(r, at(21, 153), false, true) && roomDrawn(r, at(24, 158.8), false, true));
+  check("in the doorway's reveal counts as in the room", inRoom(r, 24, 158.9) && !inRoom(r, 22, 158.9) && !inRoom(r, 24, 160));
+  check("another floor: never drawn", !roomDrawn(r, at(21, 153, r.floor - 1), true, false) && !roomDrawn(r, at(24, 162, r.floor + 1), true, false));
+  check("in the hall, doorway off screen: not drawn", !roomDrawn(r, at(24, 162), false, false));
+  check("door open, doorway on screen: drawn, from far too", roomDrawn(r, at(24, 162), true, false) && roomDrawn(r, at(60, 161), true, false));
+  check("door shut, doorway on screen: drawn close (the glass), not from far", roomDrawn(r, at(24.6, 161.2), true, true) && !roomDrawn(r, at(24, 159 + ROOM_CULL.PEEK + 1), true, true));
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall good");
