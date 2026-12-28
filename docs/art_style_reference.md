@@ -191,6 +191,8 @@ Record each non-original asset here so licences are traceable.
 | CAM 8's camera (mall office and the copy) (`public/models/security/camera.glb`) | Poly Haven, "Security Camera 02" (`security_camera_02`, https://polyhaven.com/a/security_camera_02), 1k glTF via `scripts/security/import.mts` | 2026-12-27 | CC0 |
 | Security office lockers, key cabinet, corkboard, calendar, water dispenser, DVR (`sec_*` kit pieces) | Our own, modeled by script (`scripts/kit/pieces.mts`, papers in `scripts/kit/security-papers.mts`); nothing fitting on Poly Haven | 2026-12-27 | Ours |
 | Shop front roller shutter (`scripts/kit/polyhaven/rollershutter_door.glb`, used by the `store_front_shutter` and `restaurant_vacant` kit pieces) | Poly Haven, "Rollershutter Door" (`rollershutter_door`, https://polyhaven.com/a/rollershutter_door), 1k glTF via `scripts/kit/import-polyhaven.mts`, the clean copy only, textures 512 | 2026-12-06 | CC0 |
+| Atrium B bridge cafe's folding bistro table and chairs (`scripts/kit/polyhaven/cafe_table.glb`, `cafe_chair.glb`, used by the `cafe_set` and `cafe_set_closed` kit pieces) | Poly Haven, "Outdoor Table Chair Set 01" (`outdoor_table_chair_set_01`, https://polyhaven.com/a/outdoor_table_chair_set_01, by James Ray Cock), 1k glTF via `scripts/kit/import-polyhaven.mts`, split by material (the table, one chair), textures 512 | 2026-12-28 | CC0 |
+| Atrium B ottomans (`scripts/kit/polyhaven/ottoman.glb`, the `ottoman` kit piece) | Poly Haven, "Ottoman 01" (`Ottoman_01`, https://polyhaven.com/a/Ottoman_01, by Caspian Fortune), 1k glTF via `scripts/kit/import-polyhaven.mts`, textures 512 | 2026-12-28 | CC0 |
 
 ## Kit piece detail standard (decided by Augusto, 2026-11-06; strengthened the same day)
 

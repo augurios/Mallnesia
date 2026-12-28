@@ -236,6 +236,12 @@ export const GARAGE = {
   SLOT_L: 5,
   CAR_CHANCE: 0.6,
   BACKED_IN: 0.3,
+  /** The share of the tubes that burn steady and that flicker when first rolled; the rest are dead. */
+  LIT: 0.62,
+  FLICKER: 0.22,
+  /** Of the tubes that work (on or flickering), this share keeps working; the rest go dead, picked at random on a
+   *  stream of their own. Halved by Augusto on 2026-12-28 (the garage darker). The booth's always stay on. */
+  WORKING: 0.5,
   /** The minivan stands in this many cells along the guided path. */
   VANS: 3,
   /** The booth's goal circle radius (m). */
@@ -674,6 +680,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   // ---- what each cell holds
   const cars: Car[] = [];
   const lights: Light[] = [];
+  const boothLights = new Set<Light>();
   const lines: Line[] = [];
   const marks: Mark[] = [];
   const signs: Sign[] = [];
@@ -848,10 +855,10 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
         }
         place(type, r4() < GARAGE.BACKED_IN, r4(), false, Math.floor(r4() * CAR_PAINT.length));
       }
-      // lights: a 2 x 2 set of tubes, some flickering, some dead
+      // lights: a 2 x 2 set of tubes, some flickering, some dead (and half of the working ones killed later: GARAGE.WORKING)
       for (const [lx, ly] of [[-3, -3], [3, -3], [-3, 3], [3, 3]] as const) {
         const r = rand();
-        lights.push({ x: cx(i) + lx, y: cy(j) + ly, state: r < 0.62 ? "on" : r < 0.84 ? "flicker" : "dead" });
+        lights.push({ x: cx(i) + lx, y: cy(j) + ly, state: r < GARAGE.LIT ? "on" : r < GARAGE.LIT + GARAGE.FLICKER ? "flicker" : "dead" });
       }
       if (isGoalCell && arrival) {
         goal.x = cx(i);
@@ -868,7 +875,10 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
         goal.x = booth.x0 - 0.9;
         goal.y = cy(j) + GARAGE.KEY_ALONG;
         // the booth's lights are always on
-        for (const l of lights.slice(-4)) l.state = "on";
+        for (const l of lights.slice(-4)) {
+          l.state = "on";
+          boothLights.add(l);
+        }
       } else if (dead) rand(); // (a dead end used to toss a coin for a ramp here; the stream stays as it was)
     }
   // the ramps, over their runs (a dead end and the cell before it), once both cells are parked: nothing stands on them,
@@ -951,6 +961,17 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   }
   // dead ends point the wrong way as well
   for (const [i, j] of deadEnds) if (!rampCells.has(`${i},${j}`)) signs.push({ x: cx(i), y: cy(j), facing: 0, kind: "exit", text: "Salida", arrow: Math.PI, wrong: true });
+
+  // half the working tubes go dead (GARAGE.WORKING; not the booth's): a shuffle on a stream of its own, so nothing else moves
+  {
+    const r5 = rng(seed ^ 0x6a09e667);
+    const working = lights.filter((l) => l.state !== "dead" && !boothLights.has(l));
+    for (let k = working.length - 1; k > 0; k--) {
+      const m = Math.floor(r5() * (k + 1));
+      [working[k], working[m]] = [working[m], working[k]];
+    }
+    for (const l of working.slice(Math.round(working.length * GARAGE.WORKING))) l.state = "dead";
+  }
 
   return {
     seed,

@@ -172,6 +172,9 @@ const KINDS: Record<string, Kind> = {
   net_black: "darkplastic",
   jewel_green: "painted",
   tech_yellow: "molded",
+  // Atrium B's showcase island bands and the donut kiosk's counters
+  volt_indigo: "molded",
+  wood_grey: "laminate",
 };
 
 // Baked ambient occlusion (scripts/blockout/ao.mts): one pixel per 0.5 m plan cell, the floors stacked, 255 = open.

@@ -21,6 +21,7 @@ import { STORE_BRANDS, STORE_PROMOS, STORE_BOX_UV, PROMO_STORE_PX, RENT_PX, type
 import { CAR_PIECES } from "./cars.mts";
 import { playSignSvg, closedCardSvg, CLOSED_PX, jewelFasciaSvg, jewelCardSvg, JEWEL_CARD_PX, techHeaderSvg, repairSignSvg, REPAIR_PX } from "./playarea.mts";
 import { salidaSvg } from "./exit-sign.mts";
+import { ATRIUM_B_PIECES } from "./atrium-b.mts";
 import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg, logPageSvg, doorPlacardSvg, keyTagSvg } from "./security-papers.mts";
 import { LOG_PAPER } from "../../src/engine/security.ts";
 
@@ -6009,6 +6010,8 @@ export const PIECES: Record<string, () => Piece> = {
   play_rail_9: () => playRail(9, 5, false),
   kiosk_isla_joyeria: kioskIslaJoyeria,
   kiosk_isla_tecno: kioskIslaTecno,
+  // Atrium B's floor and bridge: the two island kiosks, the donut kiosk, the cafe sets and the ottomans (./atrium-b.mts)
+  ...ATRIUM_B_PIECES,
   // the guard's office (placed by the game: src/engine/security-view.ts)
   sec_lockers: secLockers,
   sec_keys: secKeys,

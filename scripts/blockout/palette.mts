@@ -206,4 +206,8 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   net_black: { color: hex("#18181a"), rough: 0.9 },
   jewel_green: { color: hex("#1c2a24"), rough: 0.35 },
   tech_yellow: { color: hex("#e0bb22"), rough: 0.4 },
+  // Atrium B's floor and bridge (scripts/kit/atrium-b.mts): the showcase island's violet bands, the donut kiosk's grey
+  // wood-grain laminate (atrium_third-floor-looking-down)
+  volt_indigo: { color: hex("#2f2a78"), rough: 0.35 },
+  wood_grey: { color: hex("#8a857b"), rough: 0.5 },
 };

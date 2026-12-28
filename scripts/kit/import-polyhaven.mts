@@ -5,6 +5,8 @@
 //
 //   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/kit/import-polyhaven.mts
 //
+// ONLY=cafe_chair,cafe_table (output names) imports just those, leaving the other files as they are.
+//
 // Each model is fetched as the 1k glTF; only the node named in MODELS is kept (Poly Haven ships a clean and a
 // graffiti copy side by side: we keep the clean one), its textures are shrunk, and it is written as a plain GLB
 // (no compression, so the build reads it with no decoder).
@@ -23,7 +25,13 @@ const OUT = "scripts/kit/polyhaven";
 const MODELS: { id: string; node: string; out: string; texture: number }[] = [
   // the shutter of a closed shop front (pieces.mts, store_front_shutter and restaurant_vacant): the clean copy, not the graffiti one
   { id: "rollershutter_door", node: "rollershutter_door", out: "rollershutter_door", texture: 512 },
+  // Atrium B (pieces in ./atrium-b.mts): the bridge cafe's folding bistro set, split by material (a textured part takes
+  // its file's one material), and the floor 1 ottomans
+  { id: "outdoor_table_chair_set_01", node: "outdoor_table_chair_set_01_chair_01", out: "cafe_chair", texture: 512 },
+  { id: "outdoor_table_chair_set_01", node: "outdoor_table_chair_set_01_table", out: "cafe_table", texture: 512 },
+  { id: "Ottoman_01", node: "Ottoman_01", out: "ottoman", texture: 512 },
 ];
+const only = process.env.ONLY?.split(",");
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
@@ -46,7 +54,7 @@ async function download(id: string): Promise<string> {
 }
 
 mkdirSync(OUT, { recursive: true });
-for (const m of MODELS) {
+for (const m of MODELS.filter((m) => !only || only.includes(m.out))) {
   const doc = await io.read(await download(m.id));
   const nodes = doc.getRoot().listNodes();
   if (!nodes.some((n) => n.getName() === m.node)) throw new Error(`${m.id}: no node "${m.node}" (has ${nodes.map((n) => n.getName()).join(", ")})`);

@@ -1,6 +1,7 @@
 // Garage test: the generator (src/engine/garage-gen.ts): the same garage from the same seed, a way from the stairwell
 // door to the booth, where the security office's key hangs, that a body can really walk, the recurring van, signs that go wrong.
 // Run: npm run test:garage
+import { GARAGE_AO, bakeGarageAO, sampleGarageAO } from "../src/engine/garage-ao.ts";
 import { GARAGE, GARAGE_ENTRANCES, GARAGE_ENTRANCE_DEPTH, GARAGE_EXIT_INSIDE, STRIP_WEST, atGoal, blockRange, entranceSeed, garageKeySpot, garageToStrip, generateGarage, pitBoxes, rampHeight, resolveGarage, stripBlockAt, stripBoxes, stripPart, stripToGarage, columnGaps, gapWalls, seamSeen, stripRows, stripSeams } from "../src/engine/garage-gen.ts";
 
 let failed = 0;
@@ -68,7 +69,13 @@ check("they go wrong: P7 and P-12 appear, out of order", levels.includes("P7") &
 check("exit arrows that point into walls exist", g.signs.some((s) => s.kind === "exit" && s.wrong));
 check("and ones that point the right way early on", g.signs.some((s) => s.kind === "exit" && !s.wrong));
 // no object stands on the spawn or goal; lights flicker
-check("some lights flicker and some are dead", g.lights.some((l) => l.state === "flicker") && g.lights.some((l) => l.state === "dead") && g.lights.filter((l) => l.state === "on").length > g.lights.length / 2);
+{
+  // half the tubes that would work do (Augusto, 2026-12-28): about 42% on or flickering, the booth's 4 always on
+  const working = g.lights.filter((l) => l.state !== "dead").length / g.lights.length;
+  const booth = g.lights.filter((l) => l.x > g.booth.x0 - 9 && Math.abs(l.y - (g.booth.y0 + g.booth.y1) / 2) < 6);
+  check("some lights flicker, most are dead, about 42% work", g.lights.some((l) => l.state === "flicker") && g.lights.some((l) => l.state === "on") && working > 0.3 && working < 0.56, `${(working * 100).toFixed(0)}% work`);
+  check("the booth's tubes are on", booth.length === 4 && booth.every((l) => l.state === "on"), `${booth.length}`);
+}
 check("dead ends exist", g.deadEnds.length >= 1);
 check("the booth stands, and no payphone, gate or street ramp", g.boxes.some((b) => b.kind === "booth") && !g.boxes.some((b) => (b.kind as string) === "phone" || (b.kind as string) === "gate"));
 // the key: on the booth's west face, beside the window, with the goal right in front of it (Augusto, 2026-12-27)
@@ -375,6 +382,26 @@ for (const e of GARAGE_ENTRANCES) {
     if (generateGarage(seed, { arrival: true }).elevatorDock) bad += ` ${seed}: in an arrival garage;`;
   }
   check(`the elevator dock: in all ${seeds.length} garages, in an outer wall, cut, clear in front, reachable; none in arrival garages`, bad === "", bad);
+}
+
+// the ambient occlusion (Augusto, 2026-12-28): column 0 (the strip) is baked from its own pieces only, so the strip's
+// view and the garage's agree; open floor is unshaded; walls, columns and cars darken the floor near them
+{
+  const ao = bakeGarageAO(g);
+  const own0 = bakeGarageAO({ ...g, boxes: g.boxes.filter((b) => b.x0 >= -0.4 && b.x1 <= g.cell + 0.4) });
+  let diff = 0;
+  for (let j = 0; j < ao.h; j++)
+    for (let i = 0; i < ao.w; i++) if (ao.x0 + (i + 0.5) / GARAGE_AO.RES < g.cell) for (let c = 0; c < 2; c++) diff = Math.max(diff, Math.abs(ao.data[(j * ao.w + i) * 4 + c] - own0.data[(j * own0.w + i) * 4 + c]));
+  check("AO: column 0 depends only on column 0's pieces (the strip and the garage match)", diff === 0, `${diff}`);
+  const lone = (boxes: typeof g.boxes) => bakeGarageAO({ cell: 12, width: 40, depth: 40, boxes });
+  const wall = lone([{ kind: "wall", x0: 0, x1: 40, y0: 19.8, y1: 20.2, top: 5 }]);
+  const car = lone([{ kind: "car", x0: 18, x1: 22.5, y0: 19, y1: 20.8, top: 1.4 }]);
+  const [open] = sampleGarageAO(wall, 20, 30);
+  const [foot, slabBy] = sampleGarageAO(wall, 20, 20.5);
+  const [under, slabOver] = sampleGarageAO(car, 20.2, 19.9);
+  const [flank] = sampleGarageAO(car, 20.2, 21.1);
+  check("AO: open floor is unshaded, a wall's foot and the slab by it darker", open === 1 && foot > 0.5 && foot < 0.75 && slabBy < 0.8, `${open} ${foot.toFixed(2)} ${slabBy.toFixed(2)}`);
+  check("AO: under a car is darkest, its flank dark, and the slab over it open", under < 0.4 && under < flank && flank > 0.4 && flank < 0.75 && slabOver === 1, `${under.toFixed(2)} ${flank.toFixed(2)} ${slabOver}`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall good");

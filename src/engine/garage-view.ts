@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { CAR_PAINT, VAN_PAINT } from "./garage-cars";
 import { createCarsView, type CarsView } from "./garage-cars-view";
 import { DOCK_HOLE } from "./elevators-geom";
+import { GARAGE_AO, bakeGarageAO } from "./garage-ao";
 import { GARAGE, ceilingAt, garageKeySpot, rampHole, type Box, type GarageLayout, type Mark, type Sign } from "./garage-gen";
 
 // Draws a garage layout (garage-gen.ts), after the real garage (reference/photos/garage_*.jpg): a dark concrete
@@ -118,6 +119,51 @@ const COLUMN = /* glsl */ `
   diffuseColor.rgb = c;
   gR = 0.8;
 }`;
+
+// Ambient occlusion (garage-ao.ts): the baked plan map darkens the light that is not the flashlight (the hemisphere's),
+// on the floor at its spot; on walls, columns and the metalwork a little out from their face, toward the floor and
+// under the slab; on the slab over its spot, and more deeply between the joists and beams (`JOIST`).
+type AOKind = "floor" | "wall" | "slab";
+type AOUniforms = { uGAO: { value: THREE.Texture }; uGAOBox: { value: THREE.Vector4 }; uGCeil: { value: THREE.Vector3 } };
+const AO_HEAD = /* glsl */ `
+uniform sampler2D uGAO;
+uniform vec4 uGAOBox;
+uniform vec3 uGCeil;
+varying vec3 vAOP;
+varying vec3 vAON;
+vec2 gaoAt(vec2 p) { return texture2D(uGAO, (p - uGAOBox.xy) / uGAOBox.zw).rg; }
+float gaoTop(float x) { return x < uGCeil.x ? uGCeil.y : uGCeil.z; }
+`;
+/** The slab's face between the joists gets this much of the ambient light. */
+const JOIST = 0.35;
+const AO_BODY: Record<AOKind, string> = {
+  floor: /* glsl */ `float gAO = gaoAt(vec2(vAOP.x, -vAOP.z)).r;`,
+  wall: /* glsl */ `
+    vec2 ga = gaoAt(vec2(vAOP.x, -vAOP.z) + vec2(vAON.x, -vAON.z) * 0.3);
+    float gTop = gaoTop(vAOP.x);
+    float gAO = mix(ga.r, 1.0, smoothstep(0.0, 2.4, vAOP.y)) * mix(1.0, ga.g, smoothstep(gTop - 2.4, gTop, vAOP.y));`,
+  slab: /* glsl */ `
+    float gTop = gaoTop(vAOP.x);
+    float gAO = gaoAt(vec2(vAOP.x, -vAOP.z) + vec2(vAON.x, -vAON.z) * 0.3).g * mix(1.0, ${JOIST.toFixed(2)}, smoothstep(gTop - 0.45, gTop, vAOP.y));`,
+};
+
+/** Adds the garage's ambient occlusion to a standard material (after whatever it already does to its shader). */
+function withAO<M extends THREE.Material>(m: M, kind: AOKind, u: AOUniforms): M {
+  const before = m.onBeforeCompile.bind(m);
+  const key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    before(sh, r);
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vAOP;\nvarying vec3 vAON;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAOP = position;\nvAON = objectNormal;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>\n${AO_HEAD}`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n{\n${AO_BODY[kind]}\nreflectedLight.indirectDiffuse *= gAO;\nreflectedLight.indirectSpecular *= gAO;\n}`);
+  };
+  m.customProgramCacheKey = () => `${key()}-ao-${kind}`;
+  return m;
+}
 
 // Paint on the floor (lines, numbers, arrows): worn through where the tyres run.
 const PAINT = /* glsl */ `
@@ -392,9 +438,11 @@ const BEAM = { w: 0.4, bottom: 2.25 };
 
 /**
  * `partial`: a piece of the garage dressed into the mall (the strip): no booth, no phone. `gapWalls`: walls that fill
- * doorways, each shown or hidden on its own (`setGapWall`); hidden at first.
+ * doorways, each shown or hidden on its own (`setGapWall`); hidden at first. `aoFrom`: the layout the ambient occlusion
+ * is baked from: a strip's view passes the whole garage it was cut from, so both bake column 0 alike (garage-ao.ts).
+ * `ao: false` leaves the occlusion out (debug, to compare).
  */
-export function createGarageView(layout: GarageLayout, opts: { partial?: boolean; gapWalls?: Box[] } = {}): GarageView {
+export function createGarageView(layout: GarageLayout, opts: { partial?: boolean; gapWalls?: Box[]; aoFrom?: GarageLayout; ao?: boolean } = {}): GarageView {
   const group = new THREE.Group();
   group.name = "garage";
   const disposables: { dispose(): void }[] = [];
@@ -434,11 +482,24 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     return parts;
   };
 
-  const floorMat = shaded({ color: 0xffffff }, "floor", FLOOR);
-  const rampMat = own(shaded({ color: 0xffffff, side: THREE.DoubleSide }, "ramp", FLOOR));
-  const wallMat = own(shaded({ color: 0xffffff }, "wall", WALL));
-  const slabMat = shaded({ color: 0xffffff }, "slab", SLAB);
-  const metal = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
+  // ---- the baked ambient occlusion every surface here samples
+  const aoMap = bakeGarageAO(opts.aoFrom ?? layout);
+  const aoTex = own(new THREE.DataTexture(aoMap.data, aoMap.w, aoMap.h, THREE.RGBAFormat));
+  aoTex.magFilter = THREE.LinearFilter;
+  aoTex.minFilter = THREE.LinearFilter;
+  aoTex.needsUpdate = true;
+  const aoU: AOUniforms = {
+    uGAO: { value: aoTex },
+    uGAOBox: { value: new THREE.Vector4(aoMap.x0, aoMap.y0, aoMap.w / GARAGE_AO.RES, aoMap.h / GARAGE_AO.RES) },
+    uGCeil: { value: new THREE.Vector3(C, LOW, H) },
+  };
+  const ao = <M extends THREE.Material>(m: M, kind: AOKind) => (opts.ao === false ? m : withAO(m, kind, aoU));
+
+  const floorMat = ao(shaded({ color: 0xffffff }, "floor", FLOOR), "floor");
+  const rampMat = own(ao(shaded({ color: 0xffffff, side: THREE.DoubleSide }, "ramp", FLOOR), "floor"));
+  const wallMat = own(ao(shaded({ color: 0xffffff }, "wall", WALL), "wall"));
+  const slabMat = ao(shaded({ color: 0xffffff }, "slab", SLAB), "slab");
+  const metal = own(ao(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }), "wall"));
 
   // ---- floor (with a hole where an arrival garage's ramp comes up from below) and the ramps' wedges
   {
@@ -652,11 +713,11 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
         g.translate((b.x0 + b.x1) / 2, 0, -(b.y0 + b.y1) / 2);
         return g;
       });
-    addMerged(geos, shaded({ color: 0xffffff }, "column", COLUMN));
+    addMerged(geos, ao(shaded({ color: 0xffffff }, "column", COLUMN), "wall"));
   }
 
-  addMerged(layout.boxes.filter((b) => b.kind === "door").map(boxGeo), new THREE.MeshStandardMaterial({ color: 0x5c6670, roughness: 0.5, metalness: 0.5 }));
-  addMerged(layout.boxes.filter((b) => b.kind === "booth").map(boxGeo), new THREE.MeshStandardMaterial({ color: 0x6f7a72, roughness: 0.8 }));
+  addMerged(layout.boxes.filter((b) => b.kind === "door").map(boxGeo), ao(new THREE.MeshStandardMaterial({ color: 0x5c6670, roughness: 0.5, metalness: 0.5 }), "wall"));
+  addMerged(layout.boxes.filter((b) => b.kind === "booth").map(boxGeo), ao(new THREE.MeshStandardMaterial({ color: 0x6f7a72, roughness: 0.8 }), "wall"));
 
   // ---- the pit of an arrival garage: the ramp from below (the wedge sunk by its rise) and the shaft walls along its sides and foot
   const pit = new THREE.Group();
@@ -747,7 +808,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
         });
       }
     }
-    const mat = shaded({ map: glyphs(), vertexColors: true, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, "paint", PAINT);
+    const mat = ao(shaded({ map: glyphs(), vertexColors: true, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, "paint", PAINT), "floor");
     addMerged(geos, mat, ["position", "normal", "uv", "color"]);
   }
 

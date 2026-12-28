@@ -45,6 +45,16 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   // the play area and the tech kiosk from the north-east, like reference/photos/stairs_southern-tower-and-elevators-from-ground
   { name: "atrium_a_south", floor: 1, x: 67, y: 83, yaw: 200, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
   { name: "atrium_a_from_floor2", floor: 2, x: 79.5, y: 95, yaw: 140, pitch: -32, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  // Atrium B's floor and bridge (scripts/kit/atrium-b.mts): the walk-in watch kiosk under the bridge, the showcase island
+  // by the center stair, the ottomans, the donut kiosk and its cafe on the bridge
+  { name: "atrium_b_floor1", floor: 1, x: 75.5, y: 125.5, yaw: 55, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_b_pulso", floor: 1, x: 66, y: 134.5, yaw: 10, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_b_voltio", floor: 1, x: 58.5, y: 134, yaw: 150, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_b_pulso_night", floor: 1, x: 64.5, y: 137.2, yaw: 0, pitch: -14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&ambient=3&fov=75" },
+  { name: "atrium_b_bridge_cafe", floor: 2, x: 77, y: 142, yaw: 95, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_b_donas", floor: 2, x: 61, y: 139.2, yaw: 35, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_b_bridge_night", floor: 2, x: 62.5, y: 139.4, yaw: 20, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&ambient=3&fov=75" },
+  { name: "atrium_b_from_floor3", floor: 3, x: 77, y: 141, yaw: 105, pitch: -32, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
   // the garden pit in front of the south tower (scripts/blockout/pit.mts), lit up to see it
   { name: "pit_from_atrium", floor: 1, x: 64.5, y: 82, yaw: 180, pitch: 8, extra: "&ambient=8&fov=80" },
   { name: "pit_over_rail", floor: 1, x: 64.5, y: 68.6, yaw: 180, pitch: -38, extra: "&ambient=8&fov=80" },

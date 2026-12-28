@@ -679,6 +679,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   let strip: { group: THREE.Group; places: Map<string, StripPlace> } | null = null;
   const garageSeedParam = params.get("garageseed"); // debug: ?garageseed=random or a number; the default seed is fixed
   const garageSeed = garageSeedParam === "random" ? Math.floor(Math.random() * 1e9) : Number.isFinite(parseInt(garageSeedParam ?? "", 10)) ? parseInt(garageSeedParam ?? "", 10) : GARAGE.SEED;
+  const garageAO = params.get("garageao") !== "off"; // debug: ?garageao=off draws the garage (and the strips) without its ambient occlusion
   const GARAGE_DRAIN = 1 / 220; // sanity per second lost in the garage: full to empty in under four minutes if lost
   /** Which opening and floor the player came in by, so the way out brings them back there. */
   let stripEntry: { e: GarageEntrance; floor: number } = { e: GARAGE_ENTRANCES[1], floor: STRIP_DOOR.floor };
@@ -1059,7 +1060,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   function makePlace(e: GarageEntrance, f: number, layout: GarageLayout, group: THREE.Group): StripPlace {
     const door = e.id === "strip_south" && f === STRIP_DOOR.floor; // the floor-2 secret door's gap in the far wall
     const part = stripPart(layout, door);
-    const view = createGarageView(part, { partial: true });
+    const view = createGarageView(part, { partial: true, aoFrom: layout, ao: garageAO }); // (its occlusion baked from the whole garage, like the garage's own column 0)
     view.group.rotation.y = Math.PI;
     view.group.position.set(e.x, f * FLOOR_HEIGHT + 0.015, -blockRange(e).y1); // just above the mall's floor, no z-fighting
     group.add(view.group);
@@ -1079,7 +1080,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   /** A garage from a layout, hidden. What the player collides with leaves out the ramps: they walk up them. */
   function buildGarage(layout: GarageLayout): Garage {
     const walls = gapWalls(layout);
-    const view = createGarageView(layout, { gapWalls: walls });
+    const view = createGarageView(layout, { gapWalls: walls, ao: garageAO });
     view.group.visible = false;
     scene.add(view.group);
     const g: Garage = { layout, view, gapWalls: walls, gapClosed: walls.map(() => false), solid: [], pitShut: false };
