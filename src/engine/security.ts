@@ -17,6 +17,11 @@ export interface Camera {
   y: number;
   /** Plan heading it looks along, degrees. */
   heading: number;
+  /** In the office level instead of the mall (the copy room's own CAM 8, `copyCamera`): x and y are office plan meters. */
+  offices?: boolean;
+  /** Its height above its floor and its tilt down, if not SECURITY.HEIGHT and SECURITY.TILT. */
+  height?: number;
+  tilt?: number;
 }
 
 /** Cameras at the places a guard would watch: the lobby, the atrium on each floor, the north hall, the food court, the office's own door. */
@@ -33,8 +38,166 @@ export const CAMERAS: Camera[] = [
   { id: "c8", label: "CAM 8 · SEGURIDAD", floor: 2, x: 25.5, y: 164.5, heading: 253 },
 ];
 
-/** Where the console stands (plan meters), the way it faces, and the floor. The player works it from the `facing` side. */
-export const CONSOLE = { floor: 2, x: 21, y: 150.56, /** The way the screens face (plan heading, radians). */ facing: Math.PI / 2, /** Footprint half sizes (the Poly Haven desk: 2 x 0.95 m). */ hx: 1.0, hy: 0.48 };
+// ---- the room -----------------------------------------------------------------------------------------------------
+// The office is laid out in a frame of its own, so the same layout dresses the floor 3 office (11 x 8.5 m) and its copy
+// in the office level (an 8 m maze room, `OfficeRoom` from the copy's cell): rx runs along the back wall, the one the
+// desk stands against, ry from it toward the wall with the doorway, and rx is chosen so the doorway is on the right half
+// as seen from the desk (in the original it is: x 23 to 25 of 15.5 to 26.5). A copy whose doorway is on the other half
+// is dressed in a mirrored frame: the same things against the same walls, the other way round (the models themselves
+// are never mirrored).
+
+export interface OfficeRoom {
+  /** Plan point of the frame's origin: the inner corner where the back wall meets the left wall (rx = 0). */
+  ox: number;
+  oy: number;
+  /** Plan unit vectors of rx and ry. */
+  ux: number;
+  uy: number;
+  vx: number;
+  vy: number;
+  /** Inner size: W along rx, D along ry (the door wall's inner face is at ry = D). */
+  W: number;
+  D: number;
+  /** The doorway in the door wall, from rx = door[0] to door[1]. */
+  door: [number, number];
+  /** 0-based floor (0 in the office level). */
+  floor: number;
+  /** The wall's thickness, for what hangs outside the doorway (the copy's CAM 8). */
+  wall: number;
+}
+
+/** The guard's office on floor 3 (`security_office` in docs/floorplans/build_floorplans.py): x 15.5 to 26.5, y 150 to 158.5, its 2 m doorway on the north hall at x 23 to 25. */
+export const MALL_ROOM: OfficeRoom = { ox: 15.5, oy: 150, ux: 1, uy: 0, vx: 0, vy: 1, W: 11, D: 8.5, door: [7.5, 9.5], floor: 2, wall: 0.5 };
+
+/** A room-frame point in plan meters. */
+export const roomPoint = (r: OfficeRoom, rx: number, ry: number) => ({ x: r.ox + r.ux * rx + r.vx * ry, y: r.oy + r.uy * rx + r.vy * ry });
+/** A room-frame direction as a plan heading (radians). */
+export const roomHeading = (r: OfficeRoom, fx: number, fy: number) => Math.atan2(r.uy * fx + r.vy * fy, r.ux * fx + r.vx * fy);
+
+/** The desk's place in the room frame: against the back wall, in the middle of it. */
+const DESK_RY = 0.56;
+
+/** Where a room's console stands (plan meters), the way its screens face (plan heading), its footprint and floor. */
+export interface ConsoleSpot {
+  floor: number;
+  x: number;
+  y: number;
+  /** The way the screens face (plan heading, radians). */
+  facing: number;
+  /** Footprint half sizes (the Poly Haven desk: 2 x 0.95 m): hx along the desk, hy across it. */
+  hx: number;
+  hy: number;
+}
+export function consoleOf(r: OfficeRoom): ConsoleSpot {
+  const p = roomPoint(r, r.W / 2, DESK_RY);
+  return { floor: r.floor, x: p.x, y: p.y, facing: roomHeading(r, 0, 1), hx: 1.0, hy: 0.48 };
+}
+/** The floor 3 console. The player works it from the `facing` side. */
+export const CONSOLE = consoleOf(MALL_ROOM);
+
+/**
+ * What dresses the office (approved by Augusto, 2026-12-27): a model from public/models/security/ ("ph:<file>", Poly
+ * Haven, its front +z) or a kit piece ("kit:<name>", scripts/kit/pieces.mts, its front +x), at a room-frame point,
+ * `h` above the floor, its front turned to the room-frame direction `face` (radians from +ry, toward +rx). `solid`:
+ * it stands on the floor and the player walks round it (half sizes along rx and ry). `tilt` turns it about its own
+ * x axis first (the pens lie flat). `nodes`: only those parts of the file.
+ */
+export interface Dressing {
+  model: string;
+  rx: number;
+  ry: number;
+  h: number;
+  face: number;
+  solid?: [number, number];
+  tilt?: number;
+  nodes?: string[];
+}
+
+/** The rack's shelves: the tops of its four shelves (public/models/security/rack.glb). */
+const SHELF = [0.43, 0.92, 1.41, 1.9];
+const DESK_TOP = 0.7875;
+const BACK = 0; // facing out of the back wall (+ry)
+const LEFT = Math.PI / 2; // facing +rx, out of the left wall
+const RIGHT = -Math.PI / 2;
+const DOORWALL = Math.PI;
+
+/** The office's dressing in a room's frame: the same things in the same places relative to its walls and doorway. */
+export function dressing(r: OfficeRoom): Dressing[] {
+  const { W, D } = r;
+  const mid = W / 2;
+  const rackX = mid + 1.75;
+  const out: Dressing[] = [
+    // the back wall: the clock over the monitors, the calendar to the left of the desk, the rack to its right (the
+    // recorder on its second shelf, its cables down the back), a bin by the desk
+    { model: "ph:clock", rx: mid, ry: 0, h: 2.2, face: BACK },
+    { model: "kit:sec_calendar", rx: mid - 1.75, ry: 0.006, h: 0, face: BACK },
+    { model: "ph:rack", rx: rackX, ry: 0.32, h: 0, face: BACK, solid: [0.47, 0.31] },
+    { model: "kit:sec_dvr", rx: rackX, ry: 0.32, h: SHELF[1], face: BACK },
+    { model: "ph:box", rx: rackX - 0.18, ry: 0.32, h: SHELF[0], face: LEFT + 0.08 },
+    { model: "ph:torch", rx: rackX - 0.25, ry: 0.36, h: SHELF[2], face: BACK + 0.5 },
+    { model: "ph:megaphone", rx: rackX + 0.18, ry: 0.3, h: SHELF[2], face: BACK - 0.35 },
+    { model: "ph:first_aid", rx: rackX, ry: 0.32, h: SHELF[3], face: BACK + 0.04 },
+    { model: "kit:bath_bin", rx: mid - 1.3, ry: 0.28, h: 0, face: BACK, solid: [0.18, 0.18] },
+    // on the desk, in front of the monitors: the log on its clipboard, papers, pens, a pen cup, a sticky note, the thermos
+    { model: "ph:clipboard", rx: mid - 0.55, ry: 0.86, h: DESK_TOP, face: BACK + 0.25 },
+    { model: "ph:papers", rx: mid + 0.6, ry: 0.84, h: DESK_TOP, face: BACK - 0.12 },
+    { model: "ph:notepad", rx: mid - 0.08, ry: 0.9, h: DESK_TOP, face: BACK + 0.1 },
+    { model: "ph:pens", rx: mid + 0.2, ry: 0.9, h: DESK_TOP + 0.005, face: BACK + 1.4, tilt: -Math.PI / 2 },
+    { model: "ph:sticky", rx: mid + 0.32, ry: 0.78, h: DESK_TOP + 0.001, face: BACK - 0.3 },
+    { model: "ph:pencilcup", rx: mid + 0.9, ry: 0.7, h: DESK_TOP, face: BACK },
+    { model: "ph:thermos", rx: mid - 0.9, ry: 0.66, h: DESK_TOP, face: BACK + 2.2 },
+    // the left wall: the lockers (a box on top of them), the cork board, a stack of archive boxes in the corner
+    { model: "kit:sec_lockers", rx: 0.225, ry: 1.82, h: 0, face: LEFT, solid: [0.225, 0.77] },
+    { model: "ph:box", rx: 0.24, ry: 1.5, h: 1.852, face: LEFT - 0.1 },
+    { model: "kit:sec_board", rx: 0.016, ry: D - 2.6, h: 0, face: LEFT },
+    { model: "ph:box", rx: 0.3, ry: 0.42, h: 0, face: LEFT + 0.05, solid: [0.28, 0.24] },
+    { model: "ph:box", rx: 0.31, ry: 0.4, h: 0.342, face: LEFT - 0.2 },
+    // the right wall: the breaker panel, the plastic tub, the water dispenser, the key cabinet near the doorway
+    { model: "ph:breakers", rx: W - 0.047, ry: 1.25, h: 1.5, face: RIGHT },
+    { model: "ph:tub", rx: W - 0.33, ry: 2.5, h: 0, face: RIGHT, solid: [0.33, 0.46] },
+    { model: "kit:sec_water", rx: W - 0.17, ry: D / 2, h: 0, face: RIGHT, solid: [0.17, 0.19] },
+    { model: "kit:sec_keys", rx: W - 0.0425, ry: D - 1.25, h: 0, face: RIGHT },
+    // the door wall: a spare chair against it, left of the doorway
+    { model: "ph:chair", rx: r.door[0] - 1.1, ry: D - 0.32, h: 0, face: DOORWALL, solid: [0.3, 0.3] },
+  ];
+  return out;
+}
+
+/** A plan rectangle (meters). */
+export interface PlanRect {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+/** The room-frame rectangle (rx0..rx1, ry0..ry1) in plan meters (the room's axes are always along x and y). */
+export function roomRect(r: OfficeRoom, rx0: number, rx1: number, ry0: number, ry1: number): PlanRect {
+  const a = roomPoint(r, rx0, ry0);
+  const b = roomPoint(r, rx1, ry1);
+  return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
+}
+/** What the player walks round in a room: the desk and every `solid` piece of the dressing, as plan rectangles. */
+export function roomSolids(r: OfficeRoom): PlanRect[] {
+  const out = [roomRect(r, r.W / 2 - 1.0, r.W / 2 + 1.0, DESK_RY - 0.48, DESK_RY + 0.48)];
+  for (const d of dressing(r)) if (d.solid) out.push(roomRect(r, d.rx - d.solid[0], d.rx + d.solid[0], d.ry - d.solid[1], d.ry + d.solid[1]));
+  return out;
+}
+
+/**
+ * The copy room's own CAM 8 (decided by Augusto, 2026-12-27: in the copy, CAM 8 · SEGURIDAD shows the room the player
+ * is in): hung from the ceiling of the room outside its doorway, 3.2 m past the door wall and a little to the doorway's
+ * far side, looking back through the doorway at the desk (like the original's, across the north hall). Office plan
+ * meters; `ceiling` is the office level's floor to ceiling.
+ */
+export function copyCamera(r: OfficeRoom, ceiling: number): Camera {
+  const dc = (r.door[0] + r.door[1]) / 2;
+  const at = roomPoint(r, dc + 0.6, r.D + r.wall + 3.2);
+  const desk = roomPoint(r, r.W / 2, DESK_RY);
+  const height = ceiling - 0.3;
+  const dist = Math.hypot(desk.x - at.x, desk.y - at.y);
+  const heading = (Math.atan2(desk.y - at.y, desk.x - at.x) * 180) / Math.PI;
+  return { id: "c8", label: "CAM 8 · SEGURIDAD", floor: 0, x: at.x, y: at.y, heading, offices: true, height, tilt: Math.atan2(height - 1.0, dist) };
+}
 
 export const SECURITY = {
   /** Camera height above its floor (m), and how far it tilts down (radians). Under the ceiling (3.5 m, CEIL_H in
@@ -100,11 +263,11 @@ export class Monitoring {
   }
 }
 
-/** True when the player can use the console from here: close, and looking toward it (plan heading). */
-export function consoleInReach(x: number, y: number, floor: number, heading: number): boolean {
-  if (floor !== CONSOLE.floor) return false;
-  const dx = CONSOLE.x - x;
-  const dy = CONSOLE.y - y;
+/** True when the player can use the console from here: close, and looking toward it (plan heading). `spot`: another room's console (the copy's in the office level). */
+export function consoleInReach(x: number, y: number, floor: number, heading: number, spot: ConsoleSpot = CONSOLE): boolean {
+  if (floor !== spot.floor) return false;
+  const dx = spot.x - x;
+  const dy = spot.y - y;
   const d = Math.hypot(dx, dy);
   if (d > SECURITY.REACH) return false;
   if (d < 0.8) return true;

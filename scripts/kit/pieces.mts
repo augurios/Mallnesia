@@ -19,6 +19,7 @@ import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-s
 import { type ClawStyle, CLAW_STYLES, clawMarqueeSvg, clawFrontSvg, clawSideSvg, clawDeckSvg, doubleMarqueeSvg, doubleFrontSvg, capsuleCardSvg, capsuleHeaderSvg, gumballStickerSvg, changerPanelSvg, rulesBannerSvg } from "./arcade.mts";
 import { STORE_BRANDS, STORE_PROMOS, STORE_BOX_UV, PROMO_STORE_PX, RENT_PX, type StoreBrand, type Trade, storeFasciaSvg, storeVacantFasciaSvg, eyeChartSvg, rentSvg, multitiendaSvg } from "./stores.mts";
 import { CAR_PIECES } from "./cars.mts";
+import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg } from "./security-papers.mts";
 
 export interface Piece {
   /** Geometry by material name (see scripts/blockout/palette.mts), or by part name for a `textured` part. */
@@ -4417,6 +4418,286 @@ function rulesBanner(): Piece {
   return piece;
 }
 
+// ---- the guard's office (src/engine/security-view.ts places these, in the floor 3 office and its copy in the offices) --
+// Wall pieces stand back to the wall (local -x), front +x, like the others; the layout is the game's, not props.json's.
+// Approved by Augusto (2026-12-27) beside the Poly Haven dressing: lockers, a key cabinet, a cork board, a calendar, a
+// water dispenser and the cameras' recorder. Their papers are ./security-papers.mts.
+
+/** A point turned by `yaw` about y (placed()'s convention) and moved. */
+const turnY = ([x, y, z]: V3, yaw: number, t: V3): V3 => [x * Math.cos(yaw) + z * Math.sin(yaw) + t[0], y + t[1], -x * Math.sin(yaw) + z * Math.cos(yaw) + t[2]];
+/** panelZY with the fewest rounding steps: for the many small plates of keys, tags and louvres. */
+const flatZY = (x0: number, t: number, y0: number, y1: number, z0: number, z1: number, r: number, e = 0.001) =>
+  orient(softBox(-z1, -z0, 0, t, y0, y1, { r, e, steps: 1, corner: 2 }), [1, 0, 0], [x0, 0, 0]);
+/** A small dome pointing along +x (a push pin's head, a lamp, a rivet), at p. */
+const domeX = (p: V3, r: number, h: number, sides = 8) => orient(lathe(0, 0, [[0, 0], [r, 0], [r, h * 0.35], [r * 0.7, h * 0.8], [0, h]], sides), [1, 0, 0], p);
+
+const LK = { n: 4, w: 0.38, d: 0.45, h: 1.83, plinth: 0.1 };
+/** A bank of four steel staff lockers: a folded carcass on a recessed plinth, doors with pressed frames and louvres,
+ *  lift handles, hinges, a padlock on two of them, brass numbers and names on masking tape (the third has none). */
+function secLockers(): Piece {
+  const hz = (LK.n * LK.w) / 2;
+  const hx = LK.d / 2;
+  const piece: Piece = { parts: {}, collider: { hx, hz: hz + 0.01, h: LK.h + 0.03 }, radius: hz, wall: true, coarse: {} };
+  const bx = -hx;
+  const fx = hx - 0.022; // the carcass's front face; the doors stand on it
+  part(piece, "locker_paint", softBox(bx, fx, LK.plinth, LK.h, -hz, hz, { r: 0.008, e: 0.006, steps: 2, corner: 2 }));
+  part(piece, "steel", softBox(bx + 0.01, fx - 0.06, 0, LK.plinth + 0.01, -hz + 0.01, hz - 0.01, { r: 0.006, e: 0.004, steps: 1, corner: 2 })); // the toe kick
+  part(piece, "locker_paint", softBox(bx - 0.004, hx + 0.006, LK.h, LK.h + 0.022, -hz - 0.008, hz + 0.008, { r: 0.01, e: 0.008, steps: 2, corner: 2 })); // the top's folded lip
+  fine(piece, "locker_paint", tubePath([[hx + 0.006, LK.h + 0.011, -hz - 0.006], [hx + 0.006, LK.h + 0.011, hz + 0.006]], 0.011, 0.011, 8, 1)); // its rolled front edge
+  for (const z of [-hz + 0.02, hz - 0.02]) for (const y of [LK.h - 0.04, LK.plinth + 0.04]) fine(piece, "brushed", orient(boltHead(0.004, false), [1, 0, 0], [fx, y, z])); // the carcass's rivets
+  const quads: { y0: number; y1: number; z0: number; z1: number; uv: [number, number, number, number] }[] = [];
+  for (let k = 0; k < LK.n; k++) {
+    const zc = hz - LK.w * (k + 0.5); // numbered from the viewer's left (+z)
+    const z0 = zc - LK.w / 2 + 0.005;
+    const z1 = zc + LK.w / 2 - 0.005;
+    const y0 = LK.plinth + 0.03;
+    const y1 = LK.h - 0.03;
+    const dx = fx + 0.02; // the door's face
+    part(piece, "locker_paint", softBox(fx, dx, y0, y1, z0, z1, { r: 0.006, e: 0.005, steps: 2, corner: 2 }));
+    // a frame pressed into the door, a stiffening rib across its middle
+    fine(piece, "locker_paint", sweep(rectPath([dx, (y0 + y1) / 2, zc], [0, 0, 1], [0, 1, 0], (z1 - z0) / 2 - 0.03, (y1 - y0) / 2 - 0.035, 0.02, 2), [1, 0, 0], [[-0.007, 0], [-0.004, 0.003], [0.002, 0.003], [0.005, 0]]));
+    fine(piece, "locker_paint", panelZY(dx - 0.002, 0.005, 0.84, 0.86, z0 + 0.04, z1 - 0.04, 0.006, 0.002));
+    // louvres at the top and the foot: a dark slot under a hood pressed out and down
+    for (const [ya, yb] of [[y1 - 0.3, y1 - 0.08], [y0 + 0.09, y0 + 0.31]]) {
+      for (let s = 0; s < 6; s++) {
+        const y = ya + ((s + 0.5) * (yb - ya)) / 6;
+        fine(piece, "interior", flatZY(dx - 0.002, 0.0028, y - 0.013, y + 0.001, zc - 0.095, zc + 0.095, 0.004, 0.0008));
+        part(piece, "locker_paint", leanZ(flatZY(dx - 0.002, 0.007, y - 0.001, y + 0.011, zc - 0.1, zc + 0.1, 0.005, 0.0025), 0.45, dx, y + 0.011));
+      }
+    }
+    // the handle on the opening side: an escutcheon and a lift handle; the hinges on the other
+    const hz0 = z1 - 0.065;
+    part(piece, "brushed", panelZY(dx, 0.005, 0.92, 1.08, hz0 - 0.022, hz0 + 0.022, 0.01, 0.002));
+    fine(piece, "brushed", tubePath([[dx + 0.004, 1.045, hz0], [dx + 0.03, 1.045, hz0], [dx + 0.038, 1.0, hz0], [dx + 0.03, 0.955, hz0], [dx + 0.004, 0.955, hz0]], 0.0055, 0.0055, 8, 4));
+    for (const y of [0.33, 0.96, 1.6]) part(piece, "brushed", lathe(dx - 0.006, z0 - 0.004, [[0, y - 0.035], [0.006, y - 0.035], [0.0065, y - 0.03], [0.0065, y + 0.03], [0.006, y + 0.035], [0, y + 0.035]], 10));
+    if (k === 0 || k === 3) {
+      // a hasp's staple through the door beside the handle, a brass padlock hanging from it
+      const sz = hz0 - 0.045;
+      fine(piece, "brushed", tubePath([[dx, 1.02, sz], [dx + 0.02, 1.02, sz], [dx + 0.024, 1.0, sz], [dx + 0.02, 0.98, sz], [dx, 0.98, sz]], 0.003, 0.003, 6, 3));
+      const ly = 0.955;
+      part(piece, "gold", softBox(dx + 0.012, dx + 0.032, ly - 0.05, ly - 0.012, sz - 0.022, sz + 0.022, { r: 0.008, e: 0.005, steps: 2, corner: 2 }));
+      fine(piece, "brushed", tubePath([[dx + 0.022, ly - 0.012, sz - 0.012], [dx + 0.022, ly + 0.012, sz - 0.012], [dx + 0.022, ly + 0.026, sz], [dx + 0.022, ly + 0.012, sz + 0.012], [dx + 0.022, ly - 0.012, sz + 0.012]], 0.003, 0.003, 6, 4));
+      fine(piece, "steel", domeX([dx + 0.032, ly - 0.035, sz], 0.005, 0.002));
+    }
+    // the brass number plate and the name on tape
+    const u0 = k / LK.n;
+    const u1 = (k + 1) / LK.n;
+    quads.push({ y0: 1.37, y1: 1.44, z0: zc - 0.06, z1: zc + 0.06, uv: [u0, 0, u1, 110 / 256] });
+    quads.push({ y0: 1.28, y1: 1.33, z0: zc - 0.095, z1: zc + 0.095, uv: [u0, 130 / 256, u1, 1] });
+  }
+  picture(piece, "pic_lockers", lockerLabelsSvg(), fx + 0.0205, quads);
+  return piece;
+}
+
+const KC = { w: 0.42, h: 0.52, d: 0.085, y0: 1.3 };
+/** A wall key cabinet left open: a folded steel box with four rows of hooks, most with a key and a coloured tag (the
+ *  13th hook empty), its door swung right round against the wall with the key index taped inside it. */
+function secKeys(): Piece {
+  const hz = KC.w / 2;
+  const bx = -KC.d / 2;
+  const fx = KC.d / 2;
+  const piece: Piece = { parts: {}, collider: { hx: KC.d / 2, hz, h: KC.y0 + KC.h }, radius: hz, wall: true, coarse: {} };
+  const y0 = KC.y0;
+  const y1 = KC.y0 + KC.h;
+  const t = 0.012;
+  const S = { r: 0.006, e: 0.004, steps: 2, corner: 2 };
+  part(piece, "locker_paint", softBox(bx, bx + t, y0, y1, -hz, hz, S)); // the back
+  part(piece, "locker_paint", softBox(bx, fx, y1 - t, y1, -hz, hz, S));
+  part(piece, "locker_paint", softBox(bx, fx, y0, y0 + t, -hz, hz, S));
+  part(piece, "locker_paint", softBox(bx, fx, y0, y1, -hz, -hz + t, S));
+  part(piece, "locker_paint", softBox(bx, fx, y0, y1, hz - t, hz, S));
+  // the front's rolled edges
+  fine(piece, "locker_paint", tubePath([[fx, y1 - 0.004, -hz], [fx, y1 - 0.004, hz]], 0.005, 0.005, 6, 1));
+  fine(piece, "locker_paint", tubePath([[fx, y0 + 0.004, -hz], [fx, y0 + 0.004, hz]], 0.005, 0.005, 6, 1));
+  for (const z of [-hz + 0.004, hz - 0.004]) fine(piece, "locker_paint", tubePath([[fx, y0, z], [fx, y1, z]], 0.005, 0.005, 6, 1));
+  // the hooks and keys
+  const tags = ["candy_red", "candy_yellow", "candy_blue", "candy_green"];
+  let n = 0;
+  for (let r = 0; r < 4; r++)
+    for (let c = 0; c < 6; c++) {
+      n++;
+      const y = y1 - 0.08 - r * 0.115;
+      const z = hz - 0.05 - c * 0.064; // numbered from the viewer's left (+z)
+      const hx0 = bx + t;
+      fine(piece, "brushed", tubePath([[hx0, y, z], [hx0 + 0.035, y, z], [hx0 + 0.042, y + 0.012, z]], 0.0022, 0.0022, 5, 2));
+      if (n === 13 || n === 20 || n === 6) continue; // empty hooks
+      const kx = hx0 + 0.03;
+      // the split ring, hanging round the hook (in the y-z plane)
+      const ring: V3[] = Array.from({ length: 11 }, (_, i): V3 => {
+        const a = (i / 10) * Math.PI * 2;
+        return [kx, y - 0.011 + Math.cos(a) * 0.011, z + Math.sin(a) * 0.011];
+      });
+      fine(piece, "brushed", tubePath(ring, 0.0013, 0.0013, 4, 1));
+      // the key: a round bow and a cut blade, hanging, a little turned
+      const sw = ((n * 37) % 7) / 7 - 0.5;
+      const key = new Geo();
+      addTo(key, flatZY(-0.0015, 0.003, -0.016, 0.0, -0.011, 0.011, 0.0105, 0.0012)); // the bow
+      addTo(key, flatZY(-0.0012, 0.0024, -0.06, -0.014, -0.004, 0.004, 0.0015, 0.0008)); // the blade
+      for (let s = 0; s < 2; s++) addTo(key, flatZY(-0.0012, 0.0024, -0.05 + s * 0.014, -0.043 + s * 0.014, 0.003, 0.0065, 0.001, 0.0006)); // its cuts
+      part(piece, n % 3 ? "brushed" : "gold", placed(key, sw * 0.6, kx, y - 0.021, z + 0.002));
+      // the tag beside it: a plastic paddle with a hole
+      const tag = flatZY(-0.0018, 0.0036, -0.05, -0.004, -0.011, 0.011, 0.008, 0.0012);
+      fine(piece, tags[n % tags.length], placed(tag, -sw * 0.5 + 0.3, kx + 0.004, y - 0.019, z - 0.006));
+    }
+  // the door, hinged on the -z front edge and swung right round against the wall; the index taped inside it faces out
+  const yaw = Math.PI - 0.17;
+  const hinge: V3 = [fx, 0, -hz];
+  const door = softBox(-0.012, 0, y0, y1, 0, KC.w, { r: 0.006, e: 0.004, steps: 2, corner: 2 });
+  part(piece, "locker_paint", placed(door, yaw, hinge[0], 0, hinge[2]));
+  fine(piece, "locker_paint", placed(tubePath([[-0.012, y0 + 0.04, 0.012], [-0.012, y1 - 0.04, 0.012]], 0.003, 0.003, 6, 1), yaw, hinge[0], 0, hinge[2])); // its fold
+  for (const y of [y0 + 0.08, y1 - 0.08]) part(piece, "brushed", lathe(fx, -hz, [[0, y - 0.025], [0.006, y - 0.025], [0.006, y + 0.025], [0, y + 0.025]], 10)); // the hinges
+  // the index: on the door's inside face (local x = -0.0125, which now faces out), read from the room
+  const [p0, p1] = [0.03, KC.w - 0.03];
+  const corners: V3[] = [
+    turnY([-0.0125, y1 - 0.04, p0], yaw, hinge),
+    turnY([-0.0125, y1 - 0.04, p1], yaw, hinge),
+    turnY([-0.0125, y0 + 0.06, p1], yaw, hinge),
+    turnY([-0.0125, y0 + 0.06, p0], yaw, hinge),
+  ];
+  const nrm = turnY([-1, 0, 0], yaw, [0, 0, 0]);
+  // as the viewer sees them (facing about -x): the corner at p0, by the hinge, is on their left
+  pictureQuad(piece, "pic_keys", keyIndexSvg(), [corners[0], corners[1], corners[2], corners[3]], nrm);
+  return piece;
+}
+
+const CB = { w: 1.2, h: 0.9, y: 1.55, d: 0.032 };
+/** A cork board in an aluminium frame with plastic corners, the shift roster, the phone list, the evacuation plan, a
+ *  notice and a sticky note pinned to it (one atlas, ./security-papers.mts), each a little crooked, push pins at the top. */
+function secBoard(): Piece {
+  const hz = CB.w / 2;
+  const bx = -CB.d / 2;
+  const y0 = CB.y - CB.h / 2;
+  const y1 = CB.y + CB.h / 2;
+  const piece: Piece = { parts: {}, collider: { hx: CB.d / 2, hz: hz + 0.03, h: y1 + 0.03 }, radius: hz, wall: true, coarse: {} };
+  const cx = bx + 0.022; // the cork's face
+  part(piece, "steel", softBox(bx, bx + 0.008, y0, y1, -hz, hz, { r: 0.004, e: 0.002, steps: 1, corner: 2 })); // the hardboard back
+  part(piece, "cork", softBox(bx + 0.008, cx, y0 + 0.005, y1 - 0.005, -hz + 0.005, hz - 0.005, { r: 0.004, e: 0.002, steps: 1, corner: 2 }));
+  // the frame: a rounded aluminium section on each side, plastic corner caps over the joints
+  const F = 0.026;
+  const bar = { r: 0.01, e: 0.009, steps: 3, corner: 2 };
+  part(piece, "alu", softBox(bx, cx + 0.008, y1 - 0.004, y1 + F - 0.004, -hz - F + 0.004, hz + F - 0.004, bar));
+  part(piece, "alu", softBox(bx, cx + 0.008, y0 - F + 0.004, y0 + 0.004, -hz - F + 0.004, hz + F - 0.004, bar));
+  part(piece, "alu", softBox(bx, cx + 0.008, y0, y1, hz - 0.004, hz + F - 0.004, bar));
+  part(piece, "alu", softBox(bx, cx + 0.008, y0, y1, -hz - F + 0.004, -hz + 0.004, bar));
+  for (const z of [-hz - F / 2 + 0.004, hz + F / 2 - 0.004])
+    for (const y of [y0 - F / 2 + 0.004, y1 + F / 2 - 0.004]) part(piece, "tv_plastic", softBox(bx - 0.001, cx + 0.012, y - 0.022, y + 0.022, z - 0.022, z + 0.022, { r: 0.012, e: 0.008, steps: 2, corner: 3 }));
+  // the papers: (paper, centre z, centre y, width, height, turn in the board's plane)
+  const papers: [BoardPaper, number, number, number, number, number][] = [
+    ["roster", 0.42, 1.6, 0.21, 0.297, 0.02],
+    ["phones", 0.17, 1.72, 0.15, 0.2, -0.035],
+    ["plan", -0.3, 1.78, 0.297, 0.21, 0.012],
+    ["notice", -0.32, 1.42, 0.24, 0.133, -0.018],
+    ["sticky", 0.115, 1.44, 0.076, 0.076, 0.07],
+  ];
+  const pins = ["candy_red", "candy_blue", "candy_yellow", "candy_green"];
+  const g = (piece.parts.pic_board ??= new Geo());
+  (piece.images ??= {}).pic_board = BOARD_SVG;
+  const n: V3 = [1, 0, 0];
+  papers.forEach(([p, z, y, w, h, a], k) => {
+    const x = cx + 0.0008 + k * 0.0004; // stacked a hair apart, so overlaps never fight
+    const at = (u: number, v: number): V3 => [x, y + u * Math.sin(a) + v * Math.cos(a), z + u * Math.cos(a) - v * Math.sin(a)]; // u toward the viewer's left (+z), v up
+    const [u0, v0, u1, v1] = boardUv(p);
+    g.quadN(at(w / 2, h / 2), at(-w / 2, h / 2), at(-w / 2, -h / 2), at(w / 2, -h / 2), n, n, n, n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+    if (p === "sticky") return; // it sticks
+    for (const s of [-1, 1]) fine(piece, pins[(k + (s > 0 ? 1 : 0)) % pins.length], domeX(at(s * (w / 2 - 0.018), h / 2 - 0.016), 0.0055, 0.012));
+  });
+  return piece;
+}
+
+const CAL = { w: 0.34, h: 0.5, top: 1.86 };
+/** A hardware store's wall calendar on a nail: a card back, the month's pages, a wire binding along the top and the
+ *  wire hanger, the page printed (./security-papers.mts), its foot curling off the wall a little. */
+function secCalendar(): Piece {
+  const hz = CAL.w / 2;
+  const bx = -0.006;
+  const y1 = CAL.top;
+  const y0 = CAL.top - CAL.h;
+  const piece: Piece = { parts: {}, collider: { hx: 0.006, hz, h: y1 + 0.06 }, radius: hz, wall: true, coarse: {} };
+  const curl = ([x, y, z]: V3): V3 => [x + 0.018 * Math.max(0, (y0 + 0.12 - y) / 0.12) ** 2, y, z];
+  // the card and the month's pages lie flat; the top page (the picture) curls off them at its foot
+  part(piece, "sign", panelZY(bx, 0.003, y0, y1, -hz, hz, 0.004, 0.0012));
+  part(piece, "sign", panelZY(bx + 0.003, 0.0035, y0 + 0.004, y1 - 0.022, -hz + 0.004, hz - 0.004, 0.003, 0.001));
+  // the page: a grid of quads so the curl bends it too
+  const g = (piece.parts.pic_calendar ??= new Geo());
+  (piece.images ??= {}).pic_calendar = calendarSvg();
+  const top = y1 - 0.024;
+  const rows = 6;
+  for (let r = 0; r < rows; r++) {
+    const ya = top - ((top - y0 - 0.004) * r) / rows;
+    const yb = top - ((top - y0 - 0.004) * (r + 1)) / rows;
+    const [pa, pb] = [curl([bx + 0.008, ya, 0]), curl([bx + 0.008, yb, 0])];
+    const va = r / rows;
+    const vb = (r + 1) / rows;
+    const na: V3 = [1, 0, 0];
+    g.quadN([pa[0], ya, hz - 0.004], [pa[0], ya, -hz + 0.004], [pb[0], yb, -hz + 0.004], [pb[0], yb, hz - 0.004], na, na, na, na, [[0, va], [1, va], [1, vb], [0, vb]]);
+  }
+  // the wire binding: loops through the top edge
+  for (let k = 0; k < 17; k++) {
+    const z = -hz + 0.02 + (k * (CAL.w - 0.04)) / 16;
+    const loop: V3[] = Array.from({ length: 9 }, (_, i): V3 => {
+      const a = (i / 8) * Math.PI * 2;
+      return [bx + 0.004 + Math.cos(a) * 0.006, y1 - 0.012 + Math.sin(a) * 0.006, z];
+    });
+    fine(piece, "brushed", tubePath(loop, 0.0009, 0.0009, 4, 1));
+  }
+  // the hanger up to the nail, and the nail's head
+  part(piece, "brushed", tubePath([[bx + 0.004, y1 - 0.008, -0.035], [bx + 0.003, y1 + 0.045, 0], [bx + 0.004, y1 - 0.008, 0.035]], 0.0012, 0.0012, 5, 3));
+  part(piece, "steel", domeX([bx, y1 + 0.045, 0], 0.004, 0.008));
+  return piece;
+}
+
+/** A floor-standing water dispenser with an upturned blue 20 litre jug: a moulded body on feet, a dark recess with a
+ *  hot (red) and a cold (blue) tap over a grilled drip tray, side vents, a cup dispenser on its side. */
+function secWater(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.17, hz: 0.17, h: 1.46 }, radius: 0.22, wall: true, coarse: {} };
+  part(piece, "sign", softBox(-0.16, 0.155, 0.03, 0.98, -0.155, 0.155, { r: 0.035, e: 0.022, steps: 3, corner: 3 }));
+  for (const x of [-0.12, 0.11]) for (const z of [-0.115, 0.115]) part(piece, "tv_plastic", lathe(x, z, [[0, 0], [0.022, 0], [0.024, 0.008], [0.018, 0.032], [0, 0.032]], 10));
+  // the front recess and its drip tray with a grille
+  part(piece, "tv_plastic", softBox(0.145, 0.158, 0.6, 0.9, -0.105, 0.105, { r: 0.03, e: 0.006, steps: 2, corner: 3 }));
+  part(piece, "tv_plastic", softBox(0.1, 0.215, 0.585, 0.615, -0.1, 0.1, { r: 0.02, e: 0.008, steps: 2, corner: 3 }));
+  for (let k = 0; k < 7; k++) fine(piece, "brushed", softBox(0.112, 0.205, 0.615, 0.619, -0.084 + k * 0.028, -0.076 + k * 0.028, { r: 0.002, e: 0.0015, steps: 1, corner: 1 }));
+  // the taps: a nozzle with a push lever over it, hot and cold
+  for (const [z, m] of [[0.05, "candy_red"], [-0.05, "candy_blue"]] as const) {
+    part(piece, m, orient(lathe(0, 0, [[0, 0], [0.018, 0], [0.018, 0.035], [0.012, 0.06], [0, 0.06]], 12), [1, 0, 0], [0.155, 0.81, z]));
+    fine(piece, m, softBox(0.165, 0.215, 0.835, 0.85, z - 0.012, z + 0.012, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+    fine(piece, "tv_plastic", lathe(0.2, z, [[0, 0.79], [0.008, 0.79], [0.008, 0.81], [0, 0.81]], 8));
+  }
+  // vents on both sides
+  for (const s of [-1, 1]) for (let k = 0; k < 6; k++) fine(piece, "tv_plastic", softBox(-0.11, 0.08, 0.12 + k * 0.03, 0.132 + k * 0.03, s * 0.155 - 0.003, s * 0.155 + 0.003, { r: 0.0028, e: 0.002, steps: 1, corner: 2 }));
+  // the collar the jug's neck sits in
+  part(piece, "tv_plastic", lathe(-0.0025, 0, [[0.07, 0.975], [0.095, 0.975], [0.098, 0.99], [0.09, 1.005], [0.055, 1.01], [0, 1.01]], 24));
+  // the jug, upside down: neck in the collar, shoulder, a ribbed body, the rounded base up top
+  const jug: [number, number][] = [
+    [0.026, 0.99], [0.03, 1.0], [0.033, 1.04], [0.04, 1.06], [0.075, 1.085], [0.115, 1.11], [0.132, 1.14], [0.136, 1.18], [0.134, 1.21], [0.138, 1.235], [0.136, 1.26], [0.134, 1.31], [0.138, 1.335], [0.136, 1.36], [0.134, 1.39],
+    [0.128, 1.42], [0.11, 1.44], [0.07, 1.452], [0, 1.455],
+  ];
+  part(piece, "water_jug", lathe(-0.0025, 0, jug, 28));
+  // the cup dispenser on the side: a tube with the bottom cup showing
+  part(piece, "brushed", lathe(-0.02, 0.2, [[0.038, 0.55], [0.04, 0.56], [0.04, 0.88], [0.036, 0.89], [0, 0.89]], 14));
+  part(piece, "sign", lathe(-0.02, 0.2, [[0.022, 0.505], [0.034, 0.55], [0.033, 0.56], [0, 0.56]], 14));
+  part(piece, "brushed", softBox(-0.06, 0.02, 0.7, 0.74, 0.155, 0.165, { r: 0.005, e: 0.003, steps: 1, corner: 2 })); // its bracket
+  return piece;
+}
+
+/** The cameras' recorder: a low black box with a glossy face (its print, ./security-papers.mts), standby lights (the
+ *  REC one is `led_red`, which the game blinks), vent slots on top, rubber feet, and the camera cables out of its back. */
+function secDvr(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.16, hz: 0.22, h: 0.07 }, radius: 0.25, coarse: {} };
+  part(piece, "tv_plastic", softBox(-0.15, 0.14, 0.008, 0.062, -0.215, 0.215, { r: 0.006, e: 0.004, steps: 2, corner: 2 }));
+  part(piece, "display", softBox(0.138, 0.15, 0.009, 0.061, -0.214, 0.214, { r: 0.005, e: 0.004, steps: 2, corner: 2 }));
+  frontPic(piece, "pic_dvr", dvrFaceSvg(), 0.1505, 0.013, 0.057, -0.2, 0.2);
+  // the lights over their labels (the face's print puts POWER, HDD, REC, NET at these places)
+  ["led_green", "led_green", "led_red", "led_green"].forEach((m, k) => fine(piece, m, domeX([0.1505, 0.046, 0.2 - 0.4 * (0.605 + k * 0.093)], 0.0024, 0.002)));
+  for (let k = 0; k < 9; k++) fine(piece, "interior", softBox(-0.13, -0.02, 0.0615, 0.0625, 0.13 - k * 0.02, 0.137 - k * 0.02, { r: 0.002, e: 0.0005, steps: 1, corner: 1 })); // vents
+  for (const x of [-0.12, 0.11]) for (const z of [-0.18, 0.18]) fine(piece, "car_rubber", lathe(x, z, [[0, 0], [0.012, 0], [0.012, 0.008], [0, 0.008]], 8));
+  // the cables: black coax out of the back, falling away behind it
+  for (let k = 0; k < 4; k++) {
+    const z = -0.12 + k * 0.08;
+    part(piece, "tv_plastic", tubePath([[-0.15, 0.035, z], [-0.2, 0.036, z + 0.01], [-0.29, 0.0, z + 0.02 * (k - 1.5)], [-0.32, -0.12, z + 0.04 * (k - 1.5)], [-0.33, -0.3, z + 0.05 * (k - 1.5)]], 0.0035, 0.0035, 6, 4));
+  }
+  return piece;
+}
+
 export const PIECES: Record<string, () => Piece> = {
   elevator_landing: () => elevatorLanding("mall"),
   elevator_landing_garage: () => elevatorLanding("garage"),
@@ -4512,6 +4793,13 @@ export const PIECES: Record<string, () => Piece> = {
   gumball_stand: gumballStand,
   coin_changer: coinChanger,
   rules_banner: rulesBanner,
+  // the guard's office (placed by the game: src/engine/security-view.ts)
+  sec_lockers: secLockers,
+  sec_keys: secKeys,
+  sec_board: secBoard,
+  sec_calendar: secCalendar,
+  sec_water: secWater,
+  sec_dvr: secDvr,
   // the garage's parked cars (scripts/kit/cars.mts), placed by the game, not by props.json
   ...CAR_PIECES,
 };

@@ -2,9 +2,9 @@
 // piece against its reference photo before calling it done: if the wireframe looks like boxes, it is not done
 // (docs/art_style_reference.md, "Kit piece detail standard").
 // Run: npm run pieces   (after npm run props). ONLY=bench_red,trash_bin renders just those pieces. DIR=security renders
-// the imported models in public/models/security/ instead (ONLY=desk,crt,chair).
+// the imported models in public/models/security/ instead (ONLY=desk,crt,chair). VIEWS=solid,close renders just those views.
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { extname, join } from "node:path";
 import * as nodeModule from "node:module";
@@ -31,12 +31,14 @@ const port = (server.address() as { port: number }).port;
 mkdirSync(SHOTS, { recursive: true });
 const only = process.env.ONLY?.split(",");
 const dir = process.env.DIR;
-const names = dir === "security" ? ["desk", "crt", "chair"] : Object.keys(PIECES);
+const names = dir === "security" ? readdirSync("public/models/security").filter((f) => f.endsWith(".glb")).map((f) => f.slice(0, -4)) : Object.keys(PIECES);
+const views = process.env.VIEWS?.split(",");
 for (const name of names) {
   if (only && !only.includes(name)) continue;
   // solid, wireframe, from behind, a close-up in a flashlight beam (how the player meets it), and the far version
   // (the one drawn past the LOD distance: compare it with "solid" for shape, not for small detail)
   for (const [suffix, query] of [["solid", ""], ["wire", "&wire=1"], ["solid_back", "&az=215"], ["close", "&lamp=1&zoom=0.45&ty=0.75&az=50"], ["far", "&far=1"], ["far_wire", "&far=1&wire=1"]] as const) {
+    if (views && !views.includes(suffix)) continue;
     const file = `${SHOTS}/${dir ?? "kit"}_${name}_${suffix}.png`;
     const code = await new Promise<number | null>((done) => {
       const chrome = spawn(CHROME, ["--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1000,800", "--virtual-time-budget=8000", `--screenshot=${file}`, `http://127.0.0.1:${port}/?m=${name}${dir ? `&d=${dir}` : ""}${query}`], { stdio: "ignore" });

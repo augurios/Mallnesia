@@ -7,6 +7,11 @@
 // mesh node gets a simplified copy named "<name>_far" (the convention of src/engine/props.ts). Geometry is
 // meshopt-compressed, so the runtime loader needs the meshopt decoder (it already has it).
 //
+// A file that ships several objects side by side (Poly Haven's stationery and notepads) keeps only the nodes in `nodes`;
+// with `center` the kept nodes are moved so their footprint is centred on the origin and they stand on y = 0, so the
+// office's layout (src/engine/security-view.ts) places each file as one thing. `near` simplifies the near version too
+// (the heavy scans: a cardboard box is 17k triangles). ONLY=a,b imports just those outputs (the others stay as they are).
+//
 // Sources (all CC0): see the table in docs/art_style_reference.md.
 
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -19,11 +24,29 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 
 const OUT = "public/models/security";
-const MODELS: { id: string; out: string; texture: number; farRatio: number }[] = [
+const MODELS: { id: string; out: string; texture: number; farRatio: number; nodes?: string[]; center?: boolean; near?: number }[] = [
   { id: "metal_office_desk", out: "desk", texture: 1024, farRatio: 0.15 },
   { id: "television_02", out: "crt", texture: 512, farRatio: 0.2 },
   { id: "plastic_monobloc_chair_01", out: "chair", texture: 512, farRatio: 0.15 },
+  // the office's dressing (approved by Augusto, 2026-12-27)
+  { id: "worn_metal_rack", out: "rack", texture: 1024, farRatio: 0.2, center: true },
+  { id: "cardboard_box_01", out: "box", texture: 512, farRatio: 0.1, center: true, near: 0.3 },
+  { id: "plastic_container", out: "tub", texture: 512, farRatio: 0.2, center: true },
+  { id: "wall_clock", out: "clock", texture: 512, farRatio: 0.3 }, // not centred: the hands turn about the file's origin
+  { id: "power_box_01", out: "breakers", texture: 512, farRatio: 0.1, near: 0.4 },
+  { id: "medical_box", out: "first_aid", texture: 512, farRatio: 0.2, center: true },
+  { id: "Megaphone_01", out: "megaphone", texture: 512, farRatio: 0.1, center: true, near: 0.4 },
+  { id: "pastic_torch_6v", out: "torch", texture: 256, farRatio: 0.2, center: true },
+  { id: "plastic_thermos", out: "thermos", texture: 256, farRatio: 0.2, center: true },
+  { id: "clipboard", out: "clipboard", texture: 512, farRatio: 0.1, center: true, near: 0.4 },
+  { id: "stationery_supplies", out: "pencilcup", texture: 256, farRatio: 0.2, center: true, nodes: ["stationery_supplies_pencilcup"] },
+  { id: "stationery_supplies", out: "pens", texture: 256, farRatio: 0.3, center: true, nodes: ["stationery_supplies_pen_blue", "stationery_supplies_pen_red", "stationery_supplies_pencil_used"] },
+  { id: "office_notepads", out: "papers", texture: 512, farRatio: 0.5, center: true, nodes: ["office_notepads_a4_stack"] },
+  { id: "office_notepads", out: "notepad", texture: 512, farRatio: 0.5, center: true, nodes: ["office_notepads_yellow_pad"] },
+  { id: "office_notepads", out: "sticky", texture: 512, farRatio: 0.5, center: true, nodes: ["office_notepads_sticky_sheet"] },
+  { id: "security_camera_02", out: "camera", texture: 512, farRatio: 0.15, near: 0.5 },
 ];
+const only = process.env.ONLY?.split(",");
 
 await MeshoptEncoder.ready;
 await MeshoptSimplifier.ready;
@@ -47,17 +70,53 @@ async function download(id: string): Promise<string> {
   return main;
 }
 
-async function load(path: string, texture: number): Promise<Document> {
+async function load(path: string, texture: number, keep?: string[], center?: boolean): Promise<Document> {
   const doc = await io.read(path);
+  if (keep) {
+    const names = doc.getRoot().listNodes().map((n) => n.getName());
+    for (const k of keep) if (!names.includes(k)) throw new Error(`${path}: no node "${k}" (has ${names.join(", ")})`);
+    for (const n of doc.getRoot().listNodes()) if (!keep.includes(n.getName()) && !n.listChildren().some((c) => keep.includes(c.getName()))) n.dispose();
+    await doc.transform(prune());
+  }
+  if (center) {
+    // the kept nodes' bounds (world space), then every root node moved by the same offset
+    const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0];
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    scene.traverse((node) => {
+      const mesh = node.getMesh();
+      if (!mesh) return;
+      const w = node.getWorldMatrix();
+      for (const p of mesh.listPrimitives()) {
+        const a = p.getAttribute("POSITION")!;
+        const v = [0, 0, 0];
+        for (let i = 0; i < a.getCount(); i++) {
+          a.getElement(i, v);
+          for (let k = 0; k < 3; k++) {
+            const c = w[k] * v[0] + w[4 + k] * v[1] + w[8 + k] * v[2] + w[12 + k];
+            lo[k] = Math.min(lo[k], c);
+            hi[k] = Math.max(hi[k], c);
+          }
+        }
+      }
+    });
+    const off = [-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2];
+    for (const node of scene.listChildren()) {
+      const t = node.getTranslation();
+      node.setTranslation([t[0] + off[0], t[1] + off[1], t[2] + off[2]]);
+    }
+  }
   await doc.transform(dedup(), weld(), textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: [texture, texture] }));
   return doc;
 }
 
 for (const m of MODELS) {
+  if (only && !only.includes(m.out)) continue;
   const path = await download(m.id);
-  const doc = await load(path, m.texture);
+  const doc = await load(path, m.texture, m.nodes, m.center);
+  if (m.near) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: m.near, error: 0.002 }));
   // the far version: the same file simplified, merged in, its nodes renamed and set beside the near ones
-  const far = await load(path, 64);
+  const far = await load(path, 64, m.nodes, m.center);
   await far.transform(simplify({ simplifier: MeshoptSimplifier, ratio: m.farRatio, error: 0.01 }));
   const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0];
   const farNodes = new Set(far.getRoot().listNodes());
@@ -89,5 +148,27 @@ for (const m of MODELS) {
       .listMeshes()
       .filter((x) => x.getName().endsWith("_far") === far2)
       .reduce((a, x) => a + x.listPrimitives().reduce((b, p) => b + (p.getIndices()?.getCount() ?? 0) / 3, 0), 0);
-  console.log(`${m.id} -> ${OUT}/${m.out}.glb  ${(bytes.byteLength / 1024).toFixed(0)} KB  near ${tris(false)} tris, far ${tris(true)} tris`);
+  const size = (() => {
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (const node of doc.getRoot().listNodes()) {
+      const mesh = node.getMesh();
+      if (!mesh || node.getName().endsWith("_far")) continue;
+      const w = node.getWorldMatrix();
+      for (const p of mesh.listPrimitives()) {
+        const a = p.getAttribute("POSITION")!;
+        const v = [0, 0, 0];
+        for (let i = 0; i < a.getCount(); i++) {
+          a.getElement(i, v);
+          for (let k = 0; k < 3; k++) {
+            const c = w[k] * v[0] + w[4 + k] * v[1] + w[8 + k] * v[2] + w[12 + k];
+            lo[k] = Math.min(lo[k], c);
+            hi[k] = Math.max(hi[k], c);
+          }
+        }
+      }
+    }
+    return lo.map((l, k) => `${l.toFixed(3)}..${hi[k].toFixed(3)}`).join(" ");
+  })();
+  console.log(`${m.id} -> ${OUT}/${m.out}.glb  [${size}]  ${(bytes.byteLength / 1024).toFixed(0)} KB  near ${tris(false)} tris, far ${tris(true)} tris`);
 }

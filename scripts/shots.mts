@@ -332,6 +332,20 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   // the false wall (src/engine/false-wall.ts): walked into from the hall (?autowalk=1 holds W), the player is in the offices
   { name: "false_wall_through", floor: 3, x: 107.6, y: 162, yaw: 270, pitch: 0, extra: "&stats=1&forcerun=1&autowalk=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   { name: "offices_corridor", floor: 1, x: 0.8, y: 4, yaw: 270, pitch: 0, extra: "&area=offices" },
+  // the security office's copy in the offices (?secnear=1 puts it next to the arrival; ?atcopy=1 at its console, =door
+  // just outside its doorway), and its monitors: CAM 8 is the copy room itself, CAM 1 the mall's lobby
+  { name: "copy_doorway", floor: 1, x: 0, y: 0, yaw: 0, pitch: -6, extra: "&area=offices&secnear=1&atcopy=door&ambient=8" },
+  { name: "copy_console", floor: 1, x: 0, y: 0, yaw: 0, pitch: -12, extra: "&area=offices&secnear=1&atcopy=1&ambient=8" },
+  { name: "copy_feed_room", floor: 1, x: 0, y: 0, yaw: 0, pitch: 0, extra: "&area=offices&secnear=1&atcopy=1&monitor=1&cam=8" },
+  { name: "copy_feed_lobby", floor: 1, x: 0, y: 0, yaw: 0, pitch: 0, extra: "&area=offices&secnear=1&atcopy=1&monitor=1&cam=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "cam8_mall", floor: 3, x: 24.5, y: 162.6, yaw: 330, pitch: 30, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&flash=1" },
+  { name: "copy_real_door", floor: 1, x: 0, y: 0, yaw: 0, pitch: -6, extra: "&area=offices&secseed=3&atcopy=door" },
+  { name: "copy_real_door2", floor: 1, x: 0, y: 0, yaw: 0, pitch: -6, extra: "&area=offices&secseed=11&atcopy=door" },
+  { name: "copy_far", floor: 1, x: 0, y: 0, yaw: 0, pitch: -4, extra: "&area=offices&secseed=3&atcopy=far" },
+  { name: "copy_far2", floor: 1, x: 0, y: 0, yaw: 0, pitch: -4, extra: "&area=offices&secseed=11&atcopy=far" },
+  { name: "office_back", floor: 3, x: 21, y: 155, yaw: 0, pitch: -10, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=90" },
+  { name: "office_west", floor: 3, x: 22, y: 153, yaw: 80, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=90" },
+  { name: "office_east", floor: 3, x: 20, y: 154, yaw: 280, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=90" },
   // the elevators: a landing with the doors open (tower A, west shaft), the car inside (its panel, its back), the docks
   { name: "elev_landing_open", floor: 1, x: 65.25, y: 47.2, yaw: 0, pitch: 6, extra: "&elevopen=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8" },
   { name: "elev_landing_night", floor: 2, x: 66.5, y: 48.6, yaw: 20, pitch: 4, extra: "&elevopen=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&flash=1" },

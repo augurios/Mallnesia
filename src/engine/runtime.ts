@@ -39,11 +39,11 @@ import {
 } from "./garage-gen";
 import { carLod, setGarageCars, styleGarageCars } from "./garage-cars-view";
 import { createGarageView, type GarageView } from "./garage-view";
-import { ARRIVAL as OFFICE_ARRIVAL, ELEVATOR_DOCK, EXIT_DOOR, OFFICES, OfficeWorld, atExitDoor, chunkAt, lineClear, pickExit, type ExitSpot, type Rect } from "./offices-gen";
+import { ARRIVAL as OFFICE_ARRIVAL, ELEVATOR_DOCK, EXIT_DOOR, OFFICES, OfficeWorld, SEC_ROOM, atExitDoor, chunkAt, lineClear, pickExit, pickSecRoom, secRoomFrame, type ExitSpot, type Rect, type SecRoomCell } from "./offices-gen";
 import { rng } from "./rng";
 import { createOfficesView, type OfficesView } from "./offices-view";
 import { FALSE_WALL, crossedFalseWall, falseWallExit } from "./false-wall";
-import { CAMERAS, Monitoring, SECURITY, consoleInReach } from "./security";
+import { CAMERAS, MALL_ROOM, Monitoring, SECURITY, consoleInReach, consoleOf, copyCamera, roomPoint, roomSolids, type Camera, type ConsoleSpot, type OfficeRoom } from "./security";
 import { createSecurityView } from "./security-view";
 import { NOTES, hideNote, noteInReach, type Note } from "./notes";
 import { createNotesView } from "./notes-view";
@@ -87,6 +87,10 @@ import { createEscalatorsView } from "./escalators-view";
 import { ELEVATOR, Elevators, type Body as ElevBody, type Car as ElevCar, type ElevatorEvent, type Ride } from "./elevators";
 import { createElevatorsView } from "./elevators-view";
 import { CAR, EL, headingToLocal, headingToPlan, toLocal, toPlan, type CarButton, type LandingPlace } from "./elevators-geom";
+
+/** The security office copy's sound (findable from the corridors): the radio left on the desk (gain, every 9 to 16 s,
+ *  heard within RADIO_REACH meters). (A screens' hum was tried and removed by Augusto, 2026-12-27.) */
+const COPY_SOUND = { RADIO: 0.55, RADIO_EVERY: [9, 16] as const, RADIO_REACH: 45 };
 
 export interface PlayerStatus {
   floor: number;
@@ -316,6 +320,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     styleBlockout(escView.group, preset.detail);
     styleBlockout(elevView.group, preset.detail);
     styleBlockout(shuttersView.object, preset.detail);
+    styleBlockout(securityView.object, preset.detail);
+    styleBlockout(copyView.object, preset.detail);
     styleGarageCars(preset.detail);
     resize();
   };
@@ -483,14 +489,35 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   // camera moves to the CCTV spot, in night vision); left and right change camera; E or Esc leaves. ?monitor=1 starts
   // looking through the feeds (?cam=<n> picks the camera), for screenshots.
   const monitoring = new Monitoring();
-  const securityView = createSecurityView((url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)); // the furniture is fetched once the game is ready
+  // the office's models, fetched once for both offices (the floor 3 one and its copy in the office level)
+  const securityModels = new Map<string, Promise<{ scene: THREE.Object3D }>>();
+  const fetchSecurityModel = (url: string) => {
+    let p = securityModels.get(url);
+    if (!p) securityModels.set(url, (p = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)));
+    return p;
+  };
+  const securityView = createSecurityView(fetchSecurityModel, MALL_ROOM, CAMERAS[CAMERAS.length - 1]); // the furniture is fetched once the game is ready
   scene.add(securityView.object);
+  // The copy in the office level (offices-gen.ts, `pickSecRoom`): the same office in a maze room, a new one each visit,
+  // its monitors working: CAM 1 to 7 show the mall, its CAM 8 the copy room itself (`copyCamera`). Debug: ?secnear=1
+  // puts it in the arrival's chunk or next to it, ?secseed=<n> fixes the draw, ?atcopy=1 (with ?area=offices) starts at
+  // its console (?atcopy=door: outside its doorway, looking in; =far: from across the room outside), with ?monitor=1 on its feeds.
+  const copyView = createSecurityView(fetchSecurityModel, MALL_ROOM, CAMERAS[CAMERAS.length - 1]);
+  copyView.object.visible = false;
+  scene.add(copyView.object);
+  let copyRoom: { room: OfficeRoom; console: ConsoleSpot; camera: Camera; solids: Rect[]; cx: number; cy: number } | null = null;
+  const secSeedParam = parseInt(params.get("secseed") ?? "", 10);
+  const secRand = Number.isFinite(secSeedParam) ? rng(secSeedParam) : Math.random;
+  /** Which feeds the monitors show: the floor 3 console's, or the copy's (CAM 8 is the copy room). */
+  let feedFrom: "mall" | "copy" = "mall";
+  const feedCams = (): Camera[] => (feedFrom === "copy" && copyRoom ? [...CAMERAS.slice(0, -1), copyRoom.camera] : CAMERAS);
   let monitorKey = ""; // what the HUD last got, so it is only told when something changes
   let radioWarned = false;
   let monitorStart = params.get("monitor") === "1";
   const stopMonitoring = () => {
     if (!monitoring.active) return;
     monitoring.exit();
+    if (drawn !== area) drawArea(area); // the copy's feeds drew the mall (or the copy room) while the player stood in the offices
     feedWatchers.clear(); // the mall rearranges itself: the next look at the feeds shows other ones
     sanity.setDrain("feed", 0);
     monitorKey = "";
@@ -624,6 +651,25 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const near = params.get("exitnear") === "1";
     officeExit = pickExit(offices.world, exitRand, 0, 0, near ? 0 : EXIT_DOOR.MIN, near ? 0 : EXIT_DOOR.MAX);
     offices.view.setExit(officeExit);
+  };
+  /** The security office's copy: a new room each visit, 1 to 3 chunks from the arrival (?secnear=1: 0 to 1). */
+  const placeCopyRoom = () => {
+    if (!offices) return;
+    const near = params.get("secnear") === "1";
+    setCopyRoom(pickSecRoom(offices.world, secRand, 0, 0, near ? 0 : SEC_ROOM.MIN, near ? 1 : SEC_ROOM.MAX));
+  };
+  // what makes it findable from the corridors (Augusto could not find it, 2026-12-27): now and then a crackle from the
+  // radio left on the desk (audio-first, like the guard), plus the light spill (security-view.ts)
+  let copyRadioAt = 0;
+  const setCopyRoom = (cell: SecRoomCell | null) => {
+    if (!cell) {
+      copyRoom = null;
+      return;
+    }
+    const room = secRoomFrame(cell);
+    const camera = copyCamera(room, OFFICES.HEIGHT);
+    copyRoom = { room, console: consoleOf(room), camera, solids: roomSolids(room), cx: Math.floor(cell.gx / OFFICES.GRID), cy: Math.floor(cell.gy / OFFICES.GRID) };
+    copyView.setRoom(room, camera);
   };
   // The black of a fail (caught, fainted): a plain overlay, so it works on every quality preset, under the HUD text (z-index 5).
   const blackout = document.createElement("div");
@@ -780,7 +826,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       const watchersIn = watchersAtPending ? watchersView.load() : null;
       // screenshots (precompile=sync): the security office furniture alongside the guard, before the warm-up, so it is in
       // every shot (headless virtual time races ahead while images decode, so a late load never lands in time)
-      const securityIn = syncCompile ? securityView.load((model) => void clipMall(model)) : null;
+      const styleOffice = (model: THREE.Object3D) => styleBlockout(model, QUALITY_PRESETS[quality].detail); // the kit pieces' surfaces
+      const securityIn = syncCompile ? Promise.all([securityView.load((model) => void clipMall(model), styleOffice), copyView.load(undefined, styleOffice)]) : null;
       setBakedAO(ao); // before the first styled frame: the shader samples it
       gltf.scene.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
@@ -837,7 +884,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           }
         }
       }
-      walk.load(gltf.scene, [...(loadedProps?.colliders ?? []), securityView.collider()]);
+      walk.load(gltf.scene, [...(loadedProps?.colliders ?? []), ...securityView.colliders()]);
       try {
         nav = NavGrid.fromData((await (await fetch(NAV_URL)).json()) as NavData);
         const made = new Shadow(nav);
@@ -905,11 +952,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       // the watchers too (none come for the first minutes either; until their models are in, stand-ins are drawn)
       if (watchers.enabled || watchersAtPending) void watchersView.load(prepareLate);
       // the security office furniture (floor 3, far from the start): after the game is ready too, warmed up the same way
-      if (!syncCompile)
-        void securityView.load(async (model) => {
-          clipMall(model);
-          await prepareLate(model);
-        });
+      if (!syncCompile) {
+        const styleOffice = (model: THREE.Object3D) => styleBlockout(model, QUALITY_PRESETS[quality].detail);
+        void securityView
+          .load(async (model) => {
+            clipMall(model);
+            await prepareLate(model);
+          }, styleOffice)
+          .then(() => copyView.load(prepareLate, styleOffice)); // (the copy shares the fetched files)
+      }
     } catch (err) {
       console.error("Could not load the mall blockout", err);
       announce(true);
@@ -1104,9 +1155,11 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     screenOn = null;
   };
 
-  /** Shows one area and hides the others. */
-  const showArea = (next: "mall" | "garage" | "offices") => {
-    area = next;
+  /** Which world is drawn: the area the player is in, or what a feed of the copy's monitors shows. */
+  let drawn: "mall" | "garage" | "offices" = "mall";
+  /** Draws one area and hides the others (no side effects on the game: showArea does those). */
+  const drawArea = (next: "mall" | "garage" | "offices") => {
+    drawn = next;
     const inMall = next === "mall";
     // a garage reached by a ramp has the mall outside its exit doorway: the mall is drawn in the garage's frame (the half
     // turn that `garageToStrip` is), clipped at the doorway, so going out is the same place the whole way
@@ -1131,6 +1184,16 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     sky.mesh.visible = inMall;
     notesView.object.visible = inMall;
     securityView.object.visible = inMall;
+    if (garage) garage.view.group.visible = next === "garage";
+    if (offices) offices.view.group.visible = next === "offices";
+    if (strip) strip.group.visible = inMall;
+    if (next !== "offices") copyView.object.visible = false; // (in the offices: while its room's chunk is built)
+  };
+  /** Shows one area and hides the others. */
+  const showArea = (next: "mall" | "garage" | "offices") => {
+    area = next;
+    const inMall = next === "mall";
+    drawArea(next);
     if (!inMall) {
       dismissGirl();
       closeNote();
@@ -1139,9 +1202,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       shadowView.object.visible = false;
       guardView.update(0, 0, 0, 0, false, "idle", 0);
     }
-    if (garage) garage.view.group.visible = next === "garage";
-    if (offices) offices.view.group.visible = next === "offices";
-    if (strip) strip.group.visible = inMall;
   };
   /**
    * Whether a seam between the strip's block and the garage's column 0 could be on screen: `pick` chooses which (the
@@ -1389,6 +1449,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     officesFrom = { ...from, car: from.car ?? -1 };
     offices.view.stream(OFFICE_ARRIVAL.x, OFFICE_ARRIVAL.y); // (already built at load, unless the player wandered far last time)
     placeOfficeExit(); // a new place every visit
+    placeCopyRoom(); // and the security office's copy too
     // the elevator in the wall near the arrival: always there, dead (the way a wrong ride comes in)
     const dock = elevators.dock("offices", ELEVATOR_DOCK, "");
     elevView.dockLook("office");
@@ -1867,12 +1928,19 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       else if (hiding.state === "in") hiding.leave();
       else if (!hiding.active && elevUse()) {
         // (an elevator's button or call panel)
+      } else if (!hiding.active && area === "offices" && copyRoom && consoleInReach(player.x, -player.z, 0, yawToHeading(yaw), copyRoom.console)) {
+        // the copy's console: the same feeds, but its CAM 8 is this room
+        feedFrom = "copy";
+        monitoring.enter();
+        velocity.set(0, 0);
+        flashOn = false;
       } else if (!hiding.active && area === "mall") {
         const atConsole = area === "mall" && consoleInReach(player.x, -player.z, floor, yawToHeading(yaw));
         const note = area === "mall" && !atConsole ? noteInReach(NOTES, player.x, -player.z, floor, yawToHeading(yaw)) : null;
         const spot = note || atConsole ? null : hiding.usable(player.x, -player.z, floor, yawToHeading(yaw));
         const door = note || spot || atConsole ? null : doors.usable(player.x, player.z, floor, yaw);
         if (atConsole) {
+          feedFrom = "mall";
           monitoring.enter();
           velocity.set(0, 0);
           flashOn = false;
@@ -2060,7 +2128,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       } else if (area === "offices" && offices) {
         const [cx, cy] = chunkAt(player.x, -player.z);
         if (officeBoxes.key !== `${cx},${cy}`) officeBoxes = { key: `${cx},${cy}`, boxes: offices.world.boxesNear(player.x, -player.z) };
-        const [ox, oy] = resolveGarage(officeBoxes.boxes, player.x, -player.z, PLAYER_RADIUS);
+        const [ox, oy] = resolveGarage(copyRoom ? [...officeBoxes.boxes, ...copyRoom.solids] : officeBoxes.boxes, player.x, -player.z, PLAYER_RADIUS);
         player.x = ox;
         player.z = -oy;
       } else {
@@ -2143,8 +2211,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         if (!params.has("x")) placePlayer(0, MAIN_WATCH_START.x, MAIN_WATCH_START.y, headingToYaw(-Math.PI / 2));
       }
     }
-    if (monitorStart && warmDone && nav) {
+    if (monitorStart && warmDone && nav && !startInOffices) {
       monitorStart = false;
+      feedFrom = area === "offices" && copyRoom ? "copy" : "mall"; // (?area=offices&atcopy=1: the copy's console)
       monitoring.enter();
       monitoring.index = Math.max(0, Math.min(CAMERAS.length - 1, Math.round(num("cam", 1)) - 1));
     }
@@ -2235,11 +2304,33 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         pitch = THREE.MathUtils.degToRad(num("pitch", 0));
         offices.view.stream(player.x, -player.z);
       }
+      if (params.has("atcopy") && copyRoom) {
+        // debug (screenshots): ?atcopy=1 at the copy's console, facing the desk; ?atcopy=door just outside its doorway, looking in
+        const r = copyRoom.room;
+        const door = params.get("atcopy") === "door" || params.get("atcopy") === "far";
+        const out = params.get("atcopy") === "far" ? 6.8 : 1.6; // (far: across the room outside, at its far wall)
+        const at = door ? roomPoint(r, (r.door[0] + r.door[1]) / 2 + 0.3, r.D + r.wall + out) : roomPoint(r, r.W / 2, 1.9);
+        const desk = roomPoint(r, r.W / 2, 0.56);
+        player.set(at.x, 0, -at.y);
+        yaw = headingToYaw(Math.atan2(desk.y - at.y, desk.x - at.x));
+        pitch = THREE.MathUtils.degToRad(num("pitch", door ? -8 : -18));
+        offices.view.stream(player.x, -player.z);
+        for (let k = 0; k < 30; k++) offices.view.stream(player.x, -player.z, 1);
+      }
     }
     // The office level: the chunks around the player are built as they walk (one a frame), the far ones dropped.
     if (area === "offices" && offices) {
       offices.view.stream(player.x, -player.z, 1);
       offices.view.update(now / 1000);
+      if (drawn === "offices") copyView.object.visible = !!copyRoom && offices.view.built(copyRoom.cx, copyRoom.cy);
+      if (copyRoom) {
+        const c = copyRoom.console;
+        const t = now / 1000;
+        if (t > copyRadioAt) {
+          if (copyRadioAt > 0 && Math.hypot(player.x - c.x, -player.z - c.y) < COPY_SOUND.RADIO_REACH) audio.radio(c.x, 0.9, -c.y, COPY_SOUND.RADIO);
+          copyRadioAt = t + COPY_SOUND.RADIO_EVERY[0] + Math.random() * (COPY_SOUND.RADIO_EVERY[1] - COPY_SOUND.RADIO_EVERY[0]);
+        }
+      }
       if (dt > 0 && !fail.locked && !pose) {
         const px = player.x;
         const py = -player.z;
@@ -2256,6 +2347,21 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
             officeExit = moved;
             offices.view.setExit(moved);
           }
+        }
+        if (copyRoom && !monitoring.active && Math.max(Math.abs(copyRoom.cx - pcx), Math.abs(copyRoom.cy - pcy)) > SEC_ROOM.STRAY) {
+          // strayed too far from the security office's copy: the mall moves it to a room 1 or 2 chunks from them that
+          // they cannot see (its doorway and its middle both out of view or behind a wall)
+          const walls = offices.world.sightNear(px, py, SEC_ROOM.MOVE_MAX + 1);
+          frustum.setFromProjectionMatrix(projView);
+          const hiddenAt = (x: number, y: number, r: number) => !frustum.intersectsSphere(guardSphere.set(guardPoint.set(x, 1.5, -y), r)) || !lineClear(walls, px, py, x, y);
+          const unseen = (cell: SecRoomCell) => {
+            const f = secRoomFrame(cell);
+            const mid = roomPoint(f, f.W / 2, f.D / 2);
+            const door = roomPoint(f, (f.door[0] + f.door[1]) / 2, f.D + 0.3);
+            return hiddenAt(mid.x, mid.y, 5.6) && hiddenAt(door.x, door.y, 1.2);
+          };
+          const moved = pickSecRoom(offices.world, secRand, pcx, pcy, SEC_ROOM.MOVE_MIN, SEC_ROOM.MOVE_MAX, 24, unseen);
+          if (moved) setCopyRoom(moved);
         }
       }
     }
@@ -2386,14 +2492,17 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           ? sanity.look
           : stillLook(sanity.look),
     ); // the moving tiers respect the camera motion setting
-    securityView.update(now / 1000, glitch);
+    // the monitors' clock (and the offices' wall clocks): a little past nine at night when the game starts
+    const clockTime = 21 * 3600 + 7 * 60 + now / 1000;
+    securityView.update(now / 1000, glitch, clockTime, sanity.level);
+    copyView.update(now / 1000, glitch, clockTime, sanity.level);
     if (monitoring.active) {
-      const clockSeconds = 21 * 3600 + 7 * 60 + Math.floor(now / 1000);
+      const clockSeconds = Math.floor(clockTime);
       const clock = [Math.floor(clockSeconds / 3600) % 24, Math.floor(clockSeconds / 60) % 60, clockSeconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
       const key = `${monitoring.index}|${Math.round(glitch * 10)}|${clock}`;
       if (key !== monitorKey) {
         monitorKey = key;
-        options.onMonitor?.({ label: CAMERAS[monitoring.index].label, index: monitoring.index, total: CAMERAS.length, glitch, clock });
+        options.onMonitor?.({ label: feedCams()[monitoring.index].label, index: monitoring.index, total: CAMERAS.length, glitch, clock });
       }
       // The radio voice: the shadow is close to the one who is watching the screens.
       const near = shadow !== null && shadow.state !== "absent" && shadow.floor === floor && shadow.distanceTo(playerSense()) < SECURITY.WARN_DISTANCE;
@@ -2430,9 +2539,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     camera.rotation.set(pitch, yaw, (Math.sin(now * 0.0173) + Math.sin(now * 0.0071)) * 0.0012 * sway);
     if (monitoring.active) {
       // looking through a CCTV camera: the camera moves to its mount, in night vision (more ambient, no flashlight)
-      const cam = CAMERAS[monitoring.shown(sanity.level, now / 1000)];
-      camera.position.set(cam.x, cam.floor * FLOOR_HEIGHT + SECURITY.HEIGHT, -cam.y);
-      camera.rotation.set(-SECURITY.TILT, headingToYaw((cam.heading * Math.PI) / 180), 0);
+      const cam = feedCams()[monitoring.shown(sanity.level, now / 1000)];
+      camera.position.set(cam.x, cam.floor * FLOOR_HEIGHT + (cam.height ?? SECURITY.HEIGHT), -cam.y);
+      camera.rotation.set(-(cam.tilt ?? SECURITY.TILT), headingToYaw((cam.heading * Math.PI) / 180), 0);
+      // from the copy in the offices, a mall camera draws the mall, its CAM 8 the office level
+      if (area === "offices") {
+        const want = cam.offices ? "offices" : "mall";
+        if (drawn !== want) drawArea(want);
+        if (want === "offices") copyView.object.visible = !!copyRoom;
+      }
       if (camera.fov !== SECURITY.FOV) {
         camera.fov = SECURITY.FOV;
         camera.updateProjectionMatrix();
@@ -2555,6 +2670,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         sanity.setDrain("watchers", watchers.drain * legendScale()); // more the closer they are
       }
       watchersView.update(monitoring.active ? [...watchers.list, ...feedWatchers.list] : watchers.list, now / 1000);
+    } else if (area === "offices" && nav && monitoring.active && feedFrom === "copy") {
+      // the copy's monitors show the mall: the mall's couple stand on its feeds too (never on its CAM 8, the copy room)
+      sanity.setDrain("watchers", 0);
+      if (dt > 0 && !fail.locked && watchers.enabled) feedWatchers.update(dt, { nav, cameras: CAMERAS.slice(0, -1), shown: monitoring.shown(sanity.level, now / 1000), sanity: sanity.level });
+      sanity.setDrain("feed", feedWatchers.drain);
+      watchersView.update(drawn === "mall" ? feedWatchers.list : [], now / 1000);
     } else {
       sanity.setDrain("watchers", 0);
       watchersView.update([], now / 1000);
@@ -2699,11 +2820,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     }
     if (tip === "flashlight" && (flashOn || now - tipAt > TIP_TIME)) setTip(null, now); // used, or shown long enough
     const preset = QUALITY_PRESETS[quality];
-    if (area === "mall") {
+    if (drawn === "mall") {
       const lodDistance = Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance;
       props?.update(camera, lodDistance, preset.fogFar);
       securityView.lod(camera, lodDistance, preset.fogFar);
     }
+    if (drawn === "offices" && copyRoom) copyView.lod(camera, Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance, preset.fogFar);
     // the garage's cars: near within the props' distance (a near car is 9k to 15k triangles, a far one 2k to 3.4k), none past the fog
     carLod.near = Number.isFinite(lodOverride) ? lodOverride : preset.lodDistance;
     carLod.draw = preset.fogFar;
@@ -2727,6 +2849,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           ? "close"
           : atElevator
             ? atElevator
+            : area === "offices" && copyRoom && consoleInReach(player.x, -player.z, 0, heading, copyRoom.console)
+              ? "monitor"
             : area !== "mall"
               ? null
             : consoleInReach(player.x, -player.z, floor, heading) && !hiding.active
@@ -2827,6 +2951,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       guardView.dispose();
       shuttersView.dispose();
       securityView.dispose();
+      copyView.dispose();
       notesView.dispose();
       girlView.dispose();
       watchersView.dispose();
