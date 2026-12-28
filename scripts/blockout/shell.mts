@@ -72,6 +72,13 @@ const elevDoorway = (i: number, j: number, di: number, dj: number) => {
 
 /** The outside face of cell (i, j)'s wall on side d (toward empty ground), a floor high on floor index fi. The faces
  *  are walls (collidable): only ever on empty ground, where nobody walks. */
+/** The exits whose storefront (a kit piece, its glass black: north_exit_doors) fills the end of a hall on the outer
+ *  wall: there the wall is a barrier behind it, not the outer glass (the side exit's is on a diagonal, diag.mts). The
+ *  open floor's cells from x0 to x1 (m), their side toward +y or -y (`dy`) at plan line y, on floor `floor` (1 to 3). */
+const EXIT_FRONTS = [{ floor: 2, x0: 48, x1: 54, y: 201, dy: 1 }]; // the north exit, the end of floor 2's narrow hall
+const exitFront = (floorNo: number, i: number, j: number, di: number, dj: number) =>
+  di === 0 && EXIT_FRONTS.some((e) => e.floor === floorNo && dj === e.dy && Math.abs((j + (dj > 0 ? 1 : 0)) * CELL - e.y) < 1e-6 && (i + 0.5) * CELL > e.x0 && (i + 0.5) * CELL < e.x1);
+
 function outerFace(edges: Edge[], fi: number, i: number, j: number, d: Dir, di: number, dj: number) {
   edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: fi * FLOOR_H, h: FLOOR_H });
 }
@@ -240,7 +247,8 @@ floors.forEach((f, fi) => {
           // (diag.mts, inYard: nothing is built out there, Augusto 2026-12-27)
           else if (nc === EMPTY && isOutside(i + di, j + dj) && !inYard(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) {
             // none along the south front: its shutters close it (shutters.mts), on the real outline, in front of this edge
-            if (!behindShutters(fi, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "glass", y0, ...upTo(0) });
+            if (exitFront(floorNo, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "barrier", y0, ...upTo(0) });
+            else if (!behindShutters(fi, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "glass", y0, ...upTo(0) });
           }
           // A restaurant block's walls are plain where no unit stands in them (the units bring their own fronts): glass
           // there showed the units' unbuilt backs, e.g. from the east bathrooms (Augusto, 2026-12-14).

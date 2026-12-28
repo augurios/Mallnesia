@@ -3018,18 +3018,20 @@ function storeFrontGlass(door: 1 | -1): Piece {
 
 // ---- the side exit (floor 1) --------------------------------------------------------------------------------
 
-// The end of floor 1's short hall to the side exit (scripts/blockout/diag.mts, the `door` line): an aluminium
-// storefront the hall's full width (5.66 m) and height (3.5 m), on the line, its inside (+x) to the hall. A pair of
+// The end of floor 1's short hall to the side exit (scripts/blockout/diag.mts, the `door` line), and of floor 2's
+// narrow hall to the north exit (shell.mts, EXIT_FRONTS): an aluminium storefront the hall's full width (`width`: 5.66 m
+// and 6 m) and height (3.5 m), on the wall's line, its inside (+x) to the hall. A pair of
 // glass doors in the middle under a transom bar, a sidelight either side on a kick rail, transom lights over them, the
 // frame's mullions carried up to the head. All its glass is tinted black (car_glass: only the flashlight's glint), so
 // nothing is seen through it and nothing is built outside (Augusto, 2026-12-27). The doors are shut for the night: push
 // bars on the inside, chained together and padlocked (no door the player can use, CLAUDE.md "Doors"). A backlit SALIDA
 // sign hangs from the ceiling a little inside, both faces lit; a rubber mat inside the doors, the threshold plate
 // under them. Never opened, so the leaves are part of it.
-const SX = { hz: 5.657 / 2, top: 3.5, head: 2.32, leaf: 0.92, mull: 0.06, kick: 0.22, fd: 0.06 };
+const SX = { top: 3.5, head: 2.32, leaf: 0.92, mull: 0.06, kick: 0.22, fd: 0.06 };
 const SX_GLASS = "car_glass";
-function sideExitDoors(): Piece {
-  const { hz, top, head, leaf, mull, kick, fd } = SX;
+function exitDoors(width: number): Piece {
+  const { top, head, leaf, mull, kick, fd } = SX;
+  const hz = width / 2;
   const piece: Piece = { parts: {}, collider: { hx: 0.12, hz, h: top }, radius: 0.3, refine: 0.5, farError: 0.03, coarse: {} };
   const glass = { r: 0.002, e: 0.002, steps: 1, corner: 1 };
   const jamb = hz - 0.07; // the jambs' inner faces
@@ -4879,7 +4881,8 @@ export const PIECES: Record<string, () => Piece> = {
   bath_sign_men: () => bathPlaque(false),
   bath_sign_women: () => bathPlaque(true),
   bath_sign_entry: bathEntrySign,
-  side_exit_doors: sideExitDoors,
+  side_exit_doors: () => exitDoors(5.657),
+  north_exit_doors: () => exitDoors(6),
   ...Object.fromEntries((Object.keys(GEAR) as Kitchen[]).map((k) => [`restaurant_gear_${k}`, () => restaurantGear(k)])),
   // floor 3's candy and toy coin machines (./arcade.mts)
   claw_peluchin: () => clawMachine("peluchin"),
