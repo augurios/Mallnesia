@@ -38,12 +38,29 @@ head slowly tilts over.
   alone sank the arms into the clothes. The palms' turn is shared between the wrists and a 45 degree roll of the whole
   arm, since either alone crumpled the wrist or twisted the upper arm out of the sleeve), `sit45` and `sit50` (seat
   heights of 0.45 and 0.50 m: the knees set at their width, since the legs' IK let them fall in and the thighs
-  crossed; each palm on the crest of its thigh, found with rays at the posed trousers, two thirds of the way to the
-  knee, its skin centred there and lowered until it touches; the palm's turn shared between a 60 degree roll of the
-  arm, the forearm's own roll and the wrist). Every pose relaxes the hands: MakeHuman's rest hands are splayed flat,
-  so the fingers curl a little toward the palm and close up, and the thumb comes in beside the index finger. The
-  retarget step needs one library clip to run (`Idle_Loop`, Quaternius' Universal Animation Library), which is then
-  dropped.
+  crossed. The hands rest flat on the thighs: each palm on its thigh's crest (found with rays at the posed trousers)
+  or up to 6 cm out toward its outer top, its fingertips short of the kneecap. The elbow is placed by a search around
+  the shoulder-to-wrist line, with the hand's place: the least bend at the wrist, the forearm along the thigh rather
+  than across it, the elbow close to the body but clear of it, and the upper arm between hanging 12 degrees back and
+  leaning 50 forward (swung further back, the elbows stuck out behind and the arms vanished into the body seen from
+  the front; a hanging elbow left the men's forearms steep and their wrists bent back 50 degrees). The hand lies on
+  its forearm's line, tipped down along the thigh, its skin centred on the spot and lowered until it touches (twice
+  over: the fit moves the wrist). Then the posed skin of the forearm and the upper arm's lower half is tested against
+  the body's surface, and wherever it sinks in, the hand slides out across the thigh (where the forearm clears a
+  fuller belly and hips) and only then the elbow swings out; the armpit, where skin always meets the chest, and the
+  hands, which rest on the lap, are not tested). The hands are aimed
+  by their skin (the palm's middle to the fingers', and the palm's flat), not their bones: MakeHuman's hand bone
+  points about 45 degrees off the hand and its wrist joint sits a few centimetres up the forearm, so hands aimed by
+  the bone were left askew. Every pose relaxes the hands: MakeHuman's rest hands are splayed flat, so the fingers
+  curl a little toward the palm and close up, and the thumb comes in beside the index finger (seated, the fingers
+  lie along the thigh with only a third of that curl; curled, they propped the hand up like a claw). The retarget
+  step needs one library clip to run (`Idle_Loop`, Quaternius' Universal Animation Library), which is then dropped.
+- **Forearm twist bones:** MPFB's game rig has none, so a palm turned down (60 to 80 degrees of turn on a seated
+  watcher) all landed at the wrist and wrung it. `poses.py` adds three per forearm (`lowerarm_twist_01..03_l/r`, at
+  0.3, 0.6 and 0.9 of its length), hands the forearm's skin over to them by where it lies along the arm, and gives
+  each its share of the hand's twist in every pose, so the wrist keeps a tenth of it; the last also takes 30% of the
+  hand's bend, which softens the fold at the back of the wrist. The game reads no bone but `neck_01` and `head`, so
+  the extra bones cost only their weights.
 
 ## Steps (`build.sh`)
 

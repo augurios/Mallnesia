@@ -2,7 +2,7 @@
 // their borders, a maze where every cell can be reached and that a body can really walk, railed light wells, and an
 // arrival with a wall behind and a way on in front; the exit door; and the baked light (src/engine/offices-bake.ts).
 // Run: npm run test:offices
-import { ARRIVAL, DOCK_CELL, ELEVATOR_DOCK, EXIT_DOOR, OFFICES, STRAY, STRAY_DOWN_CUT, STRAY_LEN, STRAY_UP_CUT, strayLine, OfficeWorld, atExitDoor, chunkAt, edgeKind, exitFaces, lineClear, officeChunk, pickExit, wellOf, type ExitSpot } from "../src/engine/offices-gen.ts";
+import { ARRIVAL, DOCK_CELL, ELEVATOR_DOCK, EXIT_DOOR, OFFICES, SEC_ROOM, pickSecRoom, secRoomAt, STRAY, STRAY_DOWN_CUT, STRAY_LEN, STRAY_UP_CUT, strayLine, OfficeWorld, atExitDoor, chunkAt, edgeKind, exitFaces, lineClear, officeChunk, pickExit, wellOf, type ExitSpot } from "../src/engine/offices-gen.ts";
 import { resolveGarage } from "../src/engine/garage-gen.ts";
 import { rng } from "../src/engine/rng.ts";
 import { TILE, bakeChunk, panelSpot, sampleTile } from "../src/engine/offices-bake.ts";
@@ -355,6 +355,88 @@ check("it is in chunk (0, 0)", chunkAt(ARRIVAL.x, ARRIVAL.y).join() === "0,0");
   };
   check("the car's room and the landing's front are free", free(ELEVATOR_DOCK.x - 0.95, ELEVATOR_DOCK.y) && free(ELEVATOR_DOCK.x + 0.7, ELEVATOR_DOCK.y));
   check("the shaft closes the car in (no way past it into the cell behind)", !free(ELEVATOR_DOCK.x - 1.75, ELEVATOR_DOCK.y) && !free(ELEVATOR_DOCK.x - 0.95, ELEVATOR_DOCK.y + 1.15) && !free(ELEVATOR_DOCK.x - 0.95, ELEVATOR_DOCK.y - 1.15));
+}
+
+// the security office's copy (decided by Augusto, 2026-12-27): a dead-end room (3 walls, 1 doorway), dark, its walls
+// bare (no office front, never the exit door), one picked per visit 1 to 3 chunks from the arrival
+{
+  const world = new OfficeWorld(SEED);
+  const R = 5;
+  let rooms = 0;
+  let shape = 0;
+  let lit = 0;
+  let fronted = 0;
+  let exits = 0;
+  let wrongChunk = 0;
+  let arrival = 0;
+  const inCell = (gx: number, gy: number, x: number, y: number) => x > gx * CELL && x < (gx + 1) * CELL && y > gy * CELL && y < (gy + 1) * CELL;
+  for (let cy = -R; cy <= R; cy++)
+    for (let cx = -R; cx <= R; cx++) {
+      const c = world.chunk(cx, cy);
+      for (const r of c.rooms) {
+        rooms++;
+        if (Math.floor(r.gx / GRID) !== cx || Math.floor(r.gy / GRID) !== cy) wrongChunk++;
+        if (r.gx === 0 && r.gy === 0) arrival++;
+        const sides = { W: edgeKind(SEED, "y", r.gx, r.gy), E: edgeKind(SEED, "y", r.gx + 1, r.gy), S: edgeKind(SEED, "x", r.gx, r.gy), N: edgeKind(SEED, "x", r.gx, r.gy + 1) };
+        if (Object.entries(sides).some(([k, v]) => (k === r.door ? v !== "door" : v !== "wall"))) shape++;
+      }
+    }
+  // what the rooms' neighbours put on the rooms' walls (fronts and exit spots belong to whichever chunk owns the wall)
+  for (let cy = -R; cy <= R; cy++)
+    for (let cx = -R; cx <= R; cx++) {
+      const c = world.chunk(cx, cy);
+      for (const l of c.lights) {
+        const gx = Math.floor(l.x / CELL);
+        const gy = Math.floor(l.y / CELL);
+        if (l.storey === 0 && l.state !== "dead" && secRoomAt(SEED, gx, gy)) lit++;
+      }
+      for (const f of c.fronts) {
+        const x = f.ax + f.dx * (CELL / 2) + f.nx * 0.5;
+        const y = f.ay + f.dy * (CELL / 2) + f.ny * 0.5;
+        if (secRoomAt(SEED, Math.floor(x / CELL), Math.floor(y / CELL))) fronted++;
+      }
+      for (const e of exitFaces(c)) {
+        const x = e.x + e.nx * 0.5;
+        const y = e.y + e.ny * 0.5;
+        const gx = Math.floor(x / CELL);
+        const gy = Math.floor(y / CELL);
+        if (secRoomAt(SEED, gx, gy) && inCell(gx, gy, x, y)) exits++;
+      }
+    }
+  check("there are rooms that can hold the copy", rooms >= 10, `${rooms} in ${(2 * R + 1) ** 2} chunks`);
+  check("each is a dead end: 3 walls and its doorway", shape === 0, `${shape} wrong`);
+  check("listed by the chunk it is in, never the arrival's cell", wrongChunk === 0 && arrival === 0);
+  check("dark: every ceiling panel in one is dead", lit === 0, `${lit} lit`);
+  check("bare walls: no office front looks into one", fronted === 0, `${fronted}`);
+  check("the exit door never opens in one", exits === 0, `${exits}`);
+  let far = 0;
+  for (let k = 1; k <= 50; k++) {
+    const r = pickSecRoom(world, rng(500 + k), 0, 0);
+    const d = r ? Math.max(Math.abs(Math.floor(r.gx / GRID)), Math.abs(Math.floor(r.gy / GRID))) : -1;
+    if (d < SEC_ROOM.MIN || d > SEC_ROOM.MAX || !r || !secRoomAt(SEED, r.gx, r.gy)) far++;
+  }
+  check(`placed ${SEC_ROOM.MIN} to ${SEC_ROOM.MAX} chunks from the arrival (50 draws)`, far === 0, `${far} wrong`);
+  // the mall moves it near a player who strayed, only to a room it is allowed (out of their sight): never one refused
+  let refused = 0;
+  let movedFar = 0;
+  for (let k = 1; k <= 50; k++) {
+    const banned = new Set<string>();
+    const ok = (r: { gx: number; gy: number }) => {
+      if ((r.gx + r.gy + k) % 2 === 0) {
+        banned.add(`${r.gx},${r.gy}`);
+        return false;
+      }
+      return true;
+    };
+    const r = pickSecRoom(world, rng(900 + k), 6, -4, SEC_ROOM.MOVE_MIN, SEC_ROOM.MOVE_MAX, 24, ok);
+    if (r && banned.has(`${r.gx},${r.gy}`)) refused++;
+    const d = r ? Math.max(Math.abs(Math.floor(r.gx / GRID) - 6), Math.abs(Math.floor(r.gy / GRID) + 4)) : SEC_ROOM.MOVE_MIN;
+    if (d < SEC_ROOM.MOVE_MIN || d > SEC_ROOM.MOVE_MAX) movedFar++;
+  }
+  check("moved near a straying player: never to a room it may not use, always 1 to 2 chunks from them", refused === 0 && movedFar === 0, `${refused} refused, ${movedFar} far`);
+  check("and nowhere if every room is in sight (it waits)", pickSecRoom(world, rng(3), 6, -4, SEC_ROOM.MOVE_MIN, SEC_ROOM.MOVE_MAX, 24, () => false) === null);
+  const near = pickSecRoom(world, rng(9), 0, 0, 0, 1);
+  check("the debug placement (?secnear=1) is next to the arrival", !!near && Math.max(Math.abs(Math.floor(near.gx / GRID)), Math.abs(Math.floor(near.gy / GRID))) <= 1);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall good");

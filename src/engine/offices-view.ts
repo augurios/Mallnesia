@@ -761,6 +761,8 @@ export interface OfficesView {
   setExit(spot: ExitSpot | null): void;
   /** How many chunks are built now (stats, tests). */
   readonly loaded: number;
+  /** Whether a chunk is built now (what stands in it is drawn only then: the security office's copy). */
+  built(cx: number, cy: number): boolean;
   dispose(): void;
 }
 
@@ -822,7 +824,7 @@ export function createOfficesView(world: OfficeWorld): OfficesView {
       }
     for (const f of data.fronts) frontGeos(f, 0, main, fine, decor.letters, Math.floor(hh(f.ax, f.ay, 3) * 62));
     // extinguishers on some bare wall faces (near an end: the exit door takes the middle), switches beside doorways
-    const taken = new Set(data.fronts.map((f) => f.face));
+    const taken = new Set([...data.fronts.map((f) => f.face), ...data.roomFaces]); // (a room that can hold the security office's copy stays bare)
     for (const s of data.segs)
       for (const side of [1, -1]) {
         const nx = s.axis === "y" ? side : 0;
@@ -1133,6 +1135,9 @@ export function createOfficesView(world: OfficeWorld): OfficesView {
     },
     get loaded() {
       return chunks.size;
+    },
+    built(cx, cy) {
+      return chunks.has(`${cx},${cy}`);
     },
     dispose() {
       for (const key of [...chunks.keys()]) drop(key);

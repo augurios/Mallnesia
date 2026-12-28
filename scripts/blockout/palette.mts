@@ -182,4 +182,10 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   candy_green: { color: hex("#3d9a3c"), rough: 0.3 },
   candy_blue: { color: hex("#2a6ec4"), rough: 0.3 },
   candy_purple: { color: hex("#7a3ab0"), rough: 0.3 },
+  // the guard's office (sec_* in scripts/kit/pieces.mts): grey-green powder-coated lockers and key cabinet, a cork board,
+  // the water dispenser's blue jug, the recorder's green standby lights
+  locker_paint: { color: hex("#7b827d"), rough: 0.5 },
+  cork: { color: hex("#9a7350"), rough: 0.95 },
+  water_jug: { color: [0.32, 0.52, 0.78, 0.5], rough: 0.12, blend: true },
+  led_green: { color: hex("#0a4a14"), rough: 0.3, glow: [0.05, 1, 0.15] },
 };

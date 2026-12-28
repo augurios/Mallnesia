@@ -16,6 +16,7 @@
 
 import { hash, rng, unit } from "./rng.ts";
 import { CAR, DOCK_HOLE, EL, type LandingPlace } from "./elevators-geom.ts";
+import type { OfficeRoom } from "./security.ts";
 
 export const OFFICES = {
   /** The default seed (fixed, like the garage's; ?offseed=random or a number changes it). */
@@ -113,6 +114,10 @@ export interface OfficeChunk {
   shaft: Rect[];
   /** Stray escalators standing in its rooms (`strayEscalator`): decor with no collision. */
   escalators: StrayEscalator[];
+  /** Its cells that can hold the copy of the security office (`secRoomAt`). */
+  rooms: SecRoomCell[];
+  /** The faces (`faceKey`) of the walls it owns that look into one of those rooms: bare (no office front, no extinguisher, never the exit door). */
+  roomFaces: Set<string>;
 }
 
 const { CHUNK, GRID, CELL } = OFFICES;
@@ -255,9 +260,10 @@ export function cellLights(seed: number, gx: number, gy: number, storey: number,
   ];
   // the elevator dock's shaft stands where the second panel of the cell behind it would hang
   if (gx === DOCK_CELL.gx - 1 && gy === DOCK_CELL.gy) spots.pop();
+  const dark = storey === 0 && !well && !!secRoomAt(seed, gx, gy); // a room that can hold the security office copy: dark, like the original
   return spots.map((s, k) => {
     const u = unit(seed, 41 + k, gx * 31, gy);
-    const state: LightState = u < OFFICES.LIGHT_ON ? "on" : u < OFFICES.LIGHT_ON + OFFICES.LIGHT_FLICKER ? "flicker" : "dead";
+    const state: LightState = dark ? "dead" : u < OFFICES.LIGHT_ON ? "on" : u < OFFICES.LIGHT_ON + OFFICES.LIGHT_FLICKER ? "flicker" : "dead";
     return { x: s.x, y: s.y, storey, state, alongX: false };
   });
 }
@@ -312,6 +318,13 @@ export function officeChunk(seed: number, cx: number, cy: number): OfficeChunk {
         for (let k = -OFFICES.STACK; k <= OFFICES.STACK; k++) lights.push(...cellLights(seed, gx, gy, k, well));
       } else lights.push(...cellLights(seed, gx, gy, 0, null));
     }
+  // the faces that look into a room that can hold the security office's copy: left bare for its dressing
+  const roomFaces = new Set<string>();
+  for (const s of segs)
+    for (const side of [1, -1]) {
+      const [fx, fy] = faceCell(s, side);
+      if (secRoomAt(seed, fx, fy)) roomFaces.add(faceKey(s, side));
+    }
   // office fronts: on the faces of whole walls, now and then (both faces of a wall are rooms)
   const fronts: Front[] = [];
   for (const s of segs) {
@@ -319,6 +332,7 @@ export function officeChunk(seed: number, cx: number, cy: number): OfficeChunk {
     const gx = Math.round(s.x0 / CELL);
     const gy = Math.round(s.y0 / CELL);
     for (const side of [1, -1]) {
+      if (roomFaces.has(faceKey(s, side))) continue;
       if (unit(seed, s.axis === "y" ? 51 : 53, gx * 2 + (side > 0 ? 1 : 0), gy) >= 0.6) continue;
       const nx = s.axis === "y" ? side : 0;
       const ny = s.axis === "x" ? side : 0;
@@ -332,7 +346,156 @@ export function officeChunk(seed: number, cx: number, cy: number): OfficeChunk {
     }
   }
   const stray = strayEscalator(seed, cx, cy, wells.length > 0);
-  return { cx, cy, segs, boxes, sight, wells, lights, fronts, shaft, escalators: stray ? [stray] : [] };
+  const rooms: SecRoomCell[] = [];
+  for (let j = 0; j < GRID; j++)
+    for (let i = 0; i < GRID; i++) {
+      const r = secRoomAt(seed, cx * GRID + i, cy * GRID + j);
+      if (r) rooms.push(r);
+    }
+  return { cx, cy, segs, boxes, sight, wells, lights, fronts, shaft, escalators: stray ? [stray] : [], rooms, roomFaces };
+}
+
+// The copy of the security office (asked for by Augusto, 2026-12-27: "in the office maze, a security room the same as the
+// original, with working monitors"): one each visit, in a room 1 to 3 chunks from the arrival, dressed like the floor 3
+// office (security.ts, security-view.ts). The rooms that can hold it are dead ends that are already closed rooms: three
+// whole walls and one doorway, no light well, no stray escalator, never the arrival's or the elevator dock's, and the room
+// beyond the doorway plain too (the copy's CAM 8 hangs from its ceiling, looking back in). Half of those qualify, by the
+// seed. They are dark (their panels are dead) and their inner faces are bare, every visit: the one dressed this visit
+// is picked among them (`pickSecRoom`); the others are just empty dark rooms.
+export const SEC_ROOM = {
+  /** Chance a dead-end room qualifies. */
+  CHANCE: 0.5,
+  /** Chunk distance (Chebyshev) from the arrival when picked (1 to 3 was too far to find: Augusto's playtest, 2026-12-27). */
+  MIN: 1,
+  MAX: 2,
+  /** The mall keeps it findable, like the exit door: once the player is more than STRAY chunks from it, it moves to a
+   *  room MOVE_MIN to MOVE_MAX chunks from them that they cannot see. */
+  STRAY: 3,
+  MOVE_MIN: 1,
+  MOVE_MAX: 2,
+} as const;
+
+/** A room that can hold the copy: its cell, the wall its doorway is in (W, E, S or N), the doorway's gap along that edge (m from its start). */
+export interface SecRoomCell {
+  gx: number;
+  gy: number;
+  door: "W" | "E" | "S" | "N";
+  gap: [number, number];
+}
+
+/** The cell a wall face looks into: `side` +1 east or north of the edge, -1 west or south. */
+export const faceCell = (s: Pick<Seg, "axis" | "x0" | "y0">, side: number): [number, number] =>
+  s.axis === "y" ? [Math.round(s.x0 / CELL) + (side > 0 ? 0 : -1), Math.round(s.y0 / CELL)] : [Math.round(s.x0 / CELL), Math.round(s.y0 / CELL) + (side > 0 ? 0 : -1)];
+
+/** Whether a cell is in a stray escalator's way or holds a light well. */
+function busyCell(seed: number, gx: number, gy: number): boolean {
+  if (wellOf(seed, gx, gy)) return true;
+  const cx = chunkOf(gx);
+  const cy = chunkOf(gy);
+  let hasWell = false;
+  for (let j = 0; j < GRID && !hasWell; j++) for (let i = 0; i < GRID && !hasWell; i++) hasWell = !!wellOf(seed, cx * GRID + i, cy * GRID + j);
+  const stray = strayEscalator(seed, cx, cy, hasWell);
+  if (!stray) return false;
+  const a = stray.area;
+  return a.x0 < (gx + 1) * CELL && a.x1 > gx * CELL && a.y0 < (gy + 1) * CELL && a.y1 > gy * CELL;
+}
+
+const secRooms = new Map<string, SecRoomCell | null>();
+/** Whether a cell can hold the copy of the security office, and where its doorway is. Pure and cached. */
+export function secRoomAt(seed: number, gx: number, gy: number): SecRoomCell | null {
+  const key = `${seed}:${gx}:${gy}`;
+  const hit = secRooms.get(key);
+  if (hit !== undefined) return hit;
+  const found = ((): SecRoomCell | null => {
+    if ((gx === 0 && gy === 0) || (gx === DOCK_CELL.gx && gy === DOCK_CELL.gy) || (gx === DOCK_CELL.gx - 1 && gy === DOCK_CELL.gy)) return null;
+    if (unit(seed, 71, gx, gy) >= SEC_ROOM.CHANCE) return null;
+    const edges: [SecRoomCell["door"], "x" | "y", number, number][] = [
+      ["W", "y", gx, gy],
+      ["E", "y", gx + 1, gy],
+      ["S", "x", gx, gy],
+      ["N", "x", gx, gy + 1],
+    ];
+    const kinds = edges.map(([, axis, ex, ey]) => (isDockEdge(axis, ex, ey) ? "dock" : edgeKind(seed, axis, ex, ey)));
+    if (kinds.filter((k) => k === "door").length !== 1 || kinds.filter((k) => k === "wall").length !== 3) return null;
+    const k = kinds.indexOf("door");
+    const [door, axis, ex, ey] = edges[k];
+    if (busyCell(seed, gx, gy)) return null;
+    const beyond = { W: [gx - 1, gy], E: [gx + 1, gy], S: [gx, gy - 1], N: [gx, gy + 1] }[door];
+    if (busyCell(seed, beyond[0], beyond[1])) return null;
+    return { gx, gy, door, gap: doorGap(seed, axis, ex, ey) };
+  })();
+  if (secRooms.size > 20000) secRooms.clear();
+  secRooms.set(key, found);
+  return found;
+}
+
+/**
+ * A room's frame for the office's layout (security.ts, `OfficeRoom`): the inner rectangle, ry from the wall opposite the
+ * doorway toward it, rx along that back wall, turned (or mirrored) so the doorway is on its right half seen from the
+ * desk, as in the original.
+ */
+export function secRoomFrame(r: SecRoomCell): OfficeRoom {
+  const h = OFFICES.WALL / 2;
+  const x0 = r.gx * CELL + h;
+  const x1 = (r.gx + 1) * CELL - h;
+  const y0 = r.gy * CELL + h;
+  const y1 = (r.gy + 1) * CELL - h;
+  const mid = (r.gap[0] + r.gap[1]) / 2;
+  const [vx, vy] = { N: [0, 1], S: [0, -1], E: [1, 0], W: [-1, 0] }[r.door];
+  const p = { N: { x: r.gx * CELL + mid, y: y1 }, S: { x: r.gx * CELL + mid, y: y0 }, E: { x: x1, y: r.gy * CELL + mid }, W: { x: x0, y: r.gy * CELL + mid } }[r.door];
+  const W = CELL - OFFICES.WALL;
+  const corners = [
+    { x: x0, y: y0 },
+    { x: x1, y: y0 },
+    { x: x0, y: y1 },
+    { x: x1, y: y1 },
+  ];
+  let best: OfficeRoom | null = null;
+  for (const [ux, uy] of [
+    [vy, -vx],
+    [-vy, vx],
+  ]) {
+    // the origin: the inner corner on the back wall at the -rx end
+    const o = corners.reduce((a, c) => (c.x * ux + c.y * uy + (c.x * vx + c.y * vy) * 1e3 < a.x * ux + a.y * uy + (a.x * vx + a.y * vy) * 1e3 ? c : a));
+    const rx = (p.x - o.x) * ux + (p.y - o.y) * uy;
+    const room: OfficeRoom = { ox: o.x, oy: o.y, ux, uy, vx, vy, W, D: W, door: [rx - OFFICES.DOOR / 2, rx + OFFICES.DOOR / 2], floor: 0, wall: OFFICES.WALL };
+    if (rx >= W / 2) return room;
+    best = room;
+  }
+  return best!;
+}
+
+/** A room for the copy in a chunk `dmin` to `dmax` chunks (Chebyshev) from (cx, cy), at random, that `ok` accepts (the
+ *  runtime's "out of sight" when the mall moves it); null if none was found. Without `ok`, unlucky draws fall back to
+ *  the nearest chunk that has one, so there is always a copy. */
+export function pickSecRoom(
+  world: OfficeWorld,
+  rand: () => number,
+  cx: number,
+  cy: number,
+  dmin: number = SEC_ROOM.MIN,
+  dmax: number = SEC_ROOM.MAX,
+  tries = 80,
+  ok?: (r: SecRoomCell) => boolean,
+): SecRoomCell | null {
+  for (let t = 0; t < tries; t++) {
+    const d = dmin + Math.floor(rand() * (dmax - dmin + 1));
+    const along = -d + Math.floor(rand() * (2 * d + 1));
+    const side = Math.floor(rand() * 4);
+    const [i, j] = d === 0 ? [0, 0] : side === 0 ? [d, along] : side === 1 ? [-d, along] : side === 2 ? [along, d] : [along, -d];
+    const rooms = world.chunk(cx + i, cy + j).rooms.filter((r) => !ok || ok(r));
+    if (rooms.length) return rooms[Math.floor(rand() * rooms.length)];
+  }
+  if (ok) return null;
+  // (unlucky draws: the nearest chunk that has one)
+  for (let d = dmin; d <= dmax + 3; d++)
+    for (let j = -d; j <= d; j++)
+      for (let i = -d; i <= d; i++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== d) continue;
+        const rooms = world.chunk(cx + i, cy + j).rooms;
+        if (rooms.length) return rooms[0];
+      }
+  return null;
 }
 
 // Stray escalators (asked for by Augusto, 2026-12-14): now and then a room holds a stopped mall escalator that has no
@@ -482,9 +645,9 @@ export interface ExitSpot {
   cy: number;
 }
 
-/** The faces in a chunk that can take the exit door: both faces of each whole wall it owns, except those with an office front. */
+/** The faces in a chunk that can take the exit door: both faces of each whole wall it owns, except those with an office front or in a room that can hold the security office's copy. */
 export function exitFaces(c: OfficeChunk): ExitSpot[] {
-  const taken = new Set(c.fronts.map((f) => f.face));
+  const taken = new Set([...c.fronts.map((f) => f.face), ...c.roomFaces]);
   const out: ExitSpot[] = [];
   for (const s of c.segs) {
     if (s.kind !== "wall" || s.dock) continue;

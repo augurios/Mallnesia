@@ -21,6 +21,64 @@ bones = rig.data.bones  # noqa: F821
 pbs = rig.pose.bones  # noqa: F821
 idle = next(a for a in made if a.name == "idle")  # noqa: F821
 
+# ---- forearm twist bones ------------------------------------------------------------------------------------------
+# MPFB's game rig has none, so a palm turned down (about 130 degrees of turn on a seated watcher) all lands at the
+# wrist and wrings it like a sweet wrapper. Three twist bones along each forearm, children of it, carry the turn
+# along it the way the forearm's bones roll in a real arm; each takes its share of the hand's own twist, and the
+# forearm's skin passes from one to the next by where it lies along the arm (the elbow's stays on the forearm bone).
+TWIST = (0.3, 0.6, 0.9)  # each bone's place along the forearm, and its share of the hand's twist
+TWIST_FROM = 0.08  # the skin nearer the elbow than this stays on the forearm bone itself
+WRIST_BEND = 0.3  # of the hand's bend taken by the last twist bone
+
+
+def twist_name(k, s):
+    return f"lowerarm_twist_0{k}_{s}"
+
+
+bpy.context.view_layer.objects.active = rig  # noqa: F821
+bpy.ops.object.mode_set(mode="EDIT")
+for s in ("l", "r"):
+    la = rig.data.edit_bones[f"lowerarm_{s}"]  # noqa: F821
+    d = la.tail - la.head
+    for k, u in enumerate(TWIST, 1):
+        b = rig.data.edit_bones.new(twist_name(k, s))  # noqa: F821
+        b.head = la.head + d * u
+        b.tail = b.head + d * 0.08
+        b.roll = la.roll
+        b.parent = la
+        b.use_deform = True
+bpy.ops.object.mode_set(mode="OBJECT")
+pbs = rig.pose.bones  # noqa: F821 (the pose has the new bones now)
+for o in bpy.data.objects:
+    if o.type != "MESH" or o.find_armature() != rig:  # noqa: F821
+        continue
+    for s in ("l", "r"):
+        g = o.vertex_groups.get(f"lowerarm_{s}")
+        if g is None:
+            continue
+        a = rig.matrix_world @ rig.data.bones[f"lowerarm_{s}"].head_local  # noqa: F821
+        d = rig.matrix_world @ rig.data.bones[f"lowerarm_{s}"].tail_local - a  # noqa: F821
+        tw = [o.vertex_groups.new(name=twist_name(k, s)) for k in (1, 2, 3)]
+        nodes = (TWIST_FROM, *TWIST)
+        for v in o.data.vertices:
+            w = next((e.weight for e in v.groups if e.group == g.index), 0.0)
+            if w <= 0:
+                continue
+            u = (o.matrix_world @ v.co - a).dot(d) / d.length_squared
+            if u <= nodes[0]:
+                continue
+            share = [0.0] * 4  # forearm, twist 1, 2, 3
+            if u >= nodes[-1]:
+                share[3] = 1.0
+            else:
+                i = next(i for i in range(3) if u < nodes[i + 1])
+                f = (u - nodes[i]) / (nodes[i + 1] - nodes[i])
+                share[i], share[i + 1] = 1 - f, f
+            g.add([v.index], w * share[0], "REPLACE")
+            for k in range(3):
+                if share[k + 1] > 0:
+                    tw[k].add([v.index], w * share[k + 1], "REPLACE")
+
 
 def world(name, which="head"):
     b = bones[name]
@@ -86,6 +144,23 @@ def empty(name, loc):
     e.location = loc
     created.append(e)
     return e
+
+
+def distribute_twist(frame):
+    """Each forearm twist bone takes its share of the hand's twist (about the forearm's line), so the turn is spread
+    along the forearm and the wrist keeps only the last of it; the last one also takes WRIST_BEND of the hand's bend,
+    so the forearm's end curves into it and the skin at the back of the wrist folds less sharply."""
+    for side in ("l", "r"):
+        la, hd = bones[f"lowerarm_{side}"], bones[f"hand_{side}"]
+        rest = (la.matrix_local.inverted() @ hd.matrix_local).to_quaternion()
+        q = rest @ frame[f"hand_{side}"][1] @ rest.inverted()  # the hand's turn, in the forearm's frame
+        tw = (2 * math.atan2(q.y, q.w) + math.pi) % (2 * math.pi) - math.pi
+        swing = q @ Quaternion((0, 1, 0), tw).inverted()
+        for k, u in enumerate(TWIST, 1):
+            bend = Quaternion().slerp(swing, WRIST_BEND if k == len(TWIST) else 0.0)
+            frame[twist_name(k, side)] = (Vector(), bend @ Quaternion((0, 1, 0), tw * u))
+        left = math.degrees(tw * (1 - TWIST[-1]))
+        print(f"  wrist {side}: twist {math.degrees(tw):.0f}, at the wrist {left:.0f} degrees")
 
 
 # ---- sit --------------------------------------------------------------------------------------------------------------
@@ -167,7 +242,8 @@ def group_weight(o, prefixes):
 # per mesh: how much each vertex moves with any arm, and with each forearm and hand (the upper arm's skin runs into
 # the armpit, where the chest's own points carry its weight)
 arm_w = {o.name: group_weight(o, ARM) for o in dressed}
-side_w = {s: {o.name: group_weight(o, (f"lowerarm_{s}", f"hand_{s}")) for o in dressed} for s in ("l", "r")}
+side_w = {s: {o.name: group_weight(o, (f"lowerarm_{s}", f"hand_{s}", *(twist_name(k, s) for k in (1, 2, 3))))
+              for o in dressed} for s in ("l", "r")}
 
 
 def shown(o):
@@ -254,7 +330,7 @@ CURL = {"index": (10, 16, 10), "middle": (13, 20, 12), "ring": (16, 23, 14), "pi
 CLOSE = 0.6  # of each finger's spread from the middle finger, in the palm's plane
 
 
-def relaxed_fingers():
+def relaxed_fingers(curl=1.0):
     adds = {}
     for side in ("l", "r"):
         if f"middle_01_{side}" not in bones:
@@ -272,7 +348,7 @@ def relaxed_fingers():
         for f, angles in CURL.items():
             for k, a in enumerate(angles, 1):
                 name = f"{f}_0{k}_{side}"
-                q = local_rot(name, d(name).cross(palm_n), math.radians(a))
+                q = local_rot(name, d(name).cross(palm_n), math.radians(a * curl))
                 if k == 1 and f != "middle":
                     y = d(name)
                     yp, mp = y - palm_n * y.dot(palm_n), mid - palm_n * mid.dot(palm_n)
@@ -290,6 +366,9 @@ def relaxed_fingers():
 
 
 fingers = relaxed_fingers()
+# resting on a thigh the fingers lie along it, only a little curled (curled as they hang, they propped the hand up on
+# its fingertips like a claw)
+flat_fingers = relaxed_fingers(0.35)
 
 # a first placement, refined below
 for s, sx in (("l", 1), ("r", -1)):
@@ -327,27 +406,80 @@ for it in range(6):
             place_hand(s, targets[s]["wrist"].location + Vector((sx * (need[s] + 0.003), 0, 0)))
 for s in ("l", "r"):
     print(f"stand {s}: wrist at {tuple(round(v, 3) for v in targets[s]['wrist'].location)}")
-stand = held_clip("stand", bake())
+frame = bake()
+distribute_twist(frame)
+stand = held_clip("stand", frame)
 for _, c in palms:
     c.influence = 1
 for _, c in arm_iks:
     c.pole_angle = math.radians(-90)
 
 # ---- sit: the hands -------------------------------------------------------------------------------------------------
-# the hands resting on the thighs: each palm on the crest of its thigh as posed (rays at the trousers), two thirds of
-# the way to the knee (nearer the hips the elbows splayed out), fingers along the thigh and a touch in; then its skin
-# centred over the crest and lowered until the palm just touches
+# the hands resting flat on the thighs: each palm on the crest of its thigh as posed (rays at the trousers), the elbow
+# where the wrist bends least, the hand aimed by its own skin; then its skin centred over the crest and lowered until
+# the palm just touches
 hand_w = {s: {o.name: group_weight(o, (f"hand_{s}",)) for o in dressed} for s in ("l", "r")}
 thigh_w = {s: {o.name: group_weight(o, (f"thigh_{s}",)) for o in dressed} for s in ("l", "r")}
-# the wrist joint to the middle of the palm (the knuckles are the fingers' first joints)
-palm_off = (world("middle_01_l") - world("hand_l")).length * 0.55
 
 
-def sit_hand(s, wrist, fwd):
-    t = targets[s]
-    t["wrist"].location = wrist
-    t["tips"].location = wrist + fwd * 0.3 + Vector((0, 0, -0.02))
-    t["palm"].location = wrist + Vector((0, 0, -0.3))
+# the hand as its skin has it, in the hand bone's frame: its line (the palm's middle to the fingers'), its palm's
+# normal (the palm's thin axis, out of the palm) and its reach. The bones do not show it: MakeHuman's hand bone points
+# some 45 degrees off the hand, its wrist joint sits a few centimetres up the forearm and the knuckle bones are not in
+# a line with the wrist, so a hand aimed by them was left askew
+hand_frame = {}
+skin = next(o for o in dressed if o.name.endswith(".body"))
+for side in ("l", "r"):
+    gw = {g.index: g.name for g in skin.vertex_groups}
+    palm_pts, finger_pts = [], []
+    for v in skin.data.vertices:
+        ws = {gw[e.group]: e.weight for e in v.groups}
+        p = skin.matrix_world @ v.co
+        if ws.get(f"hand_{side}", 0) > 0.6:
+            palm_pts.append(p)
+        fingers_w = (x for k, x in ws.items() if k.startswith(("index_", "middle_", "ring_", "pinky_")) and k.endswith(f"_{side}"))
+        if any(x > 0.5 for x in fingers_w):
+            finger_pts.append(p)
+    pp, fp = np.array(palm_pts), np.array(finger_pts)
+    centre = Vector(pp.mean(0))
+    line = (Vector(fp.mean(0)) - centre).normalized()
+    normal = Vector(np.linalg.svd(pp - pp.mean(0))[2][2])
+    # out of the palm: the side the thumb sits on
+    if normal.dot(world(f"thumb_02_{side}", "tail") - world(f"index_01_{side}")) < 0:
+        normal = -normal
+    normal = (normal - line * normal.dot(line)).normalized()
+    rot = (mw.to_3x3() @ bones[f"hand_{side}"].matrix_local.to_3x3()).normalized()
+    wrist = world(f"hand_{side}")
+    hand_frame[side] = (rot.inverted() @ line, rot.inverted() @ normal)
+    if side == "l":
+        palm_off = (centre - wrist).length  # the wrist joint to the palm's middle
+        reach = float(np.max((fp - np.array(centre)) @ np.array(line)))  # the palm's middle to the fingertips
+print(f"hand: palm {palm_off:.3f} from the wrist joint, fingertips {reach:.3f} beyond")
+aims = {}
+
+
+def basis(x, y):
+    y = (y - x * y.dot(x)).normalized()
+    return Matrix((x, y, x.cross(y))).transposed()
+
+
+def aim_hands():
+    """Turns each hand (its constraints off) so its own line and palm point where aims[side] says."""
+    for side, (line, normal) in aims.items():
+        bpy.context.view_layer.update()
+        hl, nl = hand_frame[side]
+        rot = mw.to_3x3().inverted() @ basis(line, normal) @ basis(hl, nl).inverted()
+        pb = pbs[f"hand_{side}"]
+        pb.matrix = Matrix.Translation(pb.matrix.translation) @ rot.to_4x4()
+    bpy.context.view_layer.update()
+
+
+def sit_hand(s, wrist, fwd, pitch=0.0):
+    """The wrist at `wrist`, the hand along `fwd` (in plan) tipped down by `pitch` (a slope), the palm down and a
+    little in (the thumb's side a touch higher, as a hand lies on a rounded thigh)."""
+    sx = 1 if s == "l" else -1
+    targets[s]["wrist"].location = wrist
+    aims[s] = ((fwd + Vector((0, 0, -pitch))).normalized(), Vector((-sx * 0.2, 0, -1)).normalized())
+    aim_hands()
 
 
 def thigh_surfaces():
@@ -377,25 +509,93 @@ def surface_z(tree, x, y, above):
     return None if hit is None else hit.z
 
 
-def split_wrist_twist(frame, share=0.5):
-    """Turning a palm down onto a thigh twists the hand against the forearm, and all of it at the wrist crumples the
-    skin there: `share` of it goes to the forearm instead, rolled about its own axis (the wrist does not move), with the
-    hand turned back so it stays where it is."""
-    for side in ("l", "r"):
-        la, hd = f"lowerarm_{side}", f"hand_{side}"
-        loc_h, q_h = frame[hd]
-        tw = 2 * math.atan2(q_h.y, q_h.w)
-        tw = (tw + math.pi) % (2 * math.pi) - math.pi
-        rest = (bones[la].matrix_local.inverted() @ bones[hd].matrix_local).to_quaternion()
-        roll = Quaternion((0, 1, 0), tw * share)
-        loc_l, q_l = frame[la]
-        frame[la] = (loc_l, q_l @ roll)
-        q2 = rest.inverted() @ roll.inverted() @ rest @ q_h
-        frame[hd] = (loc_h, q2)
-        left = (2 * math.atan2(q2.y, q2.w) + math.pi) % (2 * math.pi) - math.pi
-        print(f"  wrist {side}: twist {math.degrees(tw):.0f} -> {math.degrees(left):.0f} degrees")
+up_len = (world("upperarm_l", "tail") - world("upperarm_l")).length
+fo_len = (world("lowerarm_l", "tail") - world("lowerarm_l")).length
+# the farthest along the thigh (hip to knee) the palm goes: its fingertips short of the kneecap (where the thigh's top
+# falls away; a hand reaching onto it gripped it, the fingers hanging down its front)
+HAND_MAX = 1.0 - reach / thigh_len
 
 
+def pw(name, which="head"):
+    pb = pbs[name]
+    return rig.matrix_world @ (pb.head if which == "head" else pb.tail)  # noqa: F821
+
+
+def crest(tree, c):
+    """The thigh's crest across it at c, by rays (the bone runs toward the thigh's outside: a palm over it slid off;
+    the men's trousers have too few vertices to take the highest of them): its x and height."""
+    prof = [(x, surface_z(tree, x, c.y, c.z + 0.4)) for x in np.arange(c.x - 0.1, c.x + 0.1, 0.004)]
+    prof = [(x, z) for x, z in prof if z is not None]
+    if not prof:
+        return c.x, c.z + r_thigh
+    top = max(z for _, z in prof)
+    return float(np.mean([x for x, z in prof if z > top - 0.006])), top
+
+
+def hand_pitch(tree, h0, h1, f):
+    """How far the hand tips down (a slope) lying on the thigh at f: its slope toward the knee, and a little more (the
+    fingers down over its curve, the wrist bent back less)."""
+    c0, c1 = h0.lerp(h1, f - 0.08), h0.lerp(h1, f + 0.08)
+    rise = crest(tree, c1)[1] - crest(tree, c0)[1]
+    return min(max(-rise / Vector((c1.x - c0.x, c1.y - c0.y, 0)).length + 0.1, -0.1), 0.25)
+
+
+def wrist_bend(s):
+    """How far the hand bends back from the forearm, and how far it turns aside, in degrees."""
+    fa = (pw(f"lowerarm_{s}", "tail") - pw(f"lowerarm_{s}")).normalized()
+    return math.degrees(fa.angle(hand_line(s), 0.0))
+
+
+def hand_line(s):
+    return (mw.to_3x3() @ pbs[f"hand_{s}"].matrix.to_3x3() @ hand_frame[s][0]).normalized()
+
+
+BACK_MAX = 12  # degrees the upper arm may swing back from hanging straight down
+OUTER_MAX = 0.06  # how far a hand may sit out from its thigh's crest
+
+
+def seat_overlap(margin=0.004):
+    """For each side, how deep the posed arm (the upper arm's lower half and the forearm) sinks into the posed body: each
+    of its points against the body's surface nearest it (the thighs left out: the hands rest on them)."""
+    co = posed()
+    verts, faces = [], []
+    for o in dressed:
+        n = o.name
+        ok = ~np.isnan(co[n][:, 0]) & (arm_w[n] < 0.05) & (thigh_w["l"][n] < 0.3) & (thigh_w["r"][n] < 0.3)
+        idx = np.full(len(ok), -1)
+        idx[ok] = np.arange(int(ok.sum())) + len(verts)
+        verts += [tuple(map(float, v)) for v in co[n][ok]]
+        for f in o.data.polygons:
+            ids = [idx[k] for k in f.vertices]
+            if min(ids) >= 0:
+                faces.append(ids)
+    tree = BVHTree.FromPolygons(verts, faces)
+    pen = {}
+    for s in ("l", "r"):
+        sh = pw(f"upperarm_{s}")
+        el = np.array(pw(f"lowerarm_{s}"))
+        # (not the hands: they rest on the lap, and the fit already sets them on it)
+        groups = (f"upperarm_{s}", f"lowerarm_{s}", *(twist_name(k, s) for k in (1, 2, 3)))
+        worst = 0.0
+        for o in dressed:
+            n = o.name
+            give = 0.0 if n.endswith(".body") else 0.02  # a sleeve may press a little into the clothes it rests on
+            # the upper arm only from half way down: nearer the shoulder its skin and sleeve run into the armpit
+            t = (co[n] - np.array(sh)) @ (el - np.array(sh)) / float(np.dot(el - np.array(sh), el - np.array(sh)))
+            sel = (group_weight(o, groups) > 0.5) & ~np.isnan(co[n][:, 0]) & (t > 0.5)
+            for p in co[n][sel]:
+                hit = tree.find_nearest(Vector(p.tolist()), 0.1)
+                if hit[0] is not None:
+                    depth = -(Vector(p.tolist()) - hit[0]).dot(hit[1])
+                    worst = max(worst, depth + margin - give)
+        pen[s] = worst
+    return pen
+
+
+# the hands are turned by aim_hands in the sits, not by their constraints
+for n, c in cons:
+    if n.startswith("hand"):
+        c.influence = 0
 sits = []
 knee_x = {}
 for seat in SEATS:
@@ -408,26 +608,22 @@ for seat in SEATS:
         t["ankle"].location = Vector((kx + sx * 0.01, knee_y - 0.04, ankle_h))
         t["knee"].location = Vector((kx, knee_y - 0.5, hips_z + 0.1))
         t["toe"].location = Vector((kx + sx * 0.03, knee_y - 0.3, 0.0))
-        t["elbow"].location = Vector((sx * 0.45, 0.25, hips_z + 0.25))
         # a first guess for the hands (replaced once the thighs are measured)
         top = hips_z + r_thigh * 0.85
+        t["elbow"].location = Vector((sx * 0.3, 0.3, hips_z + 0.2))
         sit_hand(s, Vector((sx * hip_w, knee_y * 0.55, top + 0.03)), Vector((0, -1, 0)))
     # the pelvis lowered onto the seat, over the origin (the hips' plan point); the back straight, the head level
     pb = pbs["pelvis"]
     apply_base({
         "spine_01": local_rot("spine_01", (1, 0, 0), math.radians(-3)),
         "head": local_rot("head", (1, 0, 0), math.radians(2)),
-        **fingers,
+        **flat_fingers,
     })
     rest_loc = bones["pelvis"].matrix_local.translation
     # (the hips' height is the hip joints'; the pelvis bone's head sits a little off them)
     target = rig.matrix_world.inverted() @ Vector((0, 0, hips_z - (world("thigh_l").z - pelvis_rest.z)))  # noqa: F821
     # the pelvis bone's location channel is in its own rest frame
     pb.location = bones["pelvis"].matrix_local.to_3x3().inverted() @ (target - rest_loc)
-    # the arms rolled 60 degrees about the shoulder-to-wrist line: the elbows still out at the sides, and a palm
-    # turned down needs about 70 degrees of twist at the wrist instead of 120 (shared with the forearm, see below)
-    for side, c in arm_iks:
-        c.pole_angle = math.radians(-90 + (60 if side == "l" else -60))
     # the knees where they were meant to be: the legs' IK leaves them falling in (knock-kneed, the thighs crossing), so
     # each leg is rolled about its hip-to-ankle line until its knee is at its width
     for side, ik in leg_iks:
@@ -436,53 +632,136 @@ for seat in SEATS:
         for a in range(-90, 91, 5):
             ik.pole_angle = math.radians(-90 + a)
             bpy.context.view_layer.update()
-            kn = rig.matrix_world @ pbs[f"calf_{side}"].head  # noqa: F821
+            kn = pw(f"calf_{side}")
             if best is None or abs(kn.x - want) < best[0]:
                 best = (abs(kn.x - want), a, kn.x)
         ik.pole_angle = math.radians(-90 + best[1])
         print(f"  knee {side}: roll {best[1]}, x {best[2]:.3f} (meant {want:.3f})")
-    trees, _ = thigh_surfaces()
-    fwds, crest_x = {}, {}
-    for s, sx in (("l", 1), ("r", -1)):
-        h0 = rig.matrix_world @ pbs[f"thigh_{s}"].head  # noqa: F821
-        h1 = rig.matrix_world @ pbs[f"thigh_{s}"].tail  # noqa: F821
-        c = h0.lerp(h1, 0.68)
-        # the thigh's crest across it there, by rays (the bone runs toward the thigh's outside: a palm over it slid
-        # off; the men's trousers have too few vertices to take the highest of them)
-        prof = [(x, surface_z(trees[s], x, c.y, c.z + 0.4)) for x in np.arange(c.x - 0.1, c.x + 0.1, 0.004)]
-        prof = [(x, z) for x, z in prof if z is not None]
-        if prof:
-            top = max(z for _, z in prof)
-            cx = float(np.mean([x for x, z in prof if z > top - 0.006]))
-        else:
-            cx, top = c.x, c.z + r_thigh
-        crest_x[s] = cx
-        print(f"  {s}: thigh bone x {c.x:.3f}, crest x {cx:.3f}, top {top:.3f}, knee x {h1.x:.3f}")
-        along = Vector((h1.x - h0.x, h1.y - h0.y, 0)).normalized()
-        fwds[s] = (along + Vector((-sx * 0.15, 0, 0))).normalized()
-        sit_hand(s, Vector((cx, c.y, top)) - fwds[s] * palm_off + Vector((0, 0, 0.03)), fwds[s])
-    # the palm's own skin centred over the crest (it hangs off the bones), then down (or up) until its lowest point
-    # just touches the thigh under it
-    for it in range(6):
-        trees, co = thigh_surfaces()
-        moved = 0.0
-        for s in ("l", "r"):
-            hand = np.concatenate([co[n][hand_w[s][n] > 0.5] for n in co])
-            hand = hand[~np.isnan(hand[:, 0])]
-            dx = crest_x[s] - float(np.mean(hand[:, 0]))
-            gaps = []
-            for h in hand:
-                z = surface_z(trees[s], float(h[0]), float(h[1]), float(h[2]) + 0.3)
-                if z is not None:
-                    gaps.append(float(h[2]) - z)
-            dz = min(gaps) - 0.004 if gaps else 0.0
-            moved = max(moved, abs(dz), abs(dx))
-            sit_hand(s, targets[s]["wrist"].location + Vector((dx, 0, -dz)), fwds[s])
-        print(f"sit{int(round(seat * 100))} hands pass {it}: moved {moved:.3f}")
-        if moved < 0.002:
+    # the arms as a seated person rests them: the upper arm hanging by the body, the forearm reaching down and forward
+    # onto the thigh at a gentle slope, the hand carrying on its line, flat on the thigh's crest. So the wrist only
+    # bends back by the forearm's slope, and the palm faces down with little twist (an elbow pointing back bends the
+    # rest pose's palms-down forearm straight into palms down; elbows held out wide needed 120 degrees of it). With
+    # the hand's place set, the elbow can still swing about the shoulder-to-wrist line: a hanging elbow left the men's
+    # forearms steep (50 degrees, the wrists bent back as far), so both are searched for: the least bend at the wrist
+    # with the hand near the thigh's middle, the elbow clear of the body, the upper arm within a natural swing
+    # (fitting the palm onto the thigh moves the wrist from where the search put it, lower mostly, which steepens the
+    # forearm: a second round searches again with the wrist as high above the thigh as the fit left it)
+    # the whole arm's posed skin is then checked against the body (the bones run off the flesh: an elbow clear of the
+    # body by its bone could still sink the arm into it), and the elbows swung out until it clears
+    lift, planned = {"l": 0.03, "r": 0.03}, {}
+    out_min = {"l": -5.0, "r": -5.0}
+    outer = {"l": 0.0, "r": 0.0}
+    for attempt in range(6):
+        for rnd in range(2):
+            bpy.context.view_layer.update()
+            trees, co = thigh_surfaces()
+            torso = np.concatenate([co[n][(arm_w[n] < 0.05) & (thigh_w["l"][n] < 0.3) & (thigh_w["r"][n] < 0.3)] for n in co])
+            torso = torso[~np.isnan(torso[:, 0])]
+            fwds, crest_x, elbows, pitches = {}, {}, {}, {}
+            for s, sx in (("l", 1), ("r", -1)):
+                sh = pw(f"upperarm_{s}")
+                h0, h1 = pw(f"thigh_{s}"), pw(f"thigh_{s}", "tail")
+                along = Vector((h1.x - h0.x, h1.y - h0.y, 0)).normalized()
+                side = torso[torso[:, 0] * sx > 0]
+                best = None
+                spots = []
+                for f in np.arange(0.45, HAND_MAX + 1e-6, 0.01):
+                    c = h0.lerp(h1, float(f))
+                    cx0, top0 = crest(trees[s], c)
+                    # the hand on the crest or out toward the thigh's outer top (under an elbow held out by a wide
+                    # waist; and where the forearm clears a fuller belly and hips), at least outer[s] out
+                    for o in np.arange(outer[s], OUTER_MAX + 1e-6, 0.01):
+                        cx = cx0 + sx * float(o)
+                        spots.append((float(f), float(o), c, cx, surface_z(trees[s], cx, c.y, c.z + 0.4) or top0))
+                for f, o, c, cx, top in spots:
+                    # the hand's line in plan to start with: half the forearm's (from below the shoulder), half the thigh's
+                    fwd = (Vector((cx - sh.x, c.y - sh.y, 0)).normalized() + along).normalized()
+                    w = Vector((cx, c.y, top)) - fwd * palm_off + Vector((0, 0, lift[s]))
+                    pitch = hand_pitch(trees[s], h0, h1, f)
+                    n = w - sh
+                    d = n.length
+                    if d > up_len + fo_len - 0.01:
+                        continue
+                    n.normalize()
+                    x = (up_len ** 2 - fo_len ** 2 + d ** 2) / (2 * d)
+                    r = math.sqrt(max(up_len ** 2 - x ** 2, 0.0))
+                    u = n.cross(Vector((1, 0, 0))).normalized()
+                    v = n.cross(u)
+                    for phi in range(0, 360, 5):
+                        el = sh + n * x + (u * math.cos(math.radians(phi)) + v * math.sin(math.radians(phi))) * r
+                        up = (el - sh) / up_len
+                        back = math.degrees(math.atan2(up.y, -up.z))
+                        out = math.degrees(math.atan2(up.x * sx, -up.z))
+                        # the upper arm hangs straight or a little forward, never back (swung back, the elbow stuck out
+                        # behind and the arm vanished into the body seen from the front), and out no less than out_min
+                        off = max(back - BACK_MAX, 0) + max(-50 - back, 0) + max(out_min[s] - out, 0) + max(out - 45, 0)
+                        band = side[(np.abs(side[:, 2] - el.z) < 0.05) & (np.abs(side[:, 1] - el.y) < 0.07)]
+                        if len(band):
+                            # the elbow inside the body (a first guess: the posed skin is checked after)
+                            off += 1000 * max(float(np.max(band[:, 0] * sx)) + 0.025 - el.x * sx, 0)
+                        slope = math.degrees(math.asin(max(-1.0, min(1.0, (el.z - w.z) / fo_len))))
+                        # the hand's line: half the forearm's in plan, half the thigh's; tipped down along the thigh
+                        fa = w - el
+                        fwd = (Vector((fa.x, fa.y, 0)).normalized() + along).normalized()
+                        line = (fwd + Vector((0, 0, -pitch))).normalized()
+                        bend = math.degrees(fa.angle(line, 0.0))
+                        # and the forearm along the thigh in plan, not across it (arms bowed out like hands on hips)
+                        across = math.degrees(Vector((fa.x, fa.y, 0)).angle(along, 0.0))
+                        score = bend + 0.5 * across + 40 * abs(f - 0.68) + 30 * o + 3 * max(out - 10, 0) + 10 * off
+                        if best is None or score < best[0]:
+                            best = (score, f, cx, w, fwd, el, slope)
+                _, f, cx, w, fwd, el, slope = best
+                elbows[s] = el
+                pitches[s] = hand_pitch(trees[s], h0, h1, f)
+                crest_x[s], fwds[s] = cx, fwd
+                # the pole beyond the elbow, away from the shoulder-to-wrist line, so the IK bends it right there
+                targets[s]["elbow"].location = el + (el - (sh + w) / 2).normalized() * 0.3
+                planned[s] = w.z
+                sit_hand(s, w, fwd, pitches[s])
+                print(f"  {s}: elbow {tuple(round(v, 3) for v in el)}, hand {f:.2f} along the thigh (at most {HAND_MAX:.2f}), "
+                      f"forearm meant at {slope:.0f} degrees, pitch {pitches[s]:.2f}")
+            # the palm's own skin centred over the crest (it hangs off the bones), then down (or up) until its lowest point
+            # just touches the thigh under it
+            for it in range(6):
+                trees, co = thigh_surfaces()
+                moved = 0.0
+                for s in ("l", "r"):
+                    hand = np.concatenate([co[n][hand_w[s][n] > 0.5] for n in co])
+                    hand = hand[~np.isnan(hand[:, 0])]
+                    dx = crest_x[s] - float(np.mean(hand[:, 0]))
+                    gaps = []
+                    for h in hand:
+                        z = surface_z(trees[s], float(h[0]), float(h[1]), float(h[2]) + 0.3)
+                        if z is not None:
+                            gaps.append(float(h[2]) - z)
+                    dz = min(gaps) - 0.004 if gaps else 0.0
+                    moved = max(moved, abs(dz), abs(dx))
+                    sit_hand(s, targets[s]["wrist"].location + Vector((dx, 0, -dz)), fwds[s], pitches[s])
+                print(f"sit{int(round(seat * 100))} round {rnd} hands pass {it}: moved {moved:.3f}")
+                if moved < 0.002:
+                    break
+            for s in ("l", "r"):
+                lift[s] += targets[s]["wrist"].location.z - planned[s]
+        pen = seat_overlap()
+        print(f"sit{int(round(seat * 100))} arms {attempt}: into the body l {pen['l']:.3f}, r {pen['r']:.3f}")
+        if max(pen.values()) < 0.003:
             break
+        for s in ("l", "r"):
+            if pen[s] >= 0.003:
+                # first the hand slides out across the thigh (up to OUTER_MAX), then the elbow swings out
+                step = min(pen[s], OUTER_MAX - outer[s])
+                outer[s] += step
+                if pen[s] - step > 0.002:
+                    out_min[s] += math.degrees((pen[s] - step) / up_len) + 2
+
+    bpy.context.view_layer.update()
+    for s in ("l", "r"):
+        fa = pw(f"lowerarm_{s}", "tail") - pw(f"lowerarm_{s}")
+        slope = math.degrees(math.asin(max(-1.0, min(1.0, -fa.z / fa.length))))
+        off = (pw(f"lowerarm_{s}") - elbows[s]).length
+        print(f"  {s}: forearm slope {slope:.0f}, wrist bend {wrist_bend(s):.0f} degrees, elbow off by {off:.3f}")
     frame = bake()
-    split_wrist_twist(frame)
+    distribute_twist(frame)
     sits.append(held_clip(f"sit{int(round(seat * 100))}", frame))
     for _, c in arm_iks + leg_iks:
         c.pole_angle = math.radians(-90)
