@@ -6,11 +6,15 @@ import * as THREE from "three";
 // plaster grain, skirting and corner darkening on the walls, panel joints on the ceilings, stains on the
 // concrete. Roughness varies with the pattern so the flashlight picks out grout, inserts and polish.
 
-type Kind = "porcelain" | "porcelain45" | "tile" | "concrete" | "panels" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile" | "escstep" | "escplate" | "escclad" | "bathtile" | "china" | "mirror" | "carpaint" | "carglass";
+type Kind = "porcelain" | "porcelain45" | "porcelainDiag" | "tile" | "concrete" | "panels" | "panelsDiag" | "smoothceil" | "plaster" | "stair" | "gravel" | "planter" | "foliage" | "rock" | "vinyl" | "molded" | "painted" | "laminate" | "granite" | "brushed" | "darkplastic" | "glazed" | "steptile" | "risertile" | "walltile" | "escstep" | "escplate" | "escclad" | "bathtile" | "china" | "mirror" | "carpaint" | "carglass";
 
 const KINDS: Record<string, Kind> = {
   floors: "porcelain",
   floor_atrium: "porcelain45",
+  // the south-west diagonal hall and floor 1's hall to the side exit (scripts/blockout/diag.mts): the halls' tiles,
+  // stripes and ceiling grid turned square to the hall, as in every hall (photo hall_storefronts-and-led-screens)
+  floor_diag: "porcelainDiag",
+  ceiling_diag: "panelsDiag",
   floor_bath: "tile",
   floor_garage: "concrete",
   ceilings: "panels",
@@ -157,7 +161,7 @@ const KINDS: Record<string, Kind> = {
 // the map has loaded it is one white pixel, so nothing changes.
 const AO_CELL = 0.5;
 const AO_SIZE = { x: 300, y: 420, floors: 3 }; // keep in sync with scripts/blockout/config.mts
-const AO_STRENGTH: Partial<Record<Kind, number>> = { porcelain: 1, porcelain45: 1, tile: 1, concrete: 1, panels: 0.6, smoothceil: 0.6, steptile: 0.6, escplate: 0.6 };
+const AO_STRENGTH: Partial<Record<Kind, number>> = { porcelain: 1, porcelain45: 1, porcelainDiag: 1, tile: 1, concrete: 1, panels: 0.6, panelsDiag: 0.6, smoothceil: 0.6, steptile: 0.6, escplate: 0.6 };
 // Stair treads sample the same map, by material name (the columns share their look but must not be darkened by the cell they stand in).
 const AO_BY_MATERIAL: Record<string, number> = { stairs: 0.85 };
 const white = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
@@ -228,11 +232,13 @@ vec3 bumpN(vec3 n, float h) {
 }
 `;
 
-/** Large-format tiles with grout lines, black granite stripes and the odd black tile. */
-const tiles = (size: number, angle: number, stripe: boolean) => /* glsl */ `
+/** Large-format tiles with grout lines, black granite stripes and the odd black tile. `shift` (m, in the turned frame)
+ *  moves the grid: the diagonal hall's is set so its tiles sit centred between its walls and a stripe runs down the
+ *  middle of the hall to the side exit (scripts/blockout/diag.mts). */
+const tiles = (size: number, angle: number, stripe: boolean, shift: [number, number] = [0, 0]) => /* glsl */ `
   {
     float c = ${Math.cos(angle).toFixed(5)}; float s = ${Math.sin(angle).toFixed(5)};
-    vec2 q = mat2(c, -s, s, c) * vWPos.xz;
+    vec2 q = mat2(c, -s, s, c) * vWPos.xz + vec2(${shift[0].toFixed(3)}, ${shift[1].toFixed(3)});
     vec2 g = q / ${size.toFixed(3)}; vec2 id = floor(g); vec2 f = fract(g);
     float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * ${size.toFixed(3)};
     float grout = 1.0 - smoothstep(0.004, 0.011, edge);
@@ -244,9 +250,20 @@ const tiles = (size: number, angle: number, stripe: boolean) => /* glsl */ `
   }
 `;
 
+/** Ceiling tiles (0.6 m) in a T-bar grid, turned by `angle`. */
+const panels = (angle: number) => /* glsl */ `
+  {
+    float c = ${Math.cos(angle).toFixed(5)}; float s = ${Math.sin(angle).toFixed(5)};
+    vec2 g = (mat2(c, -s, s, c) * vWPos.xz) / 0.6; vec2 f = fract(g);
+    float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.6;
+    float joint = 1.0 - smoothstep(0.004, 0.012, edge);
+    diffuseColor.rgb *= (0.92 + 0.12 * fbm(vWPos * 2.5)) * (1.0 - 0.5 * joint);
+  }`;
+
 const COLOR: Record<Kind, string> = {
   porcelain: tiles(1.2, 0, true),
   porcelain45: tiles(1.2, Math.PI / 4, false),
+  porcelainDiag: tiles(1.2, Math.PI / 4, true, [-1.436, 0.08]),
   tile: /* glsl */ `
   {
     vec2 g = vWPos.xz / 0.3; vec2 id = floor(g); vec2 f = fract(g);
@@ -274,13 +291,8 @@ const COLOR: Record<Kind, string> = {
     float stain = smoothstep(0.66, 0.84, fbm(vWPos * 0.4 + 7.3));
     diffuseColor.rgb *= 1.0 - 0.25 * stain;
   }`,
-  panels: /* glsl */ `
-  {
-    vec2 g = vWPos.xz / 0.6; vec2 f = fract(g);
-    float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.6;
-    float joint = 1.0 - smoothstep(0.004, 0.012, edge);
-    diffuseColor.rgb *= (0.92 + 0.12 * fbm(vWPos * 2.5)) * (1.0 - 0.5 * joint);
-  }`,
+  panels: panels(0),
+  panelsDiag: panels(Math.PI / 4),
   plaster: /* glsl */ `
   {
     float h = mod(vWPos.y + 0.001, 5.0); // height within the storey
@@ -654,15 +666,18 @@ const SLAB = "vec3(0.3, 0.29, 0.27)"; // the underside of a floor
 const BACK: Partial<Record<Kind, string>> = {
   porcelain: SLAB,
   porcelain45: SLAB,
+  porcelainDiag: SLAB,
   tile: SLAB,
   concrete: SLAB,
   panels: "vec3(0.12, 0.12, 0.13)", // the top of a ceiling, seen from the floor above
+  panelsDiag: "vec3(0.12, 0.12, 0.13)",
   smoothceil: "vec3(0.12, 0.12, 0.13)",
 };
 
 const ROUGHNESS: Partial<Record<Kind, string>> = {
   porcelain: "roughnessFactor = mix(mix(0.26, 0.1, gBlack), 0.85, gGrout);",
   porcelain45: "roughnessFactor = mix(mix(0.26, 0.1, gBlack), 0.85, gGrout);",
+  porcelainDiag: "roughnessFactor = mix(mix(0.26, 0.1, gBlack), 0.85, gGrout);",
   tile: "roughnessFactor = mix(0.3, 0.85, gGrout);",
   concrete: "roughnessFactor = mix(0.92, 0.55, gGrout);",
   gravel: "roughnessFactor = mix(0.55, 0.95, gGrout);",

@@ -19,6 +19,7 @@ import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-s
 import { type ClawStyle, CLAW_STYLES, clawMarqueeSvg, clawFrontSvg, clawSideSvg, clawDeckSvg, doubleMarqueeSvg, doubleFrontSvg, capsuleCardSvg, capsuleHeaderSvg, gumballStickerSvg, changerPanelSvg, rulesBannerSvg } from "./arcade.mts";
 import { STORE_BRANDS, STORE_PROMOS, STORE_BOX_UV, PROMO_STORE_PX, RENT_PX, type StoreBrand, type Trade, storeFasciaSvg, storeVacantFasciaSvg, eyeChartSvg, rentSvg, multitiendaSvg } from "./stores.mts";
 import { CAR_PIECES } from "./cars.mts";
+import { salidaSvg } from "./exit-sign.mts";
 
 export interface Piece {
   /** Geometry by material name (see scripts/blockout/palette.mts), or by part name for a `textured` part. */
@@ -3013,6 +3014,97 @@ function storeFrontGlass(door: 1 | -1): Piece {
   return piece;
 }
 
+// ---- the side exit (floor 1) --------------------------------------------------------------------------------
+
+// The end of floor 1's short hall to the side exit (scripts/blockout/diag.mts, SIDE_EXIT): an aluminium storefront the
+// hall's full width (5.66 m) and height (3.5 m), on the line, its inside (+x) to the hall. A pair of glass doors in the
+// middle under a transom bar, a sidelight either side on a kick rail, transom lights over them, the frame's mullions
+// carried up to the head. The doors are shut for the night: push bars on the inside, chained together and padlocked
+// (no door the player can use, CLAUDE.md "Doors"). A backlit SALIDA sign hangs from the ceiling a little inside, both
+// faces lit; a rubber mat inside the doors, the threshold plate under them. Never opened, so the leaves are part of it.
+const SX = { hz: 5.657 / 2, top: 3.5, head: 2.32, leaf: 0.92, mull: 0.06, kick: 0.22, fd: 0.06 };
+function sideExitDoors(): Piece {
+  const { hz, top, head, leaf, mull, kick, fd } = SX;
+  const piece: Piece = { parts: {}, collider: { hx: 0.12, hz, h: top }, radius: 0.3, refine: 0.5, farError: 0.03, coarse: {} };
+  const glass = { r: 0.002, e: 0.002, steps: 1, corner: 1 };
+  const jamb = hz - 0.07; // the jambs' inner faces
+  const d1 = leaf + 0.005; // the doors' outer edges (the pair meets at z = 0)
+  const m0 = d1 + 0.005; // the door mullions' faces
+  const m1 = m0 + mull;
+  // the outer frame: jambs, the head against the ceiling, the transom bar over the doors and sidelights
+  for (const s of [-1, 1]) part(piece, "alu", softBox(-fd, fd, 0, top, s > 0 ? jamb : -hz, s > 0 ? hz : -jamb, FRAME));
+  part(piece, "alu", softBox(-fd, fd, top - 0.1, top, -jamb, jamb, FRAME));
+  part(piece, "alu", softBox(-fd - 0.01, fd + 0.01, head, head + 0.12, -jamb, jamb, FRAME));
+  fine(piece, "alu", run(cord(fd + 0.01, head + 0.012, 0.01), -jamb, jamb, [fd, head + 0.06])); // a bead under the transom bar
+  // the door mullions, floor to head, and the transom mullions over them
+  for (const s of [-1, 1]) {
+    const [z0, z1] = s > 0 ? [m0, m1] : [-m1, -m0];
+    part(piece, "alu", softBox(-fd, fd, 0, top - 0.1, z0, z1, FRAME));
+    // the sidelight: a kick rail, the pane set in its gaskets, a mid mullion in the transom over it
+    const [p0, p1] = s > 0 ? [m1, jamb] : [-jamb, -m1];
+    part(piece, "alu", softBox(-fd, fd, 0, kick, p0, p1, FRAME));
+    part(piece, "shop_glass", softBox(-0.005, 0.005, kick, head, p0, p1, glass));
+    for (const sx of [1, -1]) fine(piece, "steel", softBox(sx * 0.005 - 0.004, sx * 0.005 + 0.004, kick, kick + 0.012, p0, p1, TINY));
+    const tm = (p0 + p1) / 2;
+    part(piece, "alu", softBox(-fd, fd, head + 0.12, top - 0.1, tm - 0.03, tm + 0.03, FRAME));
+    for (const [q0, q1] of [[p0, tm - 0.03], [tm + 0.03, p1]]) part(piece, "shop_glass", softBox(-0.005, 0.005, head + 0.12, top - 0.1, q0, q1, glass));
+  }
+  part(piece, "shop_glass", softBox(-0.005, 0.005, head + 0.12, top - 0.1, -m0, m0, glass)); // the transom over the doors
+  // the doors, shut; their closers on the inside head; the threshold
+  glassDoor(piece, -0.03, 0.03, 0.005, d1, head - 0.01, -1);
+  glassDoor(piece, -0.03, 0.03, -d1, -0.005, head - 0.01, 1);
+  for (const s of [-1, 1]) {
+    const z = s * (d1 - 0.35);
+    fine(piece, "alu", softBox(fd, fd + 0.07, head + 0.02, head + 0.1, z - 0.2, z + 0.2, { r: 0.01, e: 0.006, steps: 2, corner: 2 }));
+    fine(piece, "steel", tubePath([[fd + 0.05, head + 0.04, z - s * 0.18], [0.1, head - 0.02, z - s * 0.32], [0.045, head - 0.06, z - s * 0.4]], 0.009, 0.009, 6, 3)); // the arm
+  }
+  part(piece, "brushed", softBox(-0.14, 0.16, 0, 0.012, -m1, m1, { r: 0.006, e: 0.004, steps: 1, corner: 2 }));
+  for (let z = -m1 + 0.08; z < m1 - 0.05; z += 0.08) fine(piece, "steel", softBox(-0.12, 0.14, 0.012, 0.014, z - 0.008, z + 0.008, TINY)); // its grooves
+  // the push bars across both leaves (inside), on their end brackets; a chain wound between them, a padlock on it
+  const barX = 0.03 + 0.085;
+  for (const s of [-1, 1]) {
+    const [z0, z1] = s > 0 ? [0.12, d1 - 0.12] : [-d1 + 0.12, -0.12];
+    part(piece, "brushed", tubePath([[barX, 1.0, z0], [barX, 1.0, z1]], 0.019, 0.019, 10, 1));
+    for (const z of [z0, z1]) {
+      part(piece, "alu", softBox(0.03, barX + 0.03, 0.93, 1.07, z - 0.035, z + 0.035, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+      fine(piece, "steel", oriented(boltHead(0.005, false), [1, 0, 0], [barX + 0.03, 1.0, z]));
+    }
+  }
+  // the chain: oval links along a sagging line from one bar to the other, every other one turned a quarter
+  const links = 11;
+  for (let k = 0; k < links; k++) {
+    const t = k / (links - 1);
+    const z = -0.2 + 0.4 * t;
+    const y = 1.0 - 0.16 * Math.sin(Math.PI * t) - 0.02;
+    const loop: V3[] = [];
+    for (let q = 0; q <= 12; q++) {
+      const a = (q / 12) * Math.PI * 2;
+      const [lz, ly] = [Math.cos(a) * 0.024, Math.sin(a) * 0.013];
+      loop.push(k % 2 ? [barX + 0.02 + ly, y, z + lz] : [barX + 0.02, y + ly, z + lz]);
+    }
+    fine(piece, "steel", tubePath(loop, 0.0045, 0.0045, 6, 1));
+  }
+  // the padlock hanging from the middle link: a brass body, its steel shackle
+  part(piece, "gold", softBox(barX + 0.005, barX + 0.035, 0.74, 0.8, -0.025, 0.025, { r: 0.008, e: 0.006, steps: 2, corner: 2 }));
+  fine(piece, "steel", tubePath([[barX + 0.02, 0.8, -0.015], [barX + 0.02, 0.825, -0.012], [barX + 0.02, 0.835, 0], [barX + 0.02, 0.825, 0.012], [barX + 0.02, 0.8, 0.015]], 0.004, 0.004, 6, 3));
+  fine(piece, "steel", oriented(lathe(0, 0, [[0, 0], [0.006, 0], [0.006, 0.002], [0, 0.002]], 10), [1, 0, 0], [barX + 0.035, 0.755, 0])); // the keyhole's plate
+  // a rubber mat inside the doors
+  fine(piece, "car_rubber", softBox(0.2, 1.3, 0.012, 0.024, -d1 + 0.05, d1 - 0.05, { r: 0.03, e: 0.006, steps: 1, corner: 2 }));
+  // the SALIDA sign, hung from the ceiling 1.1 m inside on two rods: a white box, both faces lit (lit_ parts glow)
+  const [sx, sy0, sy1, sw, sd] = [1.1, 2.62, 2.92, 0.46, 0.035];
+  part(piece, "sign", softBox(sx - sd, sx + sd, sy0, sy1, -sw - 0.012, sw + 0.012, { r: 0.012, e: 0.01, steps: 2, corner: 2 }));
+  const doc = salidaSvg();
+  const [a0, a1] = [sy0 + 0.012, sy1 - 0.012];
+  const [z0, z1] = [-sw + 0.01, sw - 0.01];
+  pictureQuad(piece, "lit_salida", doc, [[sx + sd + 0.0015, a1, -z0], [sx + sd + 0.0015, a1, -z1], [sx + sd + 0.0015, a0, -z1], [sx + sd + 0.0015, a0, -z0]], [1, 0, 0]);
+  pictureQuad(piece, "lit_salida", doc, [[sx - sd - 0.0015, a1, z0], [sx - sd - 0.0015, a1, z1], [sx - sd - 0.0015, a0, z1], [sx - sd - 0.0015, a0, z0]], [-1, 0, 0]);
+  for (const z of [-0.3, 0.3]) {
+    part(piece, "chrome", lathe(sx, z, [[0.005, sy1], [0.005, top - 0.01]], 8));
+    fine(piece, "chrome", lathe(sx, z, [[0, top - 0.012], [0.025, top - 0.012], [0.025, top - 0.008], [0.012, top - 0.003], [0, top - 0.001]], 12)); // the ceiling flange
+  }
+  return piece;
+}
+
 /** The 90s front (hall_entrance-to-atrium-east: the carved dark wood beside the optician; the wood kiosk): varnished
  *  mahogany. A base of raised panels under a moulded sill, posts up to a transom with a dentil course, glass between
  *  them in wood beads, and a panelled door in the middle with a glazed upper half under an arch, carved rosettes, a
@@ -4502,6 +4594,7 @@ export const PIECES: Record<string, () => Piece> = {
   bath_sign_men: () => bathPlaque(false),
   bath_sign_women: () => bathPlaque(true),
   bath_sign_entry: bathEntrySign,
+  side_exit_doors: sideExitDoors,
   ...Object.fromEntries((Object.keys(GEAR) as Kitchen[]).map((k) => [`restaurant_gear_${k}`, () => restaurantGear(k)])),
   // floor 3's candy and toy coin machines (./arcade.mts)
   claw_peluchin: () => clawMachine("peluchin"),

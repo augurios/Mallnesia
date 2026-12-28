@@ -6,6 +6,7 @@ import { isZone, overDown } from "./towers.mts";
 import { inBridgeCut } from "./bridge.mts";
 import { inWell, WELL_FI } from "./fcstair.mts";
 import { openEdges } from "./fronts.mts";
+import { diagEdge, diagFloor } from "./diag.mts";
 import { FALSE_WALL } from "../../src/engine/false-wall.ts";
 import { EL, CAR, SHAFTS, SHAFT_HOLE, SHAFT_WALLS } from "../../src/engine/elevators-geom.ts";
 import { shutterDepth } from "../../src/engine/shutters-geom.ts";
@@ -69,6 +70,29 @@ const elevDoorway = (i: number, j: number, di: number, dj: number) => {
   return SHAFTS.some((s) => Math.abs(SHAFT_WALLS[s.tower] - wallY) < 1e-6 && Math.abs(x - s.x) < SHAFT_HOLE);
 };
 
+/** The floor's base an outer wall goes down to from floor index fi: past every floor under cell (i, j) that is empty
+ *  there (an overhang), to the first that is not (or the ground). */
+function overhangBase(fi: number, i: number, j: number) {
+  let k = fi;
+  while (k > 0 && at(floors[k - 1], i, j) === EMPTY) k--;
+  return k * FLOOR_H;
+}
+
+/** The outside face of cell (i, j)'s wall on side d (toward empty ground), a floor high on floor index fi, and under an
+ *  overhang on down to what stands below, faced both ways there (from under the overhang it is seen from behind). The
+ *  faces are walls (collidable): only ever on empty ground, where nobody walks. */
+function outerFace(edges: Edge[], fi: number, i: number, j: number, d: Dir, di: number, dj: number) {
+  const y0 = fi * FLOOR_H;
+  edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0, h: FLOOR_H });
+  // floor by floor below, and only where nothing walkable lies beyond the wall there (a lower floor that reaches
+  // further out keeps its own wall or glass)
+  for (let k = overhangBase(fi, i, j) / FLOOR_H; k < fi; k++) {
+    if (at(floors[k], i + di, j + dj) === WALK) continue;
+    edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: k * FLOOR_H, h: FLOOR_H });
+    edges.push({ dir: d, i, j, mat: "walls", y0: k * FLOOR_H, h: FLOOR_H });
+  }
+}
+
 export function buildShell() {
 floors.forEach((f, fi) => {
   const floorNo = fi + 1;
@@ -85,10 +109,11 @@ floors.forEach((f, fi) => {
     let runOpen = false;
     let runCeil = "ceilings";
     let runCeilH = CEIL_H;
+    let runDiag = ""; // cells floored (and on floor 1 ceiled) exactly by diag.mts: "f", "fc" or ""
     const flush = (end: number) => {
       if (runStart >= 0) {
-        flatRun(runMat, runStart, end, j, y0, true);
-        if (runMat !== "floor_atrium" && !runOpen) flatRun(runCeil, runStart, end, j, y0 + runCeilH, false);
+        if (!runDiag) flatRun(runMat, runStart, end, j, y0, true);
+        if (runMat !== "floor_atrium" && !runOpen && runDiag !== "fc") flatRun(runCeil, runStart, end, j, y0 + runCeilH, false);
       }
       runStart = -1;
     };
@@ -111,13 +136,16 @@ floors.forEach((f, fi) => {
       const open = mat !== "" && (well || isOpenCeiling(f, fi, i, j) || kk === "stairzone" || kk === "stairzone_o" || kk === "bridge" || kk === "esczone" || (kk === "stair_landing_o" && fi === 2));
       const ceil = kk === "foodcourt" ? "ceiling_smooth" : "ceilings"; // the food courts' ceiling is smooth (food court photo)
       const ceilH = ceilFor(kk);
-      if (mat !== runMat || open !== runOpen || ceil !== runCeil || ceilH !== runCeilH || mat === "") {
+      const dg = mat && c === WALK ? diagFloor(fi, i, j) : null;
+      const diag = dg?.floor ? (dg.ceiling ? "fc" : "f") : "";
+      if (mat !== runMat || open !== runOpen || ceil !== runCeil || ceilH !== runCeilH || diag !== runDiag || mat === "") {
         flush(i);
         if (mat) runStart = i;
         runMat = mat;
         runOpen = open;
         runCeil = ceil;
         runCeilH = ceilH;
+        runDiag = diag;
       }
     }
 
@@ -193,6 +221,8 @@ floors.forEach((f, fi) => {
             } else lintel();
             continue;
           }
+          // the south-west's 45-degree walls are built straight on their lines (diag.mts), not from the grid's steps
+          if (diagEdge(fi, i, j, di, dj, false)) continue;
           // A tower is one tall room, no slab between floors; on floor 3 it goes on up to the sealed floor 4 (y 15 to 18.5).
           const towerH = floorNo === 3 ? FLOOR_H + CEIL_H : FLOOR_H;
           // Infinity: up to the roof (floor 3's top landing of the center stair, and the halls open to the roof)
@@ -234,7 +264,13 @@ floors.forEach((f, fi) => {
           // the men's and women's rooms (kind restroom, docs/floorplans/baths.json): tiled to the ceiling. Their entry halls
           // (kind bath) keep plaster, so the secret doors at their ends still vanish into the wall.
           else if (nk === "elevator" && elevDoorway(i, j, di, dj)) edges.push({ dir: d, i, j, mat: "elev", y0: y0 + ELEV_HOLE_TOP, ...upTo(ELEV_HOLE_TOP) });
-          else edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : k === "restroom" ? "bath_tile" : "walls", y0, ...upTo(0) });
+          else {
+            edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : k === "restroom" ? "bath_tile" : "walls", y0, ...upTo(0) });
+            // A plain wall onto empty ground (the secret hallways and bathrooms on the outer wall, the courtyard floor 2's
+            // secret hallway closes off in the south-west) gets its outside face too, a floor high, and on down to
+            // whatever stands under it (overhang): a room over nothing is not a floating slab seen from outside.
+            if (nc === EMPTY) outerFace(edges, fi, i, j, d, di, dj);
+          }
         } else {
           // HOLE cell: walls face into the atrium from solid or outside neighbours, full floor height
           // (the top floor continues up to the truss roof).
@@ -245,15 +281,17 @@ floors.forEach((f, fi) => {
       }
     }
   }
-  // The upper floors' restaurant blocks are closed toward the outside (a unit stands in them, open only to the food
-  // court): a wall on their outer side, facing out, a floor high, so from the balcony nobody sees into one.
-  if (floorNo > 1)
-    for (let j = 0; j < NY; j++)
-      for (let i = 0; i < NX; i++) {
-        if (f.cls[j * NX + i] !== SOLIDC || f.kind[j * NX + i] !== "restaurant") continue;
-        for (const { d, di, dj } of DIRS)
-          if (at(f, i + di, j + dj) === EMPTY && isOutside(i + di, j + dj)) edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0, h: FLOOR_H });
-      }
+  // The blocks are closed toward empty ground: a wall on their outer side, facing out, a floor high (and on down past
+  // an overhang), so from the balcony or through the glass of the side exit nobody sees into one (it was the upper
+  // floors' restaurant blocks only, toward the outside only; the shop blocks showed their insides through the side
+  // exit, and so did the blocks round floor 2's south-west courtyard, Augusto 2026-12-27). Along the south-west's
+  // diagonals diag.mts builds it straight.
+  for (let j = 0; j < NY; j++)
+    for (let i = 0; i < NX; i++) {
+      if (f.cls[j * NX + i] !== SOLIDC) continue;
+      for (const { d, di, dj } of DIRS)
+        if (at(f, i + di, j + dj) === EMPTY && !diagEdge(fi, i + di, j + dj, -di, -dj, true)) outerFace(edges, fi, i, j, d, di, dj);
+    }
   wallRuns(edges);
 
   // The floor under each elevator car (the car's rubber floor lies on it): the ground the player stands on inside.

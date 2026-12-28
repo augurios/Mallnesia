@@ -82,7 +82,10 @@ for (const [name, piece] of Object.entries(pieces)) {
   for (const [partName, svg] of Object.entries(piece.images ?? {})) {
     const jpg = await sharp(Buffer.from(svg)).flatten({ background: "#ffffff" }).jpeg({ quality: 85, mozjpeg: true }).toBuffer();
     const tex = doc.createTexture(partName).setImage(new Uint8Array(jpg)).setMimeType("image/jpeg");
-    materials.set(partName, doc.createMaterial(partName).setBaseColorTexture(tex).setMetallicFactor(0).setRoughnessFactor(0.55));
+    const m = doc.createMaterial(partName).setBaseColorTexture(tex).setMetallicFactor(0).setRoughnessFactor(0.55);
+    // a "lit_" picture is a backlit sign, on all night (the side exit's SALIDA): it glows with its own picture
+    if (partName.startsWith("lit_")) m.setEmissiveTexture(tex).setEmissiveFactor([0.85, 0.85, 0.85]);
+    materials.set(partName, m);
   }
   const add = (nodeName: string, material: string, g: Geo, wear?: number[]) => {
     if (!materials.has(material)) materials.set(material, makeMaterial(doc, material));
@@ -324,7 +327,9 @@ function extraBay(e: Extra, choose: () => string) {
   fronts.push({ floor: e.floor, x0: Math.min(...corners.map((c) => c[0])), x1: Math.max(...corners.map((c) => c[0])), y0: Math.min(...corners.map((c) => c[1])), y1: Math.max(...corners.map((c) => c[1])) });
   for (const key of extraEdges(f, e)) coveredEdges.add(`${e.floor}:${key}`);
   const yaw = +Math.atan2(n[1], n[0]).toFixed(4);
-  for (const nm of [name, ...(piece.with ?? []), "restaurant_apron"]) (instances[nm] ??= []).push(+x.toFixed(3), standAt(e.floor, x, y), +(-y).toFixed(3), yaw);
+  // the apron is a restaurant's (its granite and its band at the unit's height); a store's steps are covered by the blockout (diag.mts)
+  const apron = name.startsWith("restaurant") ? ["restaurant_apron"] : [];
+  for (const nm of [name, ...(piece.with ?? []), ...apron]) (instances[nm] ??= []).push(+x.toFixed(3), standAt(e.floor, x, y), +(-y).toFixed(3), yaw);
   (counts[`${name} floor ${e.floor}`] ??= { placed: 0, dropped: {} }).placed++;
 }
 
