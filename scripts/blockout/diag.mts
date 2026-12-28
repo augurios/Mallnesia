@@ -6,16 +6,18 @@
 //   walls     one plane on the line from the floor to the ceiling, facing the open floor, with the store and restaurant
 //             units of the fronts rules' `extra` faces (docs/floorplans/props.json) left open (up to a rule's `top`,
 //             then wall to the ceiling). The shell skips the grid's stepped edges along a line (diagEdge).
-//   outside   where a block meets the outside along a line, a plane facing out, a floor high (the face seen from the
-//             side exit's glass), like the shell's outer faces of the blocks elsewhere.
+//   outside   where a block meets the outside along a line, a plane facing out, a floor high, like the shell's outer
+//             faces of the blocks elsewhere.
 //   floors    the diagonal hall (every floor) and the side exit's hall (floor 1) are floored exactly, their tiles and
 //             black stripes laid square to the hall (floor_diag), the grid's cells under them skipped (diagFloor).
 //   ceilings  floor 1: exact too, the grid of ceiling tiles turned with the floor (ceiling_diag). Floors 2 and 3 (the food
 //             courts' smooth ceiling, no grid to turn): the grid's ceilings stay, and a band along each wall covers
 //             the steps the grid leaves between its cells and the line. Bands lie in the grid's own planes and are
 //             shaded by world position, so where they overlap nothing shows (as the shutters' fills, shutters.mts).
-//   side exit the end of the side exit's hall: a barrier on the line (the doors are a kit piece, side_exit_doors), the
-//             façade above it, and the courtyard outside it paved, seen through the glass.
+//   side exit the end of the side exit's hall: a barrier on the line (the storefront and its doors are a kit piece,
+//             side_exit_doors, its glass tinted black). Nothing can be seen through it, so nothing is built outside.
+//   yard      the empty ground the south-west's blocks and floor 2's secret hallway close round (SW_YARD): the shell
+//             walls the open floor off from it plainly, not with the outer glass (inYard).
 import { CELL, NX, FLOOR_H, WALK, SOLIDC, EMPTY, HOLE, WALKABLE, SOLID, ceilFor } from "./config.mts";
 import { floors, plans, inPoly, at, kindAt } from "./grid.mts";
 import { type V3, geo, facedQuad } from "./geo.mts";
@@ -41,17 +43,15 @@ const FLOORED: { floors: number[]; pts: P[] }[] = [
 /** Floors whose exact halls get an exact ceiling (the turned tile grid) in place of the grid's. */
 const EXACT_CEILING = new Set([1]);
 
-/** The side exit: its front's line (floor 1), how high the doors' frame stands, the courtyard outside it (convex parts). */
-export const SIDE_EXIT = {
-  fi: 0,
-  a: LINES[4].a,
-  b: LINES[4].b,
-  top: 3.5,
-  courtyard: [
-    [[15, 4], [45, 4], [45, 35], [15, 35]],
-    [[15, 35], [45, 35], [21, 59], [15, 59]],
-  ] as P[][],
-};
+/** The yard south-west of the blocks (convex parts): empty ground, closed round on floor 2 by its secret hallway. */
+const SW_YARD: P[][] = [
+  [[15, 4], [45, 4], [45, 35], [15, 35]],
+  [[15, 35], [45, 35], [21, 59], [15, 59]],
+];
+/** Whether cell (i, j) lies in the yard: the open floor beside it gets a plain wall there, not the outer glass. */
+export function inYard(i: number, j: number) {
+  return SW_YARD.some((pts) => inPoly((i + 0.5) * CELL, (j + 0.5) * CELL, pts));
+}
 
 const sub = (p: P, q: P): P => [p[0] - q[0], p[1] - q[1]];
 const dot = (p: P, q: P) => p[0] * q[0] + p[1] * q[1];
@@ -284,10 +284,8 @@ export function buildDiag() {
       }
       const ceil = ceilFor(r.kind);
       if (LINES[r.line].door) {
-        // the side exit: the doors (a kit piece) fill the opening to the ceiling; a barrier keeps people in, and the
-        // façade over the opening goes on up a floor outside
+        // the side exit: the storefront (a kit piece, its glass black) fills the opening; a barrier keeps people in
         strip("barrier", r, r.t0, r.t1, y0, 0, ceil);
-        strip("walls", { ...r, n: [-r.n[0], -r.n[1]] }, r.t0, r.t1, y0, SIDE_EXIT.top, FLOOR_H);
         continue;
       }
       let t = r.t0;
@@ -300,7 +298,4 @@ export function buildDiag() {
       if (!EXACT_CEILING.has(floor)) band(r.kind === "foodcourt" ? "ceiling_smooth" : "ceilings", r, r.t0, r.t1, 0.75, y0 + ceil, false);
     }
   });
-  // the courtyard outside the side exit (seen through its glass), paved: walled in by floor 2's secret hallway, which
-  // goes round it on the outside of the building, the blocks and their outer faces (shell.mts, outerFace)
-  for (const pts of SIDE_EXIT.courtyard) flat("floor_garage", pts, SIDE_EXIT.fi * FLOOR_H - 0.02, true);
 }

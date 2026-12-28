@@ -95,11 +95,8 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "sw_spur_f1_back", floor: 1, x: 33, y: 41.5, yaw: 315, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
   { name: "sw_spur_f1_window", floor: 1, x: 34, y: 42.5, yaw: 70, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
   { name: "sw_exit_night", floor: 1, x: 36.5, y: 45.5, yaw: 135, pitch: 4, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&fov=75" },
+  { name: "sw_yard_wall_f1", floor: 1, x: 48.5, y: 32.5, yaw: 90, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
   { name: "sw_exit_close", floor: 1, x: 32.6, y: 41.6, yaw: 135, pitch: -10, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=75" },
-  // outside the side exit, on its paving (nowhere the player can stand): the south-west's outer walls, all three floors
-  { name: "sw_outside_north", floor: 1, x: 27.5, y: 37.5, yaw: 10, pitch: 18, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=90" },
-  { name: "sw_outside_west", floor: 1, x: 27.5, y: 37.5, yaw: 120, pitch: 18, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=90" },
-  { name: "sw_outside_east", floor: 1, x: 27.5, y: 37.5, yaw: 290, pitch: 18, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=90" },
   { name: "sw_strip_f1_south", floor: 1, x: 9, y: 90, yaw: 160, pitch: 2, extra: "&stripswap=off&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
   { name: "sw_secret_f2", floor: 2, x: 13.5, y: 70, yaw: 180, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
   { name: "west_hall_end", floor: 2, x: 48, y: 50, yaw: 180, pitch: 2, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },

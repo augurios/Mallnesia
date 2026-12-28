@@ -6,7 +6,7 @@ import { isZone, overDown } from "./towers.mts";
 import { inBridgeCut } from "./bridge.mts";
 import { inWell, WELL_FI } from "./fcstair.mts";
 import { openEdges } from "./fronts.mts";
-import { diagEdge, diagFloor } from "./diag.mts";
+import { diagEdge, diagFloor, inYard } from "./diag.mts";
 import { FALSE_WALL } from "../../src/engine/false-wall.ts";
 import { EL, CAR, SHAFTS, SHAFT_HOLE, SHAFT_WALLS } from "../../src/engine/elevators-geom.ts";
 import { shutterDepth } from "../../src/engine/shutters-geom.ts";
@@ -70,27 +70,10 @@ const elevDoorway = (i: number, j: number, di: number, dj: number) => {
   return SHAFTS.some((s) => Math.abs(SHAFT_WALLS[s.tower] - wallY) < 1e-6 && Math.abs(x - s.x) < SHAFT_HOLE);
 };
 
-/** The floor's base an outer wall goes down to from floor index fi: past every floor under cell (i, j) that is empty
- *  there (an overhang), to the first that is not (or the ground). */
-function overhangBase(fi: number, i: number, j: number) {
-  let k = fi;
-  while (k > 0 && at(floors[k - 1], i, j) === EMPTY) k--;
-  return k * FLOOR_H;
-}
-
-/** The outside face of cell (i, j)'s wall on side d (toward empty ground), a floor high on floor index fi, and under an
- *  overhang on down to what stands below, faced both ways there (from under the overhang it is seen from behind). The
- *  faces are walls (collidable): only ever on empty ground, where nobody walks. */
+/** The outside face of cell (i, j)'s wall on side d (toward empty ground), a floor high on floor index fi. The faces
+ *  are walls (collidable): only ever on empty ground, where nobody walks. */
 function outerFace(edges: Edge[], fi: number, i: number, j: number, d: Dir, di: number, dj: number) {
-  const y0 = fi * FLOOR_H;
-  edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0, h: FLOOR_H });
-  // floor by floor below, and only where nothing walkable lies beyond the wall there (a lower floor that reaches
-  // further out keeps its own wall or glass)
-  for (let k = overhangBase(fi, i, j) / FLOOR_H; k < fi; k++) {
-    if (at(floors[k], i + di, j + dj) === WALK) continue;
-    edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: k * FLOOR_H, h: FLOOR_H });
-    edges.push({ dir: d, i, j, mat: "walls", y0: k * FLOOR_H, h: FLOOR_H });
-  }
+  edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: fi * FLOOR_H, h: FLOOR_H });
 }
 
 export function buildShell() {
@@ -253,8 +236,9 @@ floors.forEach((f, fi) => {
           }
           else if (k === "garage" && nc === EMPTY) edges.push({ dir: d, i, j, mat: "rails", y0, h: RAIL_H });
           // the outer wall is glass, except round the floor 2 sub shop and the secret hallways of floors 2 and 3 (plain walls, decided by Augusto, 2026-12-13)
-          // and round the bathrooms (docs/floorplans/baths.json), which are closed rooms
-          else if (nc === EMPTY && isOutside(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) {
+          // and round the bathrooms (docs/floorplans/baths.json), which are closed rooms, and onto the south-west's yard
+          // (diag.mts, inYard: nothing is built out there, Augusto 2026-12-27)
+          else if (nc === EMPTY && isOutside(i + di, j + dj) && !inYard(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) {
             // none along the south front: its shutters close it (shutters.mts), on the real outline, in front of this edge
             if (!behindShutters(fi, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "glass", y0, ...upTo(0) });
           }
@@ -266,9 +250,8 @@ floors.forEach((f, fi) => {
           else if (nk === "elevator" && elevDoorway(i, j, di, dj)) edges.push({ dir: d, i, j, mat: "elev", y0: y0 + ELEV_HOLE_TOP, ...upTo(ELEV_HOLE_TOP) });
           else {
             edges.push({ dir: d, i, j, mat: nk === "elevator" ? "elev" : k === "cinema_lobby" || k === "cinema_hall" ? "wall_orange" : k === "restroom" ? "bath_tile" : "walls", y0, ...upTo(0) });
-            // A plain wall onto empty ground (the secret hallways and bathrooms on the outer wall, the courtyard floor 2's
-            // secret hallway closes off in the south-west) gets its outside face too, a floor high, and on down to
-            // whatever stands under it (overhang): a room over nothing is not a floating slab seen from outside.
+            // A plain wall onto empty ground (the secret hallways and bathrooms on the outer wall, the south-west's yard)
+            // gets its outside face too, a floor high.
             if (nc === EMPTY) outerFace(edges, fi, i, j, d, di, dj);
           }
         } else {
@@ -281,11 +264,9 @@ floors.forEach((f, fi) => {
       }
     }
   }
-  // The blocks are closed toward empty ground: a wall on their outer side, facing out, a floor high (and on down past
-  // an overhang), so from the balcony or through the glass of the side exit nobody sees into one (it was the upper
-  // floors' restaurant blocks only, toward the outside only; the shop blocks showed their insides through the side
-  // exit, and so did the blocks round floor 2's south-west courtyard, Augusto 2026-12-27). Along the south-west's
-  // diagonals diag.mts builds it straight.
+  // The blocks are closed toward empty ground: a wall on their outer side, facing out, a floor high, so from the
+  // balcony nobody sees into one (it was the upper floors' restaurant blocks only, toward the outside only). Along the
+  // south-west's diagonals diag.mts builds it straight.
   for (let j = 0; j < NY; j++)
     for (let i = 0; i < NX; i++) {
       if (f.cls[j * NX + i] !== SOLIDC) continue;

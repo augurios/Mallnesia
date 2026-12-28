@@ -2958,15 +2958,16 @@ function storeShell(): Piece {
 }
 
 /** A door of glass in aluminium stiles and rails, its face toward +x at fx1 (back at fx0), from z0 to z1, `top` high,
- *  with a pull handle on each face by the lock stile (at z0 or z1, `lock`), a floor lock and its pivots. */
-function glassDoor(piece: Piece, fx0: number, fx1: number, z0: number, z1: number, top: number, lock: 1 | -1) {
+ *  with a pull handle on each face by the lock stile (at z0 or z1, `lock`), a floor lock and its pivots. `glass`: its
+ *  pane's material. */
+function glassDoor(piece: Piece, fx0: number, fx1: number, z0: number, z1: number, top: number, lock: 1 | -1, glass = "shop_glass") {
   const leaf = { r: 0.008, e: 0.006, steps: 2, corner: 2 };
   const gx = (fx0 + fx1) / 2;
   part(piece, "alu", softBox(fx0, fx1, 0.015, top, z0 + 0.005, z0 + 0.09, leaf));
   part(piece, "alu", softBox(fx0, fx1, 0.015, top, z1 - 0.09, z1 - 0.005, leaf));
   part(piece, "alu", softBox(fx0, fx1, top - 0.1, top, z0 + 0.005, z1 - 0.005, leaf));
   part(piece, "alu", softBox(fx0, fx1, 0.015, 0.24, z0 + 0.005, z1 - 0.005, leaf));
-  part(piece, "shop_glass", softBox(gx - 0.004, gx + 0.004, 0.24, top - 0.1, z0 + 0.09, z1 - 0.09, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
+  part(piece, glass, softBox(gx - 0.004, gx + 0.004, 0.24, top - 0.1, z0 + 0.09, z1 - 0.09, { r: 0.002, e: 0.002, steps: 1, corner: 1 }));
   const hz0 = lock > 0 ? z1 - 0.17 : z0 + 0.17;
   for (const side of [1, -1]) {
     const face = side > 0 ? fx1 : fx0;
@@ -3017,13 +3018,16 @@ function storeFrontGlass(door: 1 | -1): Piece {
 
 // ---- the side exit (floor 1) --------------------------------------------------------------------------------
 
-// The end of floor 1's short hall to the side exit (scripts/blockout/diag.mts, SIDE_EXIT): an aluminium storefront the
-// hall's full width (5.66 m) and height (3.5 m), on the line, its inside (+x) to the hall. A pair of glass doors in the
-// middle under a transom bar, a sidelight either side on a kick rail, transom lights over them, the frame's mullions
-// carried up to the head. The doors are shut for the night: push bars on the inside, chained together and padlocked
-// (no door the player can use, CLAUDE.md "Doors"). A backlit SALIDA sign hangs from the ceiling a little inside, both
-// faces lit; a rubber mat inside the doors, the threshold plate under them. Never opened, so the leaves are part of it.
+// The end of floor 1's short hall to the side exit (scripts/blockout/diag.mts, the `door` line): an aluminium
+// storefront the hall's full width (5.66 m) and height (3.5 m), on the line, its inside (+x) to the hall. A pair of
+// glass doors in the middle under a transom bar, a sidelight either side on a kick rail, transom lights over them, the
+// frame's mullions carried up to the head. All its glass is tinted black (car_glass: only the flashlight's glint), so
+// nothing is seen through it and nothing is built outside (Augusto, 2026-12-27). The doors are shut for the night: push
+// bars on the inside, chained together and padlocked (no door the player can use, CLAUDE.md "Doors"). A backlit SALIDA
+// sign hangs from the ceiling a little inside, both faces lit; a rubber mat inside the doors, the threshold plate
+// under them. Never opened, so the leaves are part of it.
 const SX = { hz: 5.657 / 2, top: 3.5, head: 2.32, leaf: 0.92, mull: 0.06, kick: 0.22, fd: 0.06 };
+const SX_GLASS = "car_glass";
 function sideExitDoors(): Piece {
   const { hz, top, head, leaf, mull, kick, fd } = SX;
   const piece: Piece = { parts: {}, collider: { hx: 0.12, hz, h: top }, radius: 0.3, refine: 0.5, farError: 0.03, coarse: {} };
@@ -3044,16 +3048,16 @@ function sideExitDoors(): Piece {
     // the sidelight: a kick rail, the pane set in its gaskets, a mid mullion in the transom over it
     const [p0, p1] = s > 0 ? [m1, jamb] : [-jamb, -m1];
     part(piece, "alu", softBox(-fd, fd, 0, kick, p0, p1, FRAME));
-    part(piece, "shop_glass", softBox(-0.005, 0.005, kick, head, p0, p1, glass));
+    part(piece, SX_GLASS, softBox(-0.005, 0.005, kick, head, p0, p1, glass));
     for (const sx of [1, -1]) fine(piece, "steel", softBox(sx * 0.005 - 0.004, sx * 0.005 + 0.004, kick, kick + 0.012, p0, p1, TINY));
     const tm = (p0 + p1) / 2;
     part(piece, "alu", softBox(-fd, fd, head + 0.12, top - 0.1, tm - 0.03, tm + 0.03, FRAME));
-    for (const [q0, q1] of [[p0, tm - 0.03], [tm + 0.03, p1]]) part(piece, "shop_glass", softBox(-0.005, 0.005, head + 0.12, top - 0.1, q0, q1, glass));
+    for (const [q0, q1] of [[p0, tm - 0.03], [tm + 0.03, p1]]) part(piece, SX_GLASS, softBox(-0.005, 0.005, head + 0.12, top - 0.1, q0, q1, glass));
   }
-  part(piece, "shop_glass", softBox(-0.005, 0.005, head + 0.12, top - 0.1, -m0, m0, glass)); // the transom over the doors
+  part(piece, SX_GLASS, softBox(-0.005, 0.005, head + 0.12, top - 0.1, -m0, m0, glass)); // the transom over the doors
   // the doors, shut; their closers on the inside head; the threshold
-  glassDoor(piece, -0.03, 0.03, 0.005, d1, head - 0.01, -1);
-  glassDoor(piece, -0.03, 0.03, -d1, -0.005, head - 0.01, 1);
+  glassDoor(piece, -0.03, 0.03, 0.005, d1, head - 0.01, -1, SX_GLASS);
+  glassDoor(piece, -0.03, 0.03, -d1, -0.005, head - 0.01, 1, SX_GLASS);
   for (const s of [-1, 1]) {
     const z = s * (d1 - 0.35);
     fine(piece, "alu", softBox(fd, fd + 0.07, head + 0.02, head + 0.1, z - 0.2, z + 0.2, { r: 0.01, e: 0.006, steps: 2, corner: 2 }));
