@@ -75,9 +75,16 @@ const elevDoorway = (i: number, j: number, di: number, dj: number) => {
 /** The exits whose storefront (a kit piece, its glass black: north_exit_doors) fills the end of a hall on the outer
  *  wall: there the wall is a barrier behind it, not the outer glass (the side exit's is on a diagonal, diag.mts). The
  *  open floor's cells from x0 to x1 (m), their side toward +y or -y (`dy`) at plan line y, on floor `floor` (1 to 3). */
-const EXIT_FRONTS = [{ floor: 2, x0: 48, x1: 54, y: 201, dy: 1 }]; // the north exit, the end of floor 2's narrow hall
-const exitFront = (floorNo: number, i: number, j: number, di: number, dj: number) =>
-  di === 0 && EXIT_FRONTS.some((e) => e.floor === floorNo && dj === e.dy && Math.abs((j + (dj > 0 ? 1 : 0)) * CELL - e.y) < 1e-6 && (i + 0.5) * CELL > e.x0 && (i + 0.5) * CELL < e.x1);
+type HallEnd = { floor: number; x0: number; x1: number; y: number; dy: number };
+const EXIT_FRONTS: HallEnd[] = [{ floor: 2, x0: 48, x1: 54, y: 201, dy: 1 }]; // the north exit, the end of floor 2's narrow hall
+const onHallEnd = (list: HallEnd[], floorNo: number, i: number, j: number, di: number, dj: number) =>
+  di === 0 && list.some((e) => e.floor === floorNo && dj === e.dy && Math.abs((j + (dj > 0 ? 1 : 0)) * CELL - e.y) < 1e-6 && (i + 0.5) * CELL > e.x0 && (i + 0.5) * CELL < e.x1);
+const exitFront = (floorNo: number, i: number, j: number, di: number, dj: number) => onHallEnd(EXIT_FRONTS, floorNo, i, j, di, dj);
+/** Hall ends on the outer wall that are plain wall, not the outer glass: the north hall's east end on floors 1 and 2, the
+ *  6 m pocket between the NE store block and the store closing the hall (Augusto, 2026-12-28: glass onto nothing; on
+ *  floor 3 the secret hallway closes it). */
+const PLAIN_ENDS: HallEnd[] = [1, 2].map((floor) => ({ floor, x0: 102, x1: 108, y: 165, dy: 1 }));
+const plainEnd = (floorNo: number, i: number, j: number, di: number, dj: number) => onHallEnd(PLAIN_ENDS, floorNo, i, j, di, dj);
 
 function outerFace(edges: Edge[], fi: number, i: number, j: number, d: Dir, di: number, dj: number) {
   edges.push({ dir: OPP[d], i: i + di, j: j + dj, mat: "walls", y0: fi * FLOOR_H, h: FLOOR_H });
@@ -242,10 +249,11 @@ floors.forEach((f, fi) => {
             edges.push({ dir: d, i, j, mat: stair ? "barrier" : "rails", y0, h: RAIL_H, hand: !stair });
           }
           else if (k === "garage" && nc === EMPTY) edges.push({ dir: d, i, j, mat: "rails", y0, h: RAIL_H });
-          // the outer wall is glass, except round the floor 2 sub shop and the secret hallways of floors 2 and 3 (plain walls, decided by Augusto, 2026-12-13)
+          // the outer wall is glass, except round the floor 2 sub shop and the secret hallways (plain walls, decided by Augusto, 2026-12-13,
+          // for floors 2 and 3; floor 1's east hallway runs along the outer wall too, x 99, and showed 100 m of glass onto nothing)
           // and round the bathrooms (docs/floorplans/baths.json), which are closed rooms, and onto the south-west's yard
-          // (diag.mts, inYard: nothing is built out there, Augusto 2026-12-27)
-          else if (nc === EMPTY && isOutside(i + di, j + dj) && !inYard(i + di, j + dj) && !((floorNo >= 2 && k === "secret") || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) {
+          // (diag.mts, inYard: nothing is built out there, Augusto 2026-12-27), and the north hall's east end (PLAIN_ENDS)
+          else if (nc === EMPTY && isOutside(i + di, j + dj) && !inYard(i + di, j + dj) && !plainEnd(floorNo, i, j, di, dj) && !(k === "secret" || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) {
             // none along the south front: its shutters close it (shutters.mts), on the real outline, in front of this edge
             if (exitFront(floorNo, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "barrier", y0, ...upTo(0) });
             else if (!behindShutters(fi, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "glass", y0, ...upTo(0) });
