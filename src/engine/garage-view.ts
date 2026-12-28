@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { CAR_PAINT, VAN_PAINT } from "./garage-cars";
 import { createCarsView, type CarsView } from "./garage-cars-view";
 import { DOCK_HOLE } from "./elevators-geom";
-import { GARAGE, ceilingAt, rampHole, type Box, type GarageLayout, type Mark, type Sign } from "./garage-gen";
+import { GARAGE, ceilingAt, garageKeySpot, rampHole, type Box, type GarageLayout, type Mark, type Sign } from "./garage-gen";
 
 // Draws a garage layout (garage-gen.ts), after the real garage (reference/photos/garage_*.jpg): a dark concrete
 // slab with a joist every metre and deep beams on the grid lines, walls painted white above a grey dado, chamfered
@@ -11,7 +11,7 @@ import { GARAGE, ceilingAt, rampHole, type Box, type GarageLayout, type Mark, ty
 // walls (the strip's far wall has them louvred), a patched and oil-stained floor with yellow stall lines, painted
 // numbers and arrows, red sprinkler mains, black drain pipes and conduit under the slab, fluorescent fixtures (some
 // flickering, some dead), yellow "Salida" and orange level signs, the parked cars (garage-cars-view.ts), the booth and
-// its payphone, and the gate out.
+// the hook beside its window where the security office's key hangs.
 //
 // Everything static is merged by material (a dozen draw calls); the surfaces are drawn by small shaders in the
 // layout's own frame, so the strip's dressing (column 0 of the same layout, turned and moved into the mall) and the
@@ -364,10 +364,9 @@ function carParts(van: boolean, w: number, l: number, color: number, heading: nu
 
 export interface GarageView {
   group: THREE.Group;
-  /** The roll-up gate: 0 shut to 1 fully raised. */
-  setGate(open: number): void;
-  /** How much of the way out can be made out (0 to 1): the light leaking under the gate and at the end of the ramp. */
-  setExitStrength(strength: number): void;
+  /** Where the security office's key hangs, on a hook beside the booth's lit window (empty in a garage with no booth):
+   *  the runtime puts the key's model in it and hides it once taken. */
+  keyHolder: THREE.Group;
   /** Flicker of the tubes; `seconds` is any steadily increasing clock. */
   update(seconds: number): void;
   /** Picks near, far or not drawn for each parked car, as seen by `camera` (its matrices up to date). */
@@ -658,7 +657,6 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
 
   addMerged(layout.boxes.filter((b) => b.kind === "door").map(boxGeo), new THREE.MeshStandardMaterial({ color: 0x5c6670, roughness: 0.5, metalness: 0.5 }));
   addMerged(layout.boxes.filter((b) => b.kind === "booth").map(boxGeo), new THREE.MeshStandardMaterial({ color: 0x6f7a72, roughness: 0.8 }));
-  addMerged(layout.boxes.filter((b) => b.kind === "phone").map(boxGeo), new THREE.MeshStandardMaterial({ color: 0x1f3d5a, roughness: 0.4, metalness: 0.4 }));
 
   // ---- the pit of an arrival garage: the ramp from below (the wedge sunk by its rise) and the shaft walls along its sides and foot
   const pit = new THREE.Group();
@@ -688,20 +686,23 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
   }
   group.add(pit);
 
-  // ---- the booth's lit window (west face) and the payphone's lit panel
+  // ---- the booth's lit window (west face), and the hook beside it where the security office's key hangs
   const lit = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.45, 0.9) }));
   const booth = layout.booth;
+  const keyHolder = new THREE.Group();
+  keyHolder.name = "garage-key";
   if (!opts.partial && !layout.arrival) {
     const win = new THREE.Mesh(own(new THREE.PlaneGeometry(2.2, 1.0)), lit);
     win.rotation.y = -Math.PI / 2;
     win.position.set(booth.x0 - 0.01, 1.45, -(booth.y0 + booth.y1) / 2);
-    const panel = new THREE.Mesh(own(new THREE.PlaneGeometry(0.22, 0.3)), own(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.4, 0.9) })));
-    panel.rotation.y = -Math.PI / 2;
-    panel.position.set(booth.x0 - 0.41, 1.35, -layout.goal.y);
-    group.add(win, panel);
+    group.add(win);
+    const k = garageKeySpot(layout);
+    keyHolder.position.set(k.x, k.h, -k.y);
+    keyHolder.rotation.y = Math.PI; // a kit piece's front (+x) turned to face west (-x), out of the booth's wall
+    group.add(keyHolder);
   }
 
-  // ---- paint on the floor: the stall lines, the stalls' numbers, the arrows, "ALTO"
+  // ---- paint on the floor: the stall lines, the stalls' numbers, the arrows
   {
     const geos: THREE.BufferGeometry[] = [];
     const YELLOW: [number, number, number] = [0.62, 0.4, 0.015];
@@ -736,7 +737,6 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     }
     for (const m of layout.marks as Mark[]) {
       if (m.kind === "arrow") geos.push(quad(m.x, m.y, m.heading, 0.75, 1.7, GLYPH.arrow, WHITE));
-      else if (m.kind === "alto") geos.push(quad(m.x, m.y, m.heading, 2.0, 1.0, GLYPH.alto, WHITE));
       else {
         const digits = (m.text ?? "").split("").map(Number);
         const dw = 0.2;
@@ -894,70 +894,6 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
     addMerged(tires, new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.9 }));
   }
 
-  // ---- the way out: a corrugated roll-up gate in the east wall (it slides up), the light leaking under it, and the ramp beyond:
-  // floor, ceiling and a glow of street light at its far end
-  // (only a door's own garage, drawn whole: the strip's dressing is the first column, and a garage reached by a ramp has no gate)
-  const hasGate = !opts.partial && !layout.arrival;
-  let gateMesh: THREE.Mesh | null = null;
-  let leak: THREE.Mesh | null = null;
-  let street: THREE.Mesh | null = null;
-  let leakMat: THREE.MeshBasicMaterial | null = null;
-  let streetMat: THREE.MeshBasicMaterial | null = null;
-  if (hasGate) {
-    const gateBox = layout.gate;
-    const gateTex = (() => {
-      const c = document.createElement("canvas");
-      c.width = 64;
-      c.height = 128;
-      const g = c.getContext("2d")!;
-      for (let y = 0; y < 128; y += 8) {
-        g.fillStyle = y % 16 === 0 ? "#5c6168" : "#484d54";
-        g.fillRect(0, y, 64, 8);
-      }
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      return own(t);
-    })();
-    gateMesh = new THREE.Mesh(own(new THREE.BoxGeometry(gateBox.x1 - gateBox.x0, H, gateBox.y1 - gateBox.y0)), own(new THREE.MeshStandardMaterial({ map: gateTex, roughness: 0.6, metalness: 0.5 })));
-    gateMesh.position.set((gateBox.x0 + gateBox.x1) / 2, H / 2, -(gateBox.y0 + gateBox.y1) / 2);
-    group.add(gateMesh);
-    leakMat = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.0, 1.5), fog: false }));
-    leak = new THREE.Mesh(own(new THREE.PlaneGeometry(gateBox.y1 - gateBox.y0 - 0.3, 0.08)), leakMat);
-    leak.rotation.y = -Math.PI / 2;
-    leak.position.set(gateBox.x0 - 0.01, 0.05, -(gateBox.y0 + gateBox.y1) / 2);
-    group.add(leak);
-    const rampLen = layout.exitZone.x + 1.9 - layout.width;
-    const rampW = layout.rampBoxes[1].y1 - layout.rampBoxes[0].y0 - 0.6;
-    const gy = (gateBox.y0 + gateBox.y1) / 2;
-    const rf = new THREE.PlaneGeometry(rampLen, rampW);
-    rf.rotateX(-Math.PI / 2);
-    rf.translate(layout.width + rampLen / 2, 0, -gy);
-    const rc = new THREE.PlaneGeometry(rampLen, rampW);
-    rc.rotateX(Math.PI / 2);
-    rc.translate(layout.width + rampLen / 2, H, -gy);
-    addMerged([rf], floorMat);
-    addMerged([rc], slabMat);
-    addMerged(layout.rampBoxes.map(boxGeo), wallMat);
-    streetMat = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 2.0, 2.6), fog: false }));
-    street = new THREE.Mesh(own(new THREE.PlaneGeometry(rampW, H * 0.9)), streetMat);
-    street.rotation.y = -Math.PI / 2;
-    street.position.set(layout.exitZone.x + 1.5 - 0.02, H * 0.5, -gy); // on the face of the ramp's end wall
-    group.add(street);
-  }
-  const gateHome = H / 2;
-  let gateAmount = 0;
-  let strengthNow = 1;
-  const setLight = (strength: number) => {
-    strengthNow = strength;
-    if (!leak || !street || !leakMat || !streetMat) return;
-    leakMat.color.setRGB(2.2 * strength, 2.0 * strength, 1.5 * strength);
-    streetMat.color.setRGB(1.7 * strength, 2.0 * strength, 2.6 * strength);
-    leak.visible = strength > 0.02;
-    street.visible = strength > 0.02 && gateAmount > 0.4; // the street shows only once the gate is up
-  };
-  setLight(1);
-
   const flickerLevel = (t: number, phase: number) => {
     // mostly on, with short stutters and a few darker blinks
     const a = Math.sin(t * 23 + phase) * Math.sin(t * 7.3 + phase * 1.7);
@@ -967,12 +903,7 @@ export function createGarageView(layout: GarageLayout, opts: { partial?: boolean
 
   return {
     group,
-    setGate(open) {
-      gateAmount = open;
-      if (gateMesh) gateMesh.position.y = gateHome + open * (H - 0.3);
-      if (street) street.visible = strengthNow > 0.02 && open > 0.4;
-    },
-    setExitStrength: setLight,
+    keyHolder,
     update(seconds) {
       for (const f of flickerGroups) {
         const k = flickerLevel(seconds, f.phase);

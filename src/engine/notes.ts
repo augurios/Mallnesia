@@ -2,6 +2,7 @@
 // no inventory: the note stays where it is. Together they tell the backstory gradually and hint each exit's rule
 // (legend 15). Which notes were read is saved (`progress.notesRead`). No DOM and no Three.js, so scripts/test-notes.mts
 // runs the exact code the game runs. The words live in strings/es-CR.ts (`notes`), keyed by the ids here.
+import { MALL_ROOM, boardNote } from "./security.ts";
 
 export interface Note {
   id: string;
@@ -11,6 +12,15 @@ export interface Note {
   x: number;
   y: number;
   yaw: number;
+  /** A paper on a wall instead of the floor (part of a kit piece, which draws it): its height above the floor and the
+   *  plan heading its face looks along. It is read from in front of it, looking at it. */
+  wall?: { h: number; facing: number };
+}
+
+/** The guard's log pinned on a room's corkboard (security.ts, `boardNote`): the floor 3 office's, or its copy's in the office level. */
+export function logNote(room: Parameters<typeof boardNote>[0]): Note {
+  const b = boardNote(room);
+  return { id: "sombra", floor: room.floor, x: b.x, y: b.y, yaw: 0, wall: { h: b.h, facing: b.facing } };
 }
 
 /**
@@ -28,8 +38,8 @@ export const NOTES: Note[] = [
   { id: "parqueo", floor: 1, x: 14, y: 90, yaw: -1.2 },
   { id: "servicio", floor: 2, x: 48, y: 100, yaw: 0.2 },
   { id: "miradas", floor: 2, x: 109, y: 155, yaw: 1.9 },
-  // the guard's log, on the floor of the security office (where the feeds show the shadow): it wakes the shadow (legends.ts)
-  { id: "sombra", floor: 2, x: 17.5, y: 153.5, yaw: 0.7 },
+  // the guard's log, pinned on the security office's corkboard (where the feeds show the shadow): it wakes the shadow (legends.ts)
+  logNote(MALL_ROOM),
 ];
 
 export const NOTE_REACH = 1.6;
@@ -47,13 +57,18 @@ export function noteInReach(notes: Note[], x: number, y: number, floor: number, 
     const dy = n.y - y;
     const d = Math.hypot(dx, dy);
     if (d > NOTE_REACH || d >= bestD) continue;
-    if (d > 0.5 && (dx * hx + dy * hy) / d < REACH_COS(d)) continue;
+    if (n.wall) {
+      // on a wall: from in front of it (not beside it or behind the wall), looking at it
+      const out = -dx * Math.cos(n.wall.facing) - dy * Math.sin(n.wall.facing);
+      if (out < 0.2 || (dx * hx + dy * hy) / d < WALL_REACH_COS) continue;
+    } else if (d > 0.5 && (dx * hx + dy * hy) / d < REACH_COS(d)) continue;
     bestD = d;
     best = n;
   }
   return best;
 }
 
+const WALL_REACH_COS = Math.cos((40 * Math.PI) / 180);
 // A paper on the floor is below eye level: standing right over it the cone is wide, farther off it is narrower.
 const REACH_COS = (d: number) => (d < 0.9 ? -1 : REACH_CONE);
 

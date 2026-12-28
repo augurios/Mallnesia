@@ -15,17 +15,22 @@ export const es = {
     next: "▶",
     // The touch versions of the tips, prompts and monitor help below (same keys).
     tips: { move: "Palanca izquierda para caminar · Arrastra a la derecha para mirar · Palanca hasta el borde para correr", flashlight: "Toca «Linterna» para la linterna" },
-    prompts: { interact: "Toca «Usar» para interactuar", hide: "Toca «Usar» para esconderte", leave: "Toca «Usar» para salir", read: "Toca «Usar» para leer", close: "Toca «Usar» para cerrar", monitor: "Toca «Usar» para ver las cámaras", call: "Toca «Usar» para llamar el ascensor", panel: "Toca «Usar» para ver los botones" },
+    prompts: { interact: "Toca «Usar» para interactuar", hide: "Toca «Usar» para esconderte", leave: "Toca «Usar» para salir", read: "Toca «Usar» para leer", close: "Toca «Usar» para cerrar", monitor: "Toca «Usar» para ver las cámaras", call: "Toca «Usar» para llamar el ascensor", panel: "Toca «Usar» para ver los botones", take: "Toca «Usar» para tomar la llave" },
     monitorHelp: "◀ ▶: cambiar de cámara · «Salir»: salir",
   },
   controls: "WASD para moverse, Shift para correr, F para la linterna, E para interactuar, ratón para mirar, Esc para pausar",
   debugFloors: "1, 2, 3: saltar de piso (provisional)",
   debugDoors: "O: forzar la puerta más cercana, K: azotarla (provisional)",
   debugSanity: "Z / X: bajar / subir la cordura (provisional)",
-  prompts: { interact: "Presiona E para interactuar", hide: "Presiona E para esconderte", leave: "Presiona E para salir", read: "Presiona E para leer", close: "Presiona E para cerrar", monitor: "Presiona E para ver las cámaras", call: "Presiona E para llamar el ascensor", panel: "Presiona E para ver los botones" },
+  prompts: { interact: "Presiona E para interactuar", hide: "Presiona E para esconderte", leave: "Presiona E para salir", read: "Presiona E para leer", close: "Presiona E para cerrar", monitor: "Presiona E para ver las cámaras", call: "Presiona E para llamar el ascensor", panel: "Presiona E para ver los botones", take: "Presiona E para tomar la llave" },
   // Controls hints after the guard's opening: the movement ones once he has spoken, the flashlight one once he is gone.
   tips: { move: "WASD para moverse · Ratón para mirar · Shift para correr", flashlight: "F para linterna" },
   doorLocked: "No cede",
+  // The security office's door on floor 3 and its key, hung at a garage's booth (DRAFT WORDS for Augusto to review).
+  doorKeyLocked: "Cerrada con llave.",
+  keyTaken: "Tiene la llave de la oficina de seguridad.",
+  keyTurn: "La llave entra.",
+  hookEmpty: "El gancho está vacío.",
   // The elevators: a dead button (the 4, the S, a car docked in the office level or the garage), and the alarm nobody answers.
   elevatorDead: "No responde",
   elevatorAlarm: "Suena la alarma. Nadie contesta.",
@@ -41,8 +46,7 @@ export const es = {
   guardOpening: ["Disculpe, ya cerramos.", "El mall cerró hace rato; no puede estar aquí.", "Voy a hacer mi ronda, Mejor que ya no le encuentre aquí."],
   // The girl in white calling for her parents (words for Augusto to review).
   girlCalls: ["¿Mami?", "¿Papi? ¿Dónde estás?", "Mami, tengo miedo...", "No me dejen sola...", "¿Mami? ¿Me oyes?"],
-  rampArrive: "Otro nivel. Lejos, algo suena donde entra la luz.",
-  garageDone: "La línea se corta. Atrás, por donde entraste, algo se abrió.",
+  rampArrive: "Otro nivel. Lejos, por una puerta, entra luz.",
   debugGarage: "P: entrar o salir del parqueo (provisional); ?garageseed=random cambia el parqueo; ?area=ramp entra por una rampa",
   // The notes. DRAFT WORDS for Augusto to rewrite: they follow the content guidelines (a fictional mall, no real names or
   // crimes) and hint each exit's rule. Keyed by the ids in src/engine/notes.ts.
@@ -51,7 +55,7 @@ export const es = {
     ronda: { title: "Hoja de ronda", body: ["TURNO DE NOCHE. Ronda del guarda:", "8:00 Comidas. 8:30 Atrio. 9:00 Escalera del parqueo.", "(A lápiz) El orden cambió otra vez. Yo no lo cambié."] },
     obra: { title: "Cuaderno de obra", body: ["Aquí todo era cafetal. Lo arrancaron en una semana.", "Empezamos a colar sin los permisos. El ingeniero dijo que eso se arreglaba después.", "Los cimientos van más hondos de lo que dice el plano."] },
     peon: { title: "Nota a lápiz", body: ["El día del colado, un peón se quedó abajo.", "Nadie lo dijo en voz alta. El concreto tampoco.", "Desde entonces el edificio no se queda quieto."] },
-    parqueo: { title: "Recado", body: ["Si en el parqueo suena el teléfono, contesten.", "No se queden mirando los letreros: esos números no son de aquí.", "Sigan el timbre."] },
+    parqueo: { title: "Recado", body: ["La llave de la oficina de seguridad no está en el cajetín. Apareció colgada en la caseta del parqueo.", "Yo no la puse ahí. Nadie baja a esa caseta.", "No se queden mirando los letreros: esos números no son de aquí."] },
     puerta: { title: "Papel doblado", body: ["Al fondo del pasillo largo se ve la luz de la calle, en la puerta grande.", "No le quite los ojos de encima. Lo que uno no mira, el edificio lo cambia.", "Si se voltea, aunque sea un segundo, se cierra, y hay que volver a empezar de lejos."] },
     servicio: { title: "Nota de mantenimiento", body: ["Los pasillos grises abren en orden, uno detrás del otro.", "No fuercen ninguno. Esperen a que el edificio los deje pasar.", "La última puerta no se toca."] },
     miradas: { title: "Mensaje en una servilleta", body: ["Si alguien se queda mirando, mírelo de frente.", "Mientras usted lo ve, no se mueve.", "Nunca le dé la espalda para ver si lo siguen."] },
@@ -88,10 +92,8 @@ export const es = {
   // The endings. DRAFT WORDS for Augusto to review.
   endings: {
     guard: { title: "El centro comercial te deja ir.", text: "Esta vez." },
-    garage: { title: "Saliste por la rampa.", text: "El parqueo no te sigue. Todavía." },
     main: { title: "Las puertas se abren.", text: "Nunca le quitaste los ojos de encima." },
   },
-  garagePhone: "…¿Aló?… Sí. Ya les abrí la rampa. Suban.",
   restart: "Volver a empezar",
   debugGuard: "B: llamar al guarda de la ronda (provisional); ?rounds=now lo hace volver ya",
   caught: "Algo te alcanzó",

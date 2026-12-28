@@ -15,11 +15,11 @@ import {
   GARAGE_EXIT_INSIDE,
   STRIP_DOOR,
   STRIP_WEST,
-  atExit,
   atGoal,
   entranceSeed,
   blockRange,
   garageToStrip,
+  garageKeySpot,
   generateGarage,
   resolveGarage,
   gapWalls,
@@ -45,7 +45,7 @@ import { createOfficesView, type OfficesView } from "./offices-view";
 import { FALSE_WALL, crossedFalseWall, falseWallExit } from "./false-wall";
 import { CAMERAS, MALL_ROOM, Monitoring, SECURITY, consoleInReach, consoleOf, copyCamera, roomPoint, roomSolids, type Camera, type ConsoleSpot, type OfficeRoom } from "./security";
 import { createSecurityView } from "./security-view";
-import { NOTES, hideNote, noteInReach, type Note } from "./notes";
+import { NOTES, hideNote, logNote, noteInReach, type Note } from "./notes";
 import { createNotesView } from "./notes-view";
 import { FeedWatchers, WATCH, Watchers, seatsFromProps } from "./watchers";
 import { createWatchersView } from "./watchers-view";
@@ -105,7 +105,7 @@ export interface PlayerStatus {
   exhausted: boolean;
   sanity: number;
   /** What E would do right now, if anything: use a door, crawl into a hiding spot, or crawl out of one. */
-  prompt: "interact" | "hide" | "leave" | "read" | "close" | "monitor" | ElevatorPrompt | null;
+  prompt: "interact" | "hide" | "leave" | "read" | "close" | "monitor" | "take" | ElevatorPrompt | null;
 }
 
 /** What E does at an elevator: call it at a landing, or open the car's button panel (inside a car). */
@@ -120,7 +120,7 @@ export interface RuntimeOptions {
   onLockChange?: (locked: boolean) => void;
   onStatus?: (status: PlayerStatus) => void;
   /** A short-lived message for the HUD. */
-  onNotice?: (notice: "doorLocked" | "checkpoint" | "caught" | "garageDone" | "rampArrive" | "elevatorDead" | "elevatorAlarm") => void;
+  onNotice?: (notice: "doorLocked" | "doorKeyLocked" | "keyTaken" | "checkpoint" | "caught" | "rampArrive" | "elevatorDead" | "elevatorAlarm") => void;
   /** A line of speech to show as a subtitle (the guard), or null to clear it. */
   onSubtitle?: (text: string | null) => void;
   /** A controls tip to show (after the guard's opening), or null to clear it. */
@@ -129,7 +129,7 @@ export interface RuntimeOptions {
   onNote?: (note: { title: string; body: string[] } | null) => void;
   /** The security monitors: what the screen overlay shows (the selected camera's label, a clock, how much static), or null when closed. */
   /** The game is won: the guard led the player out and the mall let them go. */
-  onEnding?: (ending: "guard" | "garage" | "main") => void;
+  onEnding?: (ending: "guard" | "main") => void;
   onMonitor?: (view: { label: string; index: number; total: number; glitch: number; clock: string } | null) => void;
   /** The elevator car's button panel, on screen (E inside a car), or null when it is closed. */
   onElevatorPanel?: (panel: ElevatorPanel | null) => void;
@@ -353,7 +353,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const progress = emptyProgress();
   let shadow: Shadow | null = null; // made once the nav data has loaded (the game works without it, just without the shadow)
   const hunted = () => (shadow?.hunting ?? false) || fail.state !== "playing"; // manual saves are refused while it hunts, and during a fail
-  const snapshot = () => ({ area: "mall" as const, ...elevOutside(), yaw, notesRead: [...progress.notesRead], guard: progress.guard, exits: [...progress.exits], legends: [...progress.legends] });
+  const snapshot = () => ({ area: "mall" as const, ...elevOutside(), yaw, notesRead: [...progress.notesRead], guard: progress.guard, exits: [...progress.exits], legends: [...progress.legends], keys: [...progress.keys] });
   let walked = 0; // meters, drives the head bob phase
   let lastStepCycle = 0; // the bob cycle of the last footstep (footsteps land at the bob's low point)
   let flashOn = params.get("flash") === "1"; // the game starts with the flashlight off (debug: ?flash=1 starts with it on, for screenshots)
@@ -374,9 +374,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const doors = new Doors({
     onCreak: (x, y, z) => audio.creak(x, y, z),
     onSlam: (x, y, z) => audio.slam(x, y, z),
-    onLocked: (x, y, z) => {
+    onLocked: (x, y, z, kind) => {
       audio.rattle(x, y, z);
-      options.onNotice?.("doorLocked");
+      options.onNotice?.(kind === "key" ? "doorKeyLocked" : "doorLocked"); // the security office's lock, or the garage door the mall holds
     },
   });
   // The escalators between the atriums (escalators.ts): stopped at first; the mall switches them on and off while the
@@ -425,7 +425,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const feedWatchers = new FeedWatchers();
   const watchersView = createWatchersView((url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)); // fetched once the game is ready (see the loading below)
   scene.add(watchersView.object);
-  // The elusive exits (exits.ts): the garage (answer the payphone, the gate rises, up the ramp) and the main doors (held open
+  // The elusive exits (exits.ts): the main doors (held open
   // only while watched, from far off; `MainDoorsWatch`). Exits fade as sanity drops. `progress.exits` (saved) holds what was
   // seen and opened. ?exit=main reads the doors' note and (without ?x) puts the player up the east hall facing them (debug).
   // The south front's roll-down shutters (shutters-view.ts): the main doors' two bays roll up while they are held.
@@ -446,9 +446,53 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const k = Math.min(1, 10 / Math.max(1e-3, Math.hypot(d.x - px, d.y - py)));
     play(px + (d.x - px) * k, 1.4, -(py + (d.y - py) * k));
   };
-  let garageStage = 0; // 0 the phone rings, 1 answered (the gate is rising), 2 the gate is up
-  let garageGateT = 0;
-  const endGame = (kind: "guard" | "garage" | "main", delayMs: number) => {
+  // The security office's key (decided by Augusto, 2026-12-27): its door on floor 3 (doors.ts, f3_security) is locked
+  // until the player holds it, and it hangs at the booth of a garage (garage-gen.ts, `garageKeySpot`), where the payphone
+  // used to ring. E takes it: sanity back up to 75% (the garage keeps draining), the garage lets the player go (the first
+  // column swaps back to the mall), and it is saved (`progress.keys`). ?key=1 starts with it (debug).
+  const SECURITY_KEY = "security";
+  const hasKey = () => progress.keys.includes(SECURITY_KEY);
+  if (params.get("key") === "1") progress.keys.push(SECURITY_KEY); // debug: start holding the key
+  /** The booth reached: the first column will swap back to the mall; sanity back up to 75% (the drain goes on). */
+  const releaseGarage = () => {
+    garageReleased = true;
+    sanity.set(Math.max(sanity.level, 0.75));
+    sanity.snap();
+  };
+  /** Whether the player can take the key now: in a door's garage, in front of the booth's hook, within reach, looking at it. */
+  const keyInReach = (heading: number): boolean => {
+    if (area !== "garage" || !garage || garage.layout.arrival || hasKey()) return false;
+    const k = garageKeySpot(garage.layout);
+    const px = player.x;
+    const py = -player.z;
+    const d = Math.hypot(k.x - px, k.y - py);
+    return d < 1.9 && k.x - px > 0.2 && ((k.x - px) * Math.cos(heading) + (k.y - py) * Math.sin(heading)) / d > Math.cos((45 * Math.PI) / 180);
+  };
+  /** The key is the player's: off its hook, saved, and the garage lets them go. */
+  const takeKey = () => {
+    if (!garage || hasKey()) return;
+    progress.keys.push(SECURITY_KEY);
+    // kept in the last checkpoint at once (saves are made in the mall only): being caught before the next one keeps it
+    const cp = store.read("checkpoint");
+    if (cp) store.write("checkpoint", { ...cp, keys: [...progress.keys] });
+    for (const g of [...garages.values(), rampGarage]) g?.view.keyHolder.children.forEach((c) => (c.visible = false));
+    const k = garageKeySpot(garage.layout);
+    audio.keys(k.x, k.h, -k.y, 0.8);
+    releaseGarage();
+    options.onNotice?.("keyTaken");
+  };
+  /** Hangs the key on a garage's hook (once its model has loaded), shown while the player does not hold it. */
+  let keyModel: THREE.Object3D | null = null;
+  function dressKey(g: Garage) {
+    if (!keyModel || g.layout.arrival || g.view.keyHolder.children.length) return;
+    const o = keyModel.clone(true);
+    o.traverse((m) => {
+      if (m instanceof THREE.Mesh && ((m.material as THREE.Material).name === "barrier" || m.name.endsWith("_far"))) m.visible = false;
+    });
+    o.visible = !hasKey();
+    g.view.keyHolder.add(o);
+  }
+  const endGame = (kind: "guard" | "main", delayMs: number) => {
     if (ended) return;
     ended = true;
     setTimeout(() => {
@@ -501,11 +545,11 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   // The copy in the office level (offices-gen.ts, `pickSecRoom`): the same office in a maze room, a new one each visit,
   // its monitors working: CAM 1 to 7 show the mall, its CAM 8 the copy room itself (`copyCamera`). Debug: ?secnear=1
   // puts it in the arrival's chunk or next to it, ?secseed=<n> fixes the draw, ?atcopy=1 (with ?area=offices) starts at
-  // its console (?atcopy=door: outside its doorway, looking in; =far: from across the room outside), with ?monitor=1 on its feeds.
+  // its console (?atcopy=door: outside its doorway, looking in; =far: from across the room outside; =board: at its corkboard), with ?monitor=1 on its feeds.
   const copyView = createSecurityView(fetchSecurityModel, MALL_ROOM, CAMERAS[CAMERAS.length - 1]);
   copyView.object.visible = false;
   scene.add(copyView.object);
-  let copyRoom: { room: OfficeRoom; console: ConsoleSpot; camera: Camera; solids: Rect[]; cx: number; cy: number } | null = null;
+  let copyRoom: { room: OfficeRoom; console: ConsoleSpot; camera: Camera; solids: Rect[]; note: Note; cx: number; cy: number } | null = null;
   const secSeedParam = parseInt(params.get("secseed") ?? "", 10);
   const secRand = Number.isFinite(secSeedParam) ? rng(secSeedParam) : Math.random;
   /** Which feeds the monitors show: the floor 3 console's, or the copy's (CAM 8 is the copy room). */
@@ -592,14 +636,14 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   // strip is dressed as the garage's first column (a copy of it, turned half a turn, in each of the 6 places: 2 openings
   // x 3 floors), so entering is seamless: once the player is inside the strip and none of its holes (the opening, the
   // floor-2 secret door) is in view, the world swaps to the real garage with the same view and the maze appears beyond
-  // the doorways. The way back mirrors it: after the payphone, walking into the first column swaps back to the mall.
+  // the doorways. The way back mirrors it: after the booth (the security office's key), walking into the first column swaps back to the mall.
   // Debug key P and ?area=garage still enter with a fade, standing at the south opening.
   let area: "mall" | "garage" | "offices" = "mall";
   // `gapWalls`: the doorways from the first column to the second, which the mall walls up and opens while nobody looks
   // (`gapClosed`); `solid` is what the player collides with (the layout's boxes and the closed doorways).
   // Each of the six strip openings (2 x 3 floors) has its own garage (`entranceSeed`), built when first needed; `garage` is
   // the one the player is in (or last was in).
-  type Garage = { layout: GarageLayout; view: GarageView; gapWalls: Box[]; gapClosed: boolean[]; solid: Box[]; pitShut: boolean; gateUp: boolean };
+  type Garage = { layout: GarageLayout; view: GarageView; gapWalls: Box[]; gapClosed: boolean[]; solid: Box[]; pitShut: boolean };
   let garage: Garage | null = null;
   /** The garage a ramp led to (not cached: a new one every time). */
   let rampGarage: Garage | null = null;
@@ -617,7 +661,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const GARAGE_DRAIN = 1 / 220; // sanity per second lost in the garage: full to empty in under four minutes if lost
   /** Which opening and floor the player came in by, so the way out brings them back there. */
   let stripEntry: { e: GarageEntrance; floor: number } = { e: GARAGE_ENTRANCES[1], floor: STRIP_DOOR.floor };
-  /** Set once the payphone has been reached: the first column then swaps back to the mall. */
+  /** Set once the booth has been reached (the key taken, or its hook found empty): the first column then swaps back to the mall. */
   let garageReleased = false;
   /** After the swap back the player stands inside the strip: no swap into the garage again until they have walked out of it. */
   let stripHeld = false;
@@ -627,7 +671,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   let roundsAtPending = params.has("roundsat");
   let watchersAtPending = params.has("watchersat");
   let girlAtPending = params.has("girlat");
-  let ringTimer = 0;
   let startInGarage = params.get("area") === "garage" || params.get("area") === "ramp"; // debug: ?area=garage (or ramp: up a ramp, see enterRampMap) starts there, once everything has loaded
   // The office level (offices-gen.ts, offices-view.ts): an endless maze of office corridors, a level of its own like the
   // garage, built chunk by chunk around the player. The layout seed is fixed (?offseed=random or a number changes it).
@@ -668,7 +711,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     }
     const room = secRoomFrame(cell);
     const camera = copyCamera(room, OFFICES.HEIGHT);
-    copyRoom = { room, console: consoleOf(room), camera, solids: roomSolids(room), cx: Math.floor(cell.gx / OFFICES.GRID), cy: Math.floor(cell.gy / OFFICES.GRID) };
+    copyRoom = { room, console: consoleOf(room), camera, solids: roomSolids(room), note: logNote(room), cx: Math.floor(cell.gx / OFFICES.GRID), cy: Math.floor(cell.gy / OFFICES.GRID) };
     copyView.setRoom(room, camera);
   };
   // The black of a fail (caught, fainted): a plain overlay, so it works on every quality preset, under the HUD text (z-index 5).
@@ -851,6 +894,18 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       }
       doors.load(gltf.scene);
       const piece = (name: string) => loader.loadAsync(`./models/kit/${name}.glb`).then((g) => g.scene).catch(() => null); // optional: no model, no event of that kind
+      if (params.get("secdoor") === "open") {
+        // debug (screenshots): the security office's door unlocked and open
+        doors.unlock("f3_security");
+        doors.openNow("f3_security");
+      }
+      // the key on the garages' booth hook (any built already too)
+      void piece("sec_key_ring").then((o) => {
+        if (!o) return;
+        styleBlockout(o, QUALITY_PRESETS[quality].detail);
+        keyModel = o;
+        for (const g of [...garages.values(), rampGarage]) if (g) dressKey(g);
+      });
       const carTypes = ["hatch", "sedan", "suv", "4x4", "pickup", "van"] as const;
       const [chairPiece, binPiece, , ...carPieces] = await Promise.all([piece("chair_loose"), piece("trash_bin"), elevView.load(piece), ...carTypes.map((t) => piece(`car_${t}`))]);
       // the garage's parked cars, before the strips and garages are built (a missing one is drawn as the old box)
@@ -885,6 +940,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         }
       }
       walk.load(gltf.scene, [...(loadedProps?.colliders ?? []), ...securityView.colliders()]);
+      // the security office's steel doors get their detailed leaves, after the colliders are built: a door's leaves are
+      // never walls (doors.ts keeps the player out of a shut one)
+      void doors.dressLeaves(piece, (o) => styleBlockout(o, QUALITY_PRESETS[quality].detail));
       try {
         nav = NavGrid.fromData((await (await fetch(NAV_URL)).json()) as NavData);
         const made = new Shadow(nav);
@@ -1003,13 +1061,14 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const view = createGarageView(layout, { gapWalls: walls });
     view.group.visible = false;
     scene.add(view.group);
-    const g: Garage = { layout, view, gapWalls: walls, gapClosed: walls.map(() => false), solid: [], pitShut: false, gateUp: false };
+    const g: Garage = { layout, view, gapWalls: walls, gapClosed: walls.map(() => false), solid: [], pitShut: false };
     refreshSolid(g);
+    dressKey(g);
     return g;
   }
-  /** What the player collides with: the walls and cars (not the ramps, which are walked; not the gate once it is up), the pit's walls, the doorways that are walled up. */
+  /** What the player collides with: the walls and cars (not the ramps, which are walked), the pit's walls, the doorways that are walled up. */
   function refreshSolid(g: Garage) {
-    g.solid = [...g.layout.boxes.filter((b) => b.kind !== "ramp" && !(g.gateUp && b === g.layout.gate)), ...pitBoxes(g.layout, g.pitShut), ...exitPen(g.layout), ...g.gapWalls.filter((_, k) => g.gapClosed[k])];
+    g.solid = [...g.layout.boxes.filter((b) => b.kind !== "ramp"), ...pitBoxes(g.layout, g.pitShut), ...exitPen(g.layout), ...g.gapWalls.filter((_, k) => g.gapClosed[k])];
   }
 
   /** Dresses the mall's parking strip as each garage's first column, in each of the 6 places (2 openings x 3 floors). */
@@ -1081,6 +1140,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     progress.exits = [...saved.exits];
     legends.load(saved.legends);
     progress.legends = [...legends.woken];
+    progress.keys = [...saved.keys];
+    doors.relock(SECURITY_KEY); // the security office: locked and shut again (a save holding its key opens it with E)
+    for (const g of [...garages.values(), rampGarage]) g?.view.keyHolder.children.forEach((c) => (c.visible = !hasKey()));
     stamina.reset();
     sanity.set(1); // sanity and the flashlight charge are not saved: they start fresh
     sanity.snap();
@@ -1238,13 +1300,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     walk.fallSpeed = 0;
     eyeY = NaN;
   };
-  /** The roll-up gate shut again (each visit starts with the phone ringing): in the collision until the telephone has been answered. Call before `setGaps` or `refreshSolid`. */
-  const resetGate = (g: Garage) => {
-    g.gateUp = false;
-    g.view.setGate(0);
-    garageStage = 0;
-    garageGateT = 0;
-  };
   /** Walls up or opens the garage's doorways from the first column to the second (view and collision). */
   const setGaps = (closed: (k: number) => boolean) => {
     if (!garage) return;
@@ -1274,14 +1329,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     shadow?.reset(60);
     stripEntry = { e, floor: f };
     garageReleased = false;
-    resetGate(garage);
     setGaps(() => true); // the doorways to the second column open one by one, each while the player is not looking at it
     showArea("garage");
     dockGarage(garage);
     floor = 0;
     player.set(g.x, 0, -g.y);
     turnAround();
-    ringTimer = -8;
   };
   /** Garage to mall, the same way: the strip's block around the player, the wall of the stairwell now an opening. */
   const swapToMall = () => {
@@ -1305,7 +1358,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     shadow?.reset(60);
     garage.view.group.visible = false;
     garage = garageFor(GARAGE_ENTRANCES[1], STRIP_DOOR.floor); // the debug key's garage: the south opening on floor 2
-    resetGate(garage);
     setGaps(() => false); // (by the fade: no strip to match)
     showArea("garage");
     dockGarage(garage);
@@ -1319,7 +1371,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     eyeY = NaN;
     stripEntry = { e: GARAGE_ENTRANCES[1], floor: STRIP_DOOR.floor }; // the spawn is the south opening's block
     garageReleased = false;
-    ringTimer = -8; // the phone starts ringing a little after the player arrives
   };
   /** A random one of the six strip openings (or the debug ?ramptarget=<north|south>:<floor 1-3>): where a ramp garage's doorway comes out. */
   const pickStripTarget = () => {
@@ -1362,7 +1413,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   /**
    * Up a ramp into the next garage, with nothing changing on screen: the garage above (see prepRamp) becomes the world,
    * its frame turned back to its own axes and the player, their heading, their speed and the eye carried over with it.
-   * The next garage has no booth, no payphone and no ramps; its way out is an open doorway onto a random strip.
+   * The next garage has no booth, no key and no ramps; its way out is an open doorway onto a random strip.
    */
   const adoptRamp = () => {
     const p = rampPrep;
@@ -1398,7 +1449,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const vy = -velocity.y;
     velocity.set(c * vx - sn * vy, -(sn * vx + c * vy));
     if (!Number.isNaN(eyeY)) eyeY -= GARAGE.RAMP_RISE; // the new floor is a ramp's rise lower than the old one's
-    ringTimer = 0;
     options.onNotice?.("rampArrive");
   };
   /** Debug (?area=ramp): starts in an arrival garage, on its ramp, as if the player had come up it. */
@@ -1427,7 +1477,6 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     pitch = 0;
     velocity.set(0, 0);
     eyeY = NaN;
-    ringTimer = 0;
     options.onNotice?.("rampArrive");
   };
   const leaveGarage = () => {
@@ -1676,7 +1725,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   };
   /**
    * Into a garage by elevator: the one behind the strip opening on the boarding tower's side (tower A, south: the south
-   * opening; tower B the north one) on the floor the player asked for, entered as if through that opening (its payphone,
+   * opening; tower B the north one) on the floor the player asked for, entered as if through that opening (its booth and key,
    * its way back), with the car docked in its wall. Null if that garage has no dock.
    */
   const enterGarageByElevator = (from: ElevCar, pressed: number): LandingPlace | null => {
@@ -1698,11 +1747,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     dropPrep();
     garage.view.group.visible = false;
     garage = next;
-    resetGate(garage);
     setGaps(() => false); // (no strip to match: the maze is open)
     stripEntry = { e, floor: pressed };
     garageReleased = false;
-    ringTimer = -8; // the phone starts ringing a little after the player arrives
     scouting.visitedGarage();
     showArea("garage");
     dockGarage(garage);
@@ -1928,12 +1975,18 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       else if (hiding.state === "in") hiding.leave();
       else if (!hiding.active && elevUse()) {
         // (an elevator's button or call panel)
+      } else if (!hiding.active && keyInReach(yawToHeading(yaw))) {
+        takeKey();
       } else if (!hiding.active && area === "offices" && copyRoom && consoleInReach(player.x, -player.z, 0, yawToHeading(yaw), copyRoom.console)) {
         // the copy's console: the same feeds, but its CAM 8 is this room
         feedFrom = "copy";
         monitoring.enter();
         velocity.set(0, 0);
         flashOn = false;
+      } else if (!hiding.active && area === "offices" && copyRoom && noteInReach([copyRoom.note], player.x, -player.z, 0, yawToHeading(yaw))) {
+        // the guard's log, pinned on the copy's corkboard too
+        openNote(copyRoom.note);
+        velocity.set(0, 0);
       } else if (!hiding.active && area === "mall") {
         const atConsole = area === "mall" && consoleInReach(player.x, -player.z, floor, yawToHeading(yaw));
         const note = area === "mall" && !atConsole ? noteInReach(NOTES, player.x, -player.z, floor, yawToHeading(yaw)) : null;
@@ -1950,7 +2003,14 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         } else if (spot) {
           hiding.enter(spot, player.x, -player.z, yaw);
           flashOn = false; // hiding is done in the dark
-        } else if (door) doors.use(door.id);
+        } else if (door) {
+          if (door.locked && door.lock && progress.keys.includes(door.lock)) {
+            // the player holds its key: unlocked for good (a plain player door from now on), and opened
+            doors.unlock(door.id);
+            say(es.keyTurn, 2200);
+          }
+          doors.use(door.id);
+        }
       }
     }
     if (e.code === "KeyH" && !e.repeat && shadow) {
@@ -2242,14 +2302,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       if (params.get("area") === "ramp") enterRampMap();
       else {
         enterGarage();
-        garageReleased = params.get("released") === "1"; // debug: as if the payphone had been answered
-        if (params.get("garagestage") === "2" && garage) {
-          // debug (screenshots): the gate is already up
-          garageStage = 2;
-          garage.gateUp = true;
-          garage.view.setGate(1);
-          refreshSolid(garage);
-        }
+        garageReleased = params.get("released") === "1"; // debug: as if the key had been taken
       }
       if (params.has("x") && params.has("y")) {
         // debug (screenshots): ?x ?y ?yaw ?pitch place the player inside the garage, in garage plan coordinates
@@ -2307,12 +2360,19 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       if (params.has("atcopy") && copyRoom) {
         // debug (screenshots): ?atcopy=1 at the copy's console, facing the desk; ?atcopy=door just outside its doorway, looking in
         const r = copyRoom.room;
+        const board = params.get("atcopy") === "board"; // (in front of its corkboard, at the pinned log)
         const door = params.get("atcopy") === "door" || params.get("atcopy") === "far";
         const out = params.get("atcopy") === "far" ? 6.8 : 1.6; // (far: across the room outside, at its far wall)
         const at = door ? roomPoint(r, (r.door[0] + r.door[1]) / 2 + 0.3, r.D + r.wall + out) : roomPoint(r, r.W / 2, 1.9);
         const desk = roomPoint(r, r.W / 2, 0.56);
+        const log = copyRoom.note;
+        if (board) {
+          at.x = log.x + Math.cos(log.wall!.facing) * 0.9;
+          at.y = log.y + Math.sin(log.wall!.facing) * 0.9;
+        }
+        const target = board ? log : desk;
         player.set(at.x, 0, -at.y);
-        yaw = headingToYaw(Math.atan2(desk.y - at.y, desk.x - at.x));
+        yaw = headingToYaw(Math.atan2(target.y - at.y, target.x - at.x));
         pitch = THREE.MathUtils.degToRad(num("pitch", door ? -8 : -18));
         offices.view.stream(player.x, -player.z);
         for (let k = 0; k < 30; k++) offices.view.stream(player.x, -player.z, 1);
@@ -2377,53 +2437,23 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           if (!rampPrep || rampPrep.idx !== idx) prepRamp(garage, idx);
         } else if (rampPrep && !near(lay.ramps[rampPrep.idx].box, 16)) dropPrep();
       }
-      // (a garage reached by a ramp keeps draining until the player is out: there is no call to answer)
-      sanity.setDrain("garage", garageReleased && !lay.arrival ? 0 : GARAGE_DRAIN);
-      const vis = lay.arrival ? 1 : exitVisibility(sanity.level); // exits fade as sanity drops
-      if (!lay.arrival) garage.view.setExitStrength(vis);
+      // The garage drains sanity the whole time the player is in it, light or no light (decided by Augusto, 2026-12-27: the
+      // light gives nothing back here, see `sanity.recovers` below), the booth's key included: it restores, it does not save.
+      sanity.setDrain("garage", GARAGE_DRAIN);
       if (dt > 0 && !fail.locked) {
-        if (!garageReleased || lay.arrival) {
-          ringTimer += dt;
-          if (ringTimer >= 3.4) {
-            ringTimer = 0;
-            // the payphone rings; in a garage reached by a ramp, the sound comes from the way out (the first column's door)
-            if (garageReleased) audio.ring(0.6, 1.2, -lay.stairDoor.y);
-            else if (vis > 0.05) audio.ring(lay.goal.x, 1.2, -lay.goal.y); // at the bottom of sanity even the ring is gone
-          }
+        if (!garageReleased && !lay.arrival && hasKey() && atGoal(lay, player.x, -player.z)) {
+          // the key was already taken (from another garage's booth): the hook is empty, but reaching it still lets the player go
+          releaseGarage();
+          say(es.hookEmpty, 3200);
         }
-        if (!lay.arrival && garageStage === 1) {
-          // the roll-up gate rises: a beat of silence, then three seconds up
-          garageGateT += dt;
-          garage.view.setGate(Math.min(1, Math.max(0, (garageGateT - 1.5) / 3)));
-          if (garageGateT >= 4.5) {
-            garageStage = 2;
-            garage.gateUp = true;
-            refreshSolid(garage);
-            mark(EXIT_FLAGS.garageOpen);
-          }
-        }
-        if (!garageReleased && atGoal(lay, player.x, -player.z) && vis >= EXIT_MIN) {
-          // the call is answered: the line cuts, the drain stops, and there are two ways out: the way in (the strip's first
-          // column, back to the mall) and the roll-up gate, which begins to rise (the ramp to the street: the garage exit)
-          garageReleased = true;
-          if (!lay.arrival) {
-            sanity.set(Math.max(sanity.level, 0.75));
-            sanity.snap();
-            options.onNotice?.("garageDone");
-            garageStage = 1;
-            garageGateT = 0;
-            say(es.garagePhone, 3600);
-            audio.creak(lay.gate.x0, 1.2, -(lay.gate.y0 + lay.gate.y1) / 2);
-          }
-        } else if (!lay.arrival && garageStage === 2 && atExit(lay, player.x, -player.z) && vis >= EXIT_MIN) endGame("garage", 1500);
-        else if (sanity.level <= 0.02 && fail.trigger("faint")) options.onNotice?.("caught");
+        if (sanity.level <= 0.02 && fail.trigger("faint")) options.onNotice?.("caught");
         else if (!lay.arrival && !pose && player.y >= GARAGE.RAMP_SWAP && params.get("rampswap") !== "off") adoptRamp(); // up a ramp, above the ceiling: the garage that was above it
         else if (lay.arrival && !pose && player.x < -2 && !exitInView(lay)) swapToMall(); // out through the doorway, into the mall drawn beyond it: when the garage is behind the player, the world turns into the mall
         else if (strip && !pose && !lay.arrival) {
           const { e, floor: f } = stripEntry;
           const inStrip = player.x > 0.5 && player.x < lay.cell - 0.7 && strip.places.get(placeKey(e, f))?.rows.has(Math.floor(-player.z / lay.cell));
-          // The mall shifts the doorways to the second column while nobody looks: before the call they open (the maze
-          // unfolds around the strip the player came in by); after it, with the player back in the strip's part of the
+          // The mall shifts the doorways to the second column while nobody looks: before the key they open (the maze
+          // unfolds around the strip the player came in by); after it (or the empty hook), with the player back in the strip's part of the
           // first column, they wall up again, and once all are walled and the opening is out of view, it is the mall again.
           const want = !(garageReleased && inStrip);
           let changed = false;
@@ -2476,7 +2506,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     if (shadow && area === "mall") shadowView.update(shadow, now / 1000, camera);
     // On the walk out with the guard nothing brings sanity back and a steady dread drains it (escort.ts).
     const escorting = rounds.phase === "escort";
-    sanity.recovers = !escorting;
+    sanity.recovers = !escorting && area !== "garage"; // in a garage neither the light nor rest gives sanity back (Augusto, 2026-12-27)
     sanity.setDrain("escort", escorting ? ESCORT.DRAIN : 0);
     const levelLit = inCar ? true : area === "garage" && garage ? litByTube(garage.layout, player.x, -player.z) : area === "offices" && offices ? offices.world.litAt(player.x, -player.z) : false; // (a car's light is always on)
     sanity.update(dt, flashOn || levelLit ? 1 : 0);
@@ -2849,8 +2879,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           ? "close"
           : atElevator
             ? atElevator
+            : keyInReach(heading)
+              ? "take"
             : area === "offices" && copyRoom && consoleInReach(player.x, -player.z, 0, heading, copyRoom.console)
               ? "monitor"
+            : area === "offices" && copyRoom && noteInReach([copyRoom.note], player.x, -player.z, 0, heading)
+              ? "read"
             : area !== "mall"
               ? null
             : consoleInReach(player.x, -player.z, floor, heading) && !hiding.active

@@ -1,7 +1,7 @@
 // Garage test: the generator (src/engine/garage-gen.ts): the same garage from the same seed, a way from the stairwell
-// door to the payphone that a body can really walk, the recurring van, signs that go wrong.
+// door to the booth, where the security office's key hangs, that a body can really walk, the recurring van, signs that go wrong.
 // Run: npm run test:garage
-import { GARAGE, GARAGE_ENTRANCES, GARAGE_ENTRANCE_DEPTH, GARAGE_EXIT_INSIDE, STRIP_WEST, atExit, atGoal, blockRange, entranceSeed, garageToStrip, generateGarage, pitBoxes, rampHeight, resolveGarage, stripBlockAt, stripBoxes, stripPart, stripToGarage, columnGaps, gapWalls, seamSeen, stripRows, stripSeams } from "../src/engine/garage-gen.ts";
+import { GARAGE, GARAGE_ENTRANCES, GARAGE_ENTRANCE_DEPTH, GARAGE_EXIT_INSIDE, STRIP_WEST, atGoal, blockRange, entranceSeed, garageKeySpot, garageToStrip, generateGarage, pitBoxes, rampHeight, resolveGarage, stripBlockAt, stripBoxes, stripPart, stripToGarage, columnGaps, gapWalls, seamSeen, stripRows, stripSeams } from "../src/engine/garage-gen.ts";
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -50,7 +50,7 @@ while (stack.length) {
     if (free((a + 0.5) * STEP, (b + 0.5) * STEP)) stack.push(b * nx + a);
   }
 }
-check("a body can walk from the stairwell door to the payphone", reached, `${cells} free cells reached`);
+check("a body can walk from the stairwell door to the booth's key", reached, `${cells} free cells reached`);
 // and almost all the open floor is connected (no cars walling the player into the first bays)
 check("a good share of the garage floor is reachable", cells > nx * ny * 0.35, `${((100 * cells) / (nx * ny)).toFixed(0)}%`);
 
@@ -70,40 +70,19 @@ check("and ones that point the right way early on", g.signs.some((s) => s.kind =
 // no object stands on the spawn or goal; lights flicker
 check("some lights flicker and some are dead", g.lights.some((l) => l.state === "flicker") && g.lights.some((l) => l.state === "dead") && g.lights.filter((l) => l.state === "on").length > g.lights.length / 2);
 check("dead ends exist", g.deadEnds.length >= 1);
-check("the booth has a payphone box", g.boxes.some((b) => b.kind === "phone") && g.boxes.some((b) => b.kind === "booth"));
-// the way out: shut by the gate, open once the gate is taken out of the collision
+check("the booth stands, and no payphone, gate or street ramp", g.boxes.some((b) => b.kind === "booth") && !g.boxes.some((b) => (b.kind as string) === "phone" || (b.kind as string) === "gate"));
+// the key: on the booth's west face, beside the window, with the goal right in front of it (Augusto, 2026-12-27)
 {
-  const reach = (boxes: typeof g.boxes) => {
-    const fr = (x: number, y: number) => {
-      if (x < R || y < R || x > g.width + GARAGE.RAMP_LENGTH + 1 || y > g.depth - R) return false;
-      const [rx, ry] = resolveGarage(boxes, x, y, R);
-      return Math.abs(rx - x) < 1e-6 && Math.abs(ry - y) < 1e-6;
-    };
-    const step = 0.3;
-    const w = Math.ceil((g.width + GARAGE.RAMP_LENGTH + 2) / step);
-    const d = Math.ceil(g.depth / step);
-    const vis = new Uint8Array(w * d);
-    const st = [Math.floor(g.goal.y / step) * w + Math.floor(g.goal.x / step)];
-    vis[st[0]] = 1;
-    while (st.length) {
-      const k = st.pop()!;
-      const i = k % w;
-      const j = (k - i) / w;
-      if (atExit(g, (i + 0.5) * step, (j + 0.5) * step)) return true;
-      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const a = i + di;
-        const b = j + dj;
-        if (a < 0 || b < 0 || a >= w || b >= d || vis[b * w + a]) continue;
-        vis[b * w + a] = 1;
-        if (fr((a + 0.5) * step, (b + 0.5) * step)) st.push(b * w + a);
-      }
-    }
-    return false;
-  };
-  check("the gate is in the east wall, south of the booth", g.gate.kind === "gate" && g.gate.x0 >= g.width - 1 && g.gate.y1 < g.booth.y0, `y ${g.gate.y0.toFixed(1)} to ${g.gate.y1.toFixed(1)}`);
-  check("with the gate shut the way out cannot be reached from the payphone", !reach(g.boxes));
-  check("with the gate open it can", reach(g.boxes.filter((b) => b !== g.gate)));
-  check("the exit zone is on the ramp, outside the garage", g.exitZone.x > g.width && !atExit(g, g.goal.x, g.goal.y));
+  const k = garageKeySpot(g);
+  check("the key hangs on the booth's west face", Math.abs(k.x - g.booth.x0) < 1e-9 && k.y > g.booth.y0 && k.y < g.booth.y1 && k.h > 1 && k.h < 2, `${k.x.toFixed(1)}, ${k.y.toFixed(1)}, h ${k.h}`);
+  check("the goal is in front of the key, within reach of it", g.goal.x < k.x && Math.hypot(g.goal.x - k.x, g.goal.y - k.y) < 1.5 && atGoal(g, g.goal.x, g.goal.y));
+  // no way out to the east: the goal row's east wall is solid (the old gate was there)
+  const gy = g.goal.y;
+  check("the east wall at the booth's row is solid", g.boxes.some((b) => b.kind === "wall" && b.x0 >= g.width - 1 && b.y0 <= gy && b.y1 >= gy));
+  const ex = g.width - 0.1; // inside the east wall
+  const gaps: string[] = [];
+  for (let y = 0.25; y < g.depth - 0.25; y += 0.25) if (!g.boxes.some((b) => (b.kind === "wall" || b.kind === "column") && b.x0 <= ex && b.x1 >= ex && b.y0 <= y && b.y1 >= y)) gaps.push(y.toFixed(2));
+  check("the east wall is whole, end to end (no way out east)", !gaps.length, gaps.slice(0, 5).join(" "));
 }
 // the collision push
 {
@@ -171,7 +150,7 @@ for (const e of GARAGE_ENTRANCES) {
 const part = stripPart(g);
 const partDoor = stripPart(g, true);
 check("the dressing is column 0 only", part.boxes.every((b) => b.x0 >= -0.4 && b.x1 <= GARAGE.CELL + 0.4) && part.cars.every((c) => c.x <= GARAGE.CELL) && part.lights.length <= 4 * GARAGE.ROWS && part.lights.length >= 2 * GARAGE.ROWS);
-check("the dressing leaves out the stairwell door and the booth", part.boxes.every((b) => b.kind !== "door" && b.kind !== "booth" && b.kind !== "phone"));
+check("the dressing leaves out the stairwell door and the booth", part.boxes.every((b) => b.kind !== "door" && b.kind !== "booth"));
 check("the west wall stays, with the opening cut out of it", part.boxes.some((b) => b.kind === "wall" && b.x0 < 0) && !part.boxes.some((b) => b.kind === "wall" && b.x0 < 0 && b.y1 > g.stairDoor.y - 3 && b.y0 < g.stairDoor.y + 3));
 check("the floor-2 door cuts 3 m out of the far wall (and its corner column)", partDoor.boxes.length === part.boxes.length - 1 && partDoor.boxes.some((b) => b.kind === "wall" && b.y0 > g.depth - 0.5 && b.x0 === 3) && !part.boxes.some((b) => b.kind === "wall" && b.y0 > g.depth - 0.5 && b.x0 === 3));
 for (const e of GARAGE_ENTRANCES) {
@@ -288,7 +267,7 @@ for (const e of GARAGE_ENTRANCES) {
     }));
     // the arrival garage
     const arr = generateGarage(seed * 104729, { arrival: true });
-    if (arr.ramps.length || arr.boxes.some((b) => b.kind === "booth" || b.kind === "phone" || b.kind === "door")) bad += ` ${seed}:arrivalHasRampBoothOrDoor`;
+    if (arr.ramps.length || arr.boxes.some((b) => b.kind === "booth" || b.kind === "door")) bad += ` ${seed}:arrivalHasRampBoothOrDoor`;
     const L = arr.landing;
     if (!L) bad += ` ${seed}:noLanding`;
     else {

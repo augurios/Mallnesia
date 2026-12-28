@@ -77,11 +77,13 @@ for (const [name, whole] of Object.entries(geos)) {
 
 // Secret doors: same material as the walls, so a closed door disappears into them.
 const doorMat = doc.createMaterial("doors").setBaseColorFactor(MATERIALS.walls.color).setRoughnessFactor(MATERIALS.walls.rough).setMetallicFactor(0);
+// (a steel door's own leaves until the game swaps in its kit pieces)
+const steelDoorMat = doc.createMaterial("doors_steel").setBaseColorFactor(MATERIALS.door_steel.color).setRoughnessFactor(MATERIALS.door_steel.rough).setMetallicFactor(0);
 for (const { d, y0, half, sx, sz } of doorNodes) {
   const root = doc
     .createNode(`door_${d.id}`)
     .setTranslation([d.x, y0, -d.y])
-    .setExtras({ door: d.id, floor: d.floor - 1, axis: d.axis, width: d.width, ...(d.leadsTo ? { leadsTo: d.leadsTo } : {}) });
+    .setExtras({ door: d.id, floor: d.floor - 1, axis: d.axis, width: d.width, ...(d.leadsTo ? { leadsTo: d.leadsTo } : {}), ...(d.lock ? { lock: d.lock } : {}) });
   // Leaf a hinges at the low end of the door line, leaf b at the high end; each reaches the centre.
   const leaves = d.axis === "x"
     ? [{ tag: "a", pivot: [-half, 0, 0], dir: [1, 0] }, { tag: "b", pivot: [half, 0, 0], dir: [-1, 0] }]
@@ -97,7 +99,7 @@ for (const { d, y0, half, sx, sz } of doorNodes) {
       : boxGeo(-DOOR_T / 2, DOOR_T / 2, 0, doorData.height, az0, az1);
     const prim = doc
       .createPrimitive()
-      .setMaterial(doorMat)
+      .setMaterial(d.style === "steel" ? steelDoorMat : doorMat)
       .setAttribute("POSITION", doc.createAccessor().setType("VEC3").setArray(new Float32Array(box.pos)).setBuffer(buffer))
       .setAttribute("NORMAL", doc.createAccessor().setType("VEC3").setArray(new Float32Array(box.nrm)).setBuffer(buffer))
       .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(box.idx)).setBuffer(buffer));
@@ -105,7 +107,9 @@ for (const { d, y0, half, sx, sz } of doorNodes) {
       .createNode(`door_${d.id}_${leaf.tag}`)
       .setTranslation(leaf.pivot as [number, number, number])
       .setMesh(doc.createMesh(`door_${d.id}_${leaf.tag}`).addPrimitive(prim))
-      .setExtras({ leaf: true, sign });
+      // a steel door's leaf is a kit piece the game puts on the pivot (sec_door_leaf_a, or _b mirrored): its hinge edge on
+      // the pivot, turned so its length runs along the leaf (its local +z) and its +x face looks away from where it swings (mirrored when the turn alone would face it the other way)
+      .setExtras(d.style === "steel" ? { leaf: true, sign, kit: `sec_door_leaf_${leaf.tag}`, kitAt: [(leaf.dir[0] * len) / 2, 0, (leaf.dir[1] * len) / 2], kitYaw: Math.atan2(leaf.dir[0], leaf.dir[1]), kitMirror: sign > 0 } : { leaf: true, sign });
     root.addChild(pivot);
     triangles += box.idx.length / 3;
   }

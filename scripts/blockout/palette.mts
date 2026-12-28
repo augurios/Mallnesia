@@ -187,5 +187,7 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   locker_paint: { color: hex("#7b827d"), rough: 0.5 },
   cork: { color: hex("#9a7350"), rough: 0.95 },
   water_jug: { color: [0.32, 0.52, 0.78, 0.5], rough: 0.12, blend: true },
+  door_steel: { color: hex("#6b7176"), rough: 0.45 }, // the security office's painted steel door
+  key_tag: { color: hex("#b0281d"), rough: 0.4, glow: [0.05, 0.006, 0.004] }, // the key's red plastic tag, faintly catching the booth's light
   led_green: { color: hex("#0a4a14"), rough: 0.3, glow: [0.05, 1, 0.15] },
 };
