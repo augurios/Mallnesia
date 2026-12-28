@@ -2004,7 +2004,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
           hiding.enter(spot, player.x, -player.z, yaw);
           flashOn = false; // hiding is done in the dark
         } else if (door) {
-          if (door.locked && door.lock && progress.keys.includes(door.lock)) {
+          if (door.lock && progress.keys.includes(door.lock)) {
             // the player holds its key: unlocked for good (a plain player door from now on), and opened
             doors.unlock(door.id);
             say(es.keyTurn, 2200);
