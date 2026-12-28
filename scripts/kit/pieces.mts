@@ -19,7 +19,8 @@ import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-s
 import { type ClawStyle, CLAW_STYLES, clawMarqueeSvg, clawFrontSvg, clawSideSvg, clawDeckSvg, doubleMarqueeSvg, doubleFrontSvg, capsuleCardSvg, capsuleHeaderSvg, gumballStickerSvg, changerPanelSvg, rulesBannerSvg } from "./arcade.mts";
 import { STORE_BRANDS, STORE_PROMOS, STORE_BOX_UV, PROMO_STORE_PX, RENT_PX, type StoreBrand, type Trade, storeFasciaSvg, storeVacantFasciaSvg, eyeChartSvg, rentSvg, multitiendaSvg } from "./stores.mts";
 import { CAR_PIECES } from "./cars.mts";
-import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg } from "./security-papers.mts";
+import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg, logPageSvg } from "./security-papers.mts";
+import { LOG_PAPER } from "../../src/engine/security.ts";
 
 export interface Piece {
   /** Geometry by material name (see scripts/blockout/palette.mts), or by part name for a `textured` part. */
@@ -4601,6 +4602,27 @@ function secBoard(): Piece {
     if (p === "sticky") return; // it sticks
     for (const s of [-1, 1]) fine(piece, pins[(k + (s > 0 ? 1 : 0)) % pins.length], domeX(at(s * (w / 2 - 0.018), h / 2 - 0.016), 0.0055, 0.012));
   });
+  // the guard's log (the `sombra` note, read here with E: src/engine/notes.ts): a notebook page on top of the others,
+  // pinned at its top corners, its foot curling off the cork (the corner away from the sticky note more)
+  {
+    const { z, y, w, h, turn: a } = LOG_PAPER;
+    const lg = (piece.parts.pic_log ??= new Geo());
+    (piece.images ??= {}).pic_log = logPageSvg();
+    const x0 = cx + 0.0008 + papers.length * 0.0004 + 0.0004;
+    const lift = (u: number, v: number) => 0.014 * Math.max(0, (-v - h / 2 + 0.07) / 0.07) ** 2 * (0.55 + 0.45 * (0.5 - u / w)); // v from -h/2 (foot) to h/2
+    const at = (u: number, v: number): V3 => [x0 + lift(u, v), y + u * Math.sin(a) + v * Math.cos(a), z + u * Math.cos(a) - v * Math.sin(a)];
+    const COLS = 3;
+    const ROWS = 6;
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c < COLS; c++) {
+        const [ua, ub] = [w / 2 - (w * c) / COLS, w / 2 - (w * (c + 1)) / COLS];
+        const [va, vb] = [h / 2 - (h * r) / ROWS, h / 2 - (h * (r + 1)) / ROWS];
+        const [sa, sb] = [c / COLS, (c + 1) / COLS];
+        const [ta, tb] = [r / ROWS, (r + 1) / ROWS];
+        lg.quadN(at(ua, va), at(ub, va), at(ub, vb), at(ua, vb), n, n, n, n, [[sa, ta], [sb, ta], [sb, tb], [sa, tb]]);
+      }
+    for (const s of [-1, 1]) fine(piece, s > 0 ? "candy_red" : "candy_yellow", domeX(at(s * (w / 2 - 0.016), h / 2 - 0.014), 0.0055, 0.012));
+  }
   return piece;
 }
 

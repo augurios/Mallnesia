@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Note } from "./notes";
 import { FLOOR_HEIGHT } from "./walk";
 
-// A note is a sheet of paper lying on the floor: cream, a few ruled lines, a faint glow of its own so it can be found in
+// A note is a sheet of paper lying on the floor (one on a wall, `Note.wall`, is drawn by its kit piece): cream, a few ruled lines, a faint glow of its own so it can be found in
 // the dark at close range. Placeholder look. Read ones are dimmer, so the player can see what they have already read.
 
 const paperTexture = (): THREE.CanvasTexture => {
@@ -46,6 +46,7 @@ export function createNotesView(notes: Note[]): NotesView {
   const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false });
   const mats = new Map<string, THREE.MeshStandardMaterial>();
   for (const n of notes) {
+    if (n.wall) continue; // a paper on a wall is part of its kit piece (the guard's log on the corkboard)
     const m = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xcdbf94, emissiveMap: tex, emissiveIntensity: 0.22, roughness: 0.95 });
     mats.set(n.id, m);
     const mesh = new THREE.Mesh(geo, m);

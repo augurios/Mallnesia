@@ -7,6 +7,9 @@
 // the people are fictional, the only real number is 911. The calendar is a hardware store's giveaway (a fictional one)
 // with a photo of a coffee field under a volcano: the land was a coffee plantation before the mall (CLAUDE.md, backstory).
 
+import { es } from "../../src/strings/es-CR.ts";
+import { LOG_PAPER } from "../../src/engine/security.ts";
+
 const HAND = "Bradley Hand, Noteworthy, Marker Felt, Chalkboard, Comic Sans MS, cursive";
 const SANS = "Arial, Helvetica, sans-serif";
 const MONO = "Courier New, Courier, monospace";
@@ -230,5 +233,76 @@ export function dvrFaceSvg(): string {
   b += text(40, 60, 36, "DVR", { weight: 700, fill: "#c9cbcf" });
   b += text(130, 60, 20, "8 CANALES · H.264", { fill: "#8e9196" });
   ["POWER", "HDD", "REC", "NET"].forEach((t, k) => (b += text(520 + k * 80, 84, 14, t, { anchor: "middle", fill: "#8e9196" })));
+  return svg(W, H, b);
+}
+
+// ---- the guard's log, pinned on the corkboard (the `sombra` note) ---------------------------------------------------
+
+/** The log page's pixels: LOG_PAPER's size at 3000 px a meter. */
+export const LOG_PX = { w: Math.round(LOG_PAPER.w * 3000), h: Math.round(LOG_PAPER.h * 3000) };
+
+/** Breaks a line into lines of at most `max` characters, at spaces. */
+function wrap(line: string, max: number): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const word of line.split(" ")) {
+    if (cur && `${cur} ${word}`.length > max) {
+      out.push(cur);
+      cur = word;
+    } else cur = cur ? `${cur} ${word}` : word;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/**
+ * A page torn out of the guard's spiral notebook, written in blue ballpoint: the words are the note's own
+ * (src/strings/es-CR.ts, notes.sombra), so the paper and the note on screen always say the same. Torn holes along the
+ * top, blue ruling and a red margin, the shift and date in the corner, a coffee ring, a fold, and the last line ("Esta
+ * no.") gone over twice and underlined in red.
+ */
+export function logPageSvg(): string {
+  const { w: W, h: H } = LOG_PX;
+  const note = es.notes.sombra;
+  const rule = 25;
+  const top = 96;
+  let b = `<rect width="${W}" height="${H}" fill="#ebe6d4"/>`;
+  b += `<rect width="${W}" height="${H}" fill="#c8b98e" fill-opacity="0.08"/>`;
+  for (let y = top; y < H - 10; y += rule) b += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#9db3c8" stroke-width="1.3"/>`;
+  b += `<line x1="52" y1="0" x2="52" y2="${H}" stroke="#d39793" stroke-width="1.6"/>`;
+  // the spiral's torn holes and the ragged strip along the top
+  for (let x = 20; x < W - 10; x += 30) {
+    b += `<ellipse cx="${x}" cy="15" rx="7" ry="9" fill="#7d5a3a"/>`;
+    b += `<path d="M${x - 9} 4 l4 10 l5 -6 l5 7 l4 -11" fill="none" stroke="#cfc4a6" stroke-width="2"/>`;
+  }
+  b += `<path d="M0 30 ${Array.from({ length: 24 }, (_, k) => `L${(k + 1) * (W / 24)} ${28 + ((k * 7) % 5)}`).join(" ")}" fill="none" stroke="#bdb092" stroke-width="2"/>`;
+  b += `<circle cx="${W - 120}" cy="${H - 150}" r="62" fill="none" stroke="#a8875a" stroke-opacity="0.35" stroke-width="9"/>`;
+  b += `<circle cx="${W - 112}" cy="${H - 158}" r="54" fill="none" stroke="#a8875a" stroke-opacity="0.18" stroke-width="4"/>`;
+  b += `<rect y="${Math.round(H * 0.46)}" width="${W}" height="3" fill="#d2c8ab"/>`;
+  b += `<rect width="${W}" height="${H}" fill="none" stroke="#bcb08f" stroke-width="5"/>`;
+  // the heading and the date, then the words, every line a touch crooked
+  const ink = "#1f2f6b";
+  b += `<text x="62" y="${top - 12}" font-family="${HAND}" font-size="25" font-weight="700" fill="${ink}">${esc(note.title.toUpperCase())}</text>`;
+  b += `<path d="M62 ${top - 5} q120 5 250 -2" fill="none" stroke="${ink}" stroke-width="1.8"/>`;
+  b += `<text x="${W - 18}" y="${top - 46}" font-family="${HAND}" font-size="17" fill="${ink}" text-anchor="end">26/12 · 23:40</text>`;
+  let y = top + rule - 6;
+  let k = 0;
+  note.body.forEach((line, li) => {
+    const last = li === note.body.length - 1;
+    for (const t of wrap(line, 33)) {
+      const tilt = Math.sin(k * 2.1) * 0.7;
+      const x = 62 + ((k * 5) % 9);
+      b += `<text x="${x}" y="${y}" transform="rotate(${tilt.toFixed(2)} ${x} ${y})" font-family="${HAND}" font-size="${last ? 20 : 18}" font-weight="${last ? 700 : 400}" fill="${ink}">${esc(t)}</text>`;
+      y += rule;
+      k++;
+    }
+    if (last) {
+      // "Esta no." gone over again, and underlined twice in red
+      const tail = "Esta no.";
+      const at = 62 + ((k - 1) * 5) % 9 + Math.max(0, wrap(line, 33).slice(-1)[0].length - tail.length) * 9.6;
+      b += `<path d="M${at - 4} ${y - rule + 7} q50 3 92 -1" fill="none" stroke="#b3261e" stroke-width="2.4"/>`;
+      b += `<path d="M${at} ${y - rule + 12} q44 2 86 0" fill="none" stroke="#b3261e" stroke-width="1.8"/>`;
+    }
+  });
   return svg(W, H, b);
 }

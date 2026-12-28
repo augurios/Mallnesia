@@ -176,6 +176,20 @@ export function roomRect(r: OfficeRoom, rx0: number, rx1: number, ry0: number, r
   const b = roomPoint(r, rx1, ry1);
   return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
 }
+/**
+ * The guard's log (the `sombra` note, notes.ts) pinned on the corkboard (asked for by Augusto, 2026-12-27: it lay on
+ * the office's floor), in the board piece's own frame (scripts/kit/pieces.mts, `sec_board`: z along the board, toward
+ * the viewer's left; y up from the floor): where its middle is, its size and its turn in the board's plane.
+ */
+export const LOG_PAPER = { z: -0.035, y: 1.33, w: 0.16, h: 0.22, turn: -0.03 };
+/** Where the pinned log is in a room, in plan meters (`h` above the floor), and the plan heading its face looks along. */
+export function boardNote(r: OfficeRoom): { x: number; y: number; h: number; facing: number } {
+  const b = dressing(r).find((d) => d.model === "kit:sec_board")!;
+  const p = roomPoint(r, b.rx, b.ry);
+  const h = roomHeading(r, Math.sin(b.face), Math.cos(b.face));
+  // a kit piece turned to plan heading h has its local +z along (sin h, -cos h); the paper is 8 mm proud of its origin
+  return { x: p.x + Math.sin(h) * LOG_PAPER.z + Math.cos(h) * 0.008, y: p.y - Math.cos(h) * LOG_PAPER.z + Math.sin(h) * 0.008, h: LOG_PAPER.y, facing: h };
+}
 /** What the player walks round in a room: the desk and every `solid` piece of the dressing, as plan rectangles. */
 export function roomSolids(r: OfficeRoom): PlanRect[] {
   const out = [roomRect(r, r.W / 2 - 1.0, r.W / 2 + 1.0, DESK_RY - 0.48, DESK_RY + 0.48)];

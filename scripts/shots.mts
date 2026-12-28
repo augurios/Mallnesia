@@ -343,6 +343,8 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "copy_real_door2", floor: 1, x: 0, y: 0, yaw: 0, pitch: -6, extra: "&area=offices&secseed=11&atcopy=door" },
   { name: "copy_far", floor: 1, x: 0, y: 0, yaw: 0, pitch: -4, extra: "&area=offices&secseed=3&atcopy=far" },
   { name: "copy_far2", floor: 1, x: 0, y: 0, yaw: 0, pitch: -4, extra: "&area=offices&secseed=11&atcopy=far" },
+  { name: "office_board", floor: 3, x: 16.45, y: 155.93, yaw: 90, pitch: -8, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
+  { name: "copy_board", floor: 1, x: 0, y: 0, yaw: 0, pitch: -8, extra: "&area=offices&secseed=3&atcopy=board&flash=1" },
   { name: "office_back", floor: 3, x: 21, y: 155, yaw: 0, pitch: -10, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=90" },
   { name: "office_west", floor: 3, x: 22, y: 153, yaw: 80, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=90" },
   { name: "office_east", floor: 3, x: 20, y: 154, yaw: 280, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&fov=90" },

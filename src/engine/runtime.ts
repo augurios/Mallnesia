@@ -45,7 +45,7 @@ import { createOfficesView, type OfficesView } from "./offices-view";
 import { FALSE_WALL, crossedFalseWall, falseWallExit } from "./false-wall";
 import { CAMERAS, MALL_ROOM, Monitoring, SECURITY, consoleInReach, consoleOf, copyCamera, roomPoint, roomSolids, type Camera, type ConsoleSpot, type OfficeRoom } from "./security";
 import { createSecurityView } from "./security-view";
-import { NOTES, hideNote, noteInReach, type Note } from "./notes";
+import { NOTES, hideNote, logNote, noteInReach, type Note } from "./notes";
 import { createNotesView } from "./notes-view";
 import { FeedWatchers, WATCH, Watchers, seatsFromProps } from "./watchers";
 import { createWatchersView } from "./watchers-view";
@@ -501,11 +501,11 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   // The copy in the office level (offices-gen.ts, `pickSecRoom`): the same office in a maze room, a new one each visit,
   // its monitors working: CAM 1 to 7 show the mall, its CAM 8 the copy room itself (`copyCamera`). Debug: ?secnear=1
   // puts it in the arrival's chunk or next to it, ?secseed=<n> fixes the draw, ?atcopy=1 (with ?area=offices) starts at
-  // its console (?atcopy=door: outside its doorway, looking in; =far: from across the room outside), with ?monitor=1 on its feeds.
+  // its console (?atcopy=door: outside its doorway, looking in; =far: from across the room outside; =board: at its corkboard), with ?monitor=1 on its feeds.
   const copyView = createSecurityView(fetchSecurityModel, MALL_ROOM, CAMERAS[CAMERAS.length - 1]);
   copyView.object.visible = false;
   scene.add(copyView.object);
-  let copyRoom: { room: OfficeRoom; console: ConsoleSpot; camera: Camera; solids: Rect[]; cx: number; cy: number } | null = null;
+  let copyRoom: { room: OfficeRoom; console: ConsoleSpot; camera: Camera; solids: Rect[]; note: Note; cx: number; cy: number } | null = null;
   const secSeedParam = parseInt(params.get("secseed") ?? "", 10);
   const secRand = Number.isFinite(secSeedParam) ? rng(secSeedParam) : Math.random;
   /** Which feeds the monitors show: the floor 3 console's, or the copy's (CAM 8 is the copy room). */
@@ -668,7 +668,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     }
     const room = secRoomFrame(cell);
     const camera = copyCamera(room, OFFICES.HEIGHT);
-    copyRoom = { room, console: consoleOf(room), camera, solids: roomSolids(room), cx: Math.floor(cell.gx / OFFICES.GRID), cy: Math.floor(cell.gy / OFFICES.GRID) };
+    copyRoom = { room, console: consoleOf(room), camera, solids: roomSolids(room), note: logNote(room), cx: Math.floor(cell.gx / OFFICES.GRID), cy: Math.floor(cell.gy / OFFICES.GRID) };
     copyView.setRoom(room, camera);
   };
   // The black of a fail (caught, fainted): a plain overlay, so it works on every quality preset, under the HUD text (z-index 5).
@@ -1934,6 +1934,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         monitoring.enter();
         velocity.set(0, 0);
         flashOn = false;
+      } else if (!hiding.active && area === "offices" && copyRoom && noteInReach([copyRoom.note], player.x, -player.z, 0, yawToHeading(yaw))) {
+        // the guard's log, pinned on the copy's corkboard too
+        openNote(copyRoom.note);
+        velocity.set(0, 0);
       } else if (!hiding.active && area === "mall") {
         const atConsole = area === "mall" && consoleInReach(player.x, -player.z, floor, yawToHeading(yaw));
         const note = area === "mall" && !atConsole ? noteInReach(NOTES, player.x, -player.z, floor, yawToHeading(yaw)) : null;
@@ -2307,12 +2311,19 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       if (params.has("atcopy") && copyRoom) {
         // debug (screenshots): ?atcopy=1 at the copy's console, facing the desk; ?atcopy=door just outside its doorway, looking in
         const r = copyRoom.room;
+        const board = params.get("atcopy") === "board"; // (in front of its corkboard, at the pinned log)
         const door = params.get("atcopy") === "door" || params.get("atcopy") === "far";
         const out = params.get("atcopy") === "far" ? 6.8 : 1.6; // (far: across the room outside, at its far wall)
         const at = door ? roomPoint(r, (r.door[0] + r.door[1]) / 2 + 0.3, r.D + r.wall + out) : roomPoint(r, r.W / 2, 1.9);
         const desk = roomPoint(r, r.W / 2, 0.56);
+        const log = copyRoom.note;
+        if (board) {
+          at.x = log.x + Math.cos(log.wall!.facing) * 0.9;
+          at.y = log.y + Math.sin(log.wall!.facing) * 0.9;
+        }
+        const target = board ? log : desk;
         player.set(at.x, 0, -at.y);
-        yaw = headingToYaw(Math.atan2(desk.y - at.y, desk.x - at.x));
+        yaw = headingToYaw(Math.atan2(target.y - at.y, target.x - at.x));
         pitch = THREE.MathUtils.degToRad(num("pitch", door ? -8 : -18));
         offices.view.stream(player.x, -player.z);
         for (let k = 0; k < 30; k++) offices.view.stream(player.x, -player.z, 1);
@@ -2851,6 +2862,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
             ? atElevator
             : area === "offices" && copyRoom && consoleInReach(player.x, -player.z, 0, heading, copyRoom.console)
               ? "monitor"
+            : area === "offices" && copyRoom && noteInReach([copyRoom.note], player.x, -player.z, 0, heading)
+              ? "read"
             : area !== "mall"
               ? null
             : consoleInReach(player.x, -player.z, floor, heading) && !hiding.active
