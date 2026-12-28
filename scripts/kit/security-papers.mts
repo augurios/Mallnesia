@@ -306,3 +306,33 @@ export function logPageSvg(): string {
   });
   return svg(W, H, b);
 }
+
+// ---- the security office's door and its key ------------------------------------------------------------------
+
+/** The placard on the office's door (sec_door_leaf_a): engraved white letters on red, a shield. 720 x 280. */
+export function doorPlacardSvg(): string {
+  const W = 720;
+  const H = 280;
+  let b = `<rect width="${W}" height="${H}" fill="#9e1f1a"/>`;
+  b += `<rect x="10" y="10" width="${W - 20}" height="${H - 20}" fill="none" stroke="#e9e2d6" stroke-width="6"/>`;
+  // a shield with a keyhole
+  b += `<path d="M70 62 h110 v64 q0 62 -55 88 q-55 -26 -55 -88 z" fill="#e9e2d6"/>`;
+  b += `<circle cx="125" cy="118" r="17" fill="#9e1f1a"/><path d="M117 128 h16 l6 44 h-28 z" fill="#9e1f1a"/>`;
+  b += text(215, 132, 70, "SEGURIDAD", { weight: 700, fill: "#f2ece0" });
+  b += text(217, 196, 30, "SOLO PERSONAL AUTORIZADO", { weight: 700, fill: "#f2ece0" });
+  for (const [x, y] of [[30, 30], [W - 30, 30], [30, H - 30], [W - 30, H - 30]]) b += `<circle cx="${x}" cy="${y}" r="8" fill="#c9c3b6"/>`;
+  return svg(W, H, b);
+}
+
+/** The key's tag (sec_key_ring): the 13th key of the office's cabinet ("13 ??? no está" on its index). 300 x 140. */
+export function keyTagSvg(): string {
+  const W = 300;
+  const H = 140;
+  let b = `<rect width="${W}" height="${H}" fill="#b52a1f"/>`;
+  b += `<rect x="62" y="16" width="${W - 78}" height="${H - 32}" rx="10" fill="#eee6d2"/>`;
+  b += `<circle cx="34" cy="${H / 2}" r="14" fill="#3a0d09"/>`;
+  b += text(80, 78, 54, "13", { font: HAND, weight: 700, fill: "#1f2f6b" });
+  b += text(150, 72, 28, "SEGURIDAD", { font: HAND, weight: 700, fill: "#1f2f6b" });
+  b += text(152, 104, 22, "oficina N3", { font: HAND, fill: "#1f2f6b" });
+  return svg(W, H, b);
+}

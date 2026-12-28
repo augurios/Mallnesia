@@ -284,6 +284,10 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   // the security office (floor 3, north end of W1 N): from the north hall through its doorway, the console from the
   // player's side, and monitor feeds (?monitor=1&cam=n; the overlay is hidden by hud=off)
   { name: "office_doorway", floor: 3, x: 24, y: 162.5, yaw: 200, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8" },
+  // its door (Augusto, 2026-12-27): shut and locked, close from the hall; opened (?secdoor=open); from inside
+  { name: "office_door_close", floor: 3, x: 24.6, y: 161.2, yaw: 190, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&flash=1" },
+  { name: "office_door_open", floor: 3, x: 24, y: 162.5, yaw: 200, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&secdoor=open" },
+  { name: "office_door_inside", floor: 3, x: 23.2, y: 154.5, yaw: 0, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8&flash=1" },
   { name: "console", floor: 3, x: 21, y: 152.4, yaw: 180, pitch: -12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=8" },
   { name: "console_flash", floor: 3, x: 21.3, y: 152.6, yaw: 190, pitch: -18, extra: "&flash=1&girl=off&watchers=off&shadow=off&guard=off&noise=off" },
   // the flashlight against a wall (the bank's west wall, floor 1) from 0.4 m, 1 m and 3 m: close must not wash out
@@ -302,8 +306,11 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "guard_meet", floor: 2, x: 48, y: 100, yaw: 0, pitch: 0, extra: "&roundsat=48,102.5,2&forcerun=1&girl=off&watchers=off&shadow=off&guard=off&noise=off&ambient=1.5" },
   // the garage's way out: the gate shut (light leaking under it) and raised; the main doors' light at the end of the east
   // hall, held (?exit=main puts the player there with the note read)
-  { name: "garage_gate_shut", floor: 1, x: 76, y: 2.2, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=3" },
-  { name: "garage_gate_open", floor: 1, x: 76, y: 2.2, yaw: 270, pitch: 0, extra: "&area=garage&garagestage=2&shadow=off&guard=off&noise=off&ambient=3" },
+  // the security office's key at the booth (Augusto, 2026-12-27), and the east wall where the street gate was
+  { name: "garage_key", floor: 1, x: 77.6, y: 43.4, yaw: 270, pitch: -6, extra: "&area=garage&shadow=off&guard=off&noise=off" },
+  { name: "garage_key_close", floor: 1, x: 79.6, y: 43.3, yaw: 270, pitch: -12, extra: "&area=garage&shadow=off&guard=off&noise=off&flash=1" },
+  { name: "garage_key_gone", floor: 1, x: 79.6, y: 43.3, yaw: 270, pitch: -12, extra: "&area=garage&shadow=off&guard=off&noise=off&flash=1&key=1" },
+  { name: "garage_east_wall", floor: 1, x: 76, y: 2.2, yaw: 270, pitch: 0, extra: "&area=garage&shadow=off&guard=off&noise=off&ambient=3" },
   // the south front closed for the night (perforated roll-down shutters): the main entrance from the lobby, up close and
   // its ceiling; the balcony on floor 2 from the food court, along it, and its ceiling
   { name: "south_entrance_lobby", floor: 1, x: 66, y: 22, yaw: 215, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=10&fov=80" },

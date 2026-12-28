@@ -19,7 +19,7 @@ import { entrySvg, plaqueSvg, changerSvg, dryerSvg, wetFloorSvg } from "./bath-s
 import { type ClawStyle, CLAW_STYLES, clawMarqueeSvg, clawFrontSvg, clawSideSvg, clawDeckSvg, doubleMarqueeSvg, doubleFrontSvg, capsuleCardSvg, capsuleHeaderSvg, gumballStickerSvg, changerPanelSvg, rulesBannerSvg } from "./arcade.mts";
 import { STORE_BRANDS, STORE_PROMOS, STORE_BOX_UV, PROMO_STORE_PX, RENT_PX, type StoreBrand, type Trade, storeFasciaSvg, storeVacantFasciaSvg, eyeChartSvg, rentSvg, multitiendaSvg } from "./stores.mts";
 import { CAR_PIECES } from "./cars.mts";
-import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg, logPageSvg } from "./security-papers.mts";
+import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg, logPageSvg, doorPlacardSvg, keyTagSvg } from "./security-papers.mts";
 import { LOG_PAPER } from "../../src/engine/security.ts";
 
 export interface Piece {
@@ -4626,6 +4626,137 @@ function secBoard(): Piece {
   return piece;
 }
 
+/** The security office's door (decided by Augusto, 2026-12-27: it is locked, its key is in the garage), a pair of
+ *  leaves filling its 2 m doorway (docs/floorplans/secret_doors.json, f3_security; src/engine/doors.ts swings them).
+ *  One leaf, centred on the origin: its hinge edge at -z, its latch edge at +z, its hall face +x, the office face -x;
+ *  leaf b is the same mirrored by the game (`b`: no placard and no lock, flush bolts on its latch edge instead).
+ *  Grey painted steel with pressed panels, a wired-glass vision panel, lever handles on both faces, a key cylinder,
+ *  kick plates, three hinges and a closer on the office side. */
+const DL = { w: 1.0, h: 2.4, t: 0.046 };
+/** A door leaf's slab, x from -ht to ht, with a window opening: one surface per face (a grid of quads round the
+ *  opening, finer close to it), the outer rim and the opening's reveal, all sharp edged (the bake chips them). Built
+ *  whole, not from plates that overlap: a plate's corner buried in another bakes black and the dark smears across
+ *  its long faces. The rows close to the opening keep the bead's baked dark tight to it. */
+function leafSlab(ht: number, hz: number, y0: number, y1: number, win: { y0: number; y1: number; z0: number; z1: number }): Geo {
+  const g = new Geo();
+  const zs = [-hz, win.z0 - 0.07, win.z0 - 0.03, win.z0, win.z1, win.z1 + 0.03, win.z1 + 0.07, hz];
+  const ys = [y0, win.y0 - 0.07, win.y0 - 0.03, win.y0, win.y1, win.y1 + 0.03, win.y1 + 0.07, y1];
+  const hole = (i: number, j: number) => zs[i] >= win.z0 - 1e-9 && zs[i + 1] <= win.z1 + 1e-9 && ys[j] >= win.y0 - 1e-9 && ys[j + 1] <= win.y1 + 1e-9;
+  for (const sx of [1, -1]) {
+    const x = sx * ht;
+    const n: V3 = [sx, 0, 0];
+    for (let i = 0; i < zs.length - 1; i++)
+      for (let j = 0; j < ys.length - 1; j++)
+        if (!hole(i, j)) g.quadN([x, ys[j], zs[i]], [x, ys[j + 1], zs[i]], [x, ys[j + 1], zs[i + 1]], [x, ys[j], zs[i + 1]], n, n, n, n);
+  }
+  // a side face across the thickness, from (y a, z a) to (y b, z b), facing n
+  const side = (ya: number, za: number, yb: number, zb: number, n: V3) => g.quadN([-ht, ya, za], [ht, ya, za], [ht, yb, zb], [-ht, yb, zb], n, n, n, n);
+  for (let i = 0; i < zs.length - 1; i++) {
+    side(y0, zs[i], y0, zs[i + 1], [0, -1, 0]);
+    side(y1, zs[i], y1, zs[i + 1], [0, 1, 0]);
+  }
+  for (let j = 0; j < ys.length - 1; j++) {
+    side(ys[j], -hz, ys[j + 1], -hz, [0, 0, -1]);
+    side(ys[j], hz, ys[j + 1], hz, [0, 0, 1]);
+  }
+  // the reveal, facing into the opening
+  side(win.y0, win.z0, win.y0, win.z1, [0, 1, 0]);
+  side(win.y1, win.z0, win.y1, win.z1, [0, -1, 0]);
+  side(win.y0, win.z0, win.y1, win.z0, [0, 0, 1]);
+  side(win.y0, win.z1, win.y1, win.z1, [0, 0, -1]);
+  return g;
+}
+function secDoorLeaf(b: boolean): Piece {
+  const hz = DL.w / 2 - 0.003;
+  const ht = DL.t / 2;
+  const piece: Piece = { parts: {}, collider: { hx: ht, hz, h: DL.h }, radius: hz, coarse: {} };
+  // the vision panel's opening, and the leaf round it (four plates, so the glass is really seen through)
+  const win = { y0: 1.3, y1: 1.9, z0: -0.11, z1: 0.11 };
+  part(piece, "door_steel", leafSlab(ht, hz, 0.006, DL.h - 0.004, win));
+  for (const sx of [1, -1]) {
+    const fx = sx * ht;
+    const n: V3 = [sx, 0, 0];
+    // pressed panels: a tall upper one round the window, a lower one; a stile line along the hinge edge
+    const prof: [number, number][] = [[-0.008, 0], [-0.005, 0.003], [0.003, 0.003], [0.006, 0]];
+    fine(piece, "door_steel", sweep(rectPath([fx, 1.62, 0], [0, 0, 1], [0, 1, 0], hz - 0.09, 0.58, 0.02, 2), n, prof));
+    fine(piece, "door_steel", sweep(rectPath([fx, 0.6, 0], [0, 0, 1], [0, 1, 0], hz - 0.09, 0.3, 0.02, 2), n, prof));
+    // the window's steel bead, and the kick plate
+    fine(piece, "brushed", sweep(rectPath([fx, (win.y0 + win.y1) / 2, 0], [0, 0, 1], [0, 1, 0], (win.z1 - win.z0) / 2 + 0.012, (win.y1 - win.y0) / 2 + 0.012, 0.004, 1), n, [[-0.012, 0], [-0.01, 0.006], [0.01, 0.006], [0.012, 0]]));
+    part(piece, "brushed", softBox(sx > 0 ? fx : fx - 0.0025, sx > 0 ? fx + 0.0025 : fx, 0.02, 0.27, -hz + 0.02, hz - 0.02, { r: 0.004, e: 0.001, steps: 1, corner: 2 }));
+    for (const z of [-hz + 0.05, hz - 0.05]) for (const y of [0.04, 0.25]) fine(piece, "steel", orient(boltHead(0.0035, false), n, [fx + sx * 0.0025, y, z]));
+    // the lever: a rose and a lever bent back toward the hinge
+    const lz = hz - 0.075;
+    const ly = 1.02;
+    part(piece, "brushed", orient(lathe(0, 0, [[0, 0], [0.027, 0], [0.027, 0.004], [0.022, 0.009], [0.009, 0.011], [0, 0.011]], 14), n, [fx, ly, lz]));
+    part(piece, "brushed", tubePath([[fx + sx * 0.008, ly, lz], [fx + sx * 0.05, ly, lz], [fx + sx * 0.062, ly, lz - 0.02], [fx + sx * 0.062, ly, lz - 0.12]], 0.0085, 0.0085, 8, 3));
+    if (!b) {
+      // the key cylinder under it, on both faces (a brass ring round a keyway)
+      const cy = 0.9;
+      part(piece, "gold", orient(lathe(0, 0, [[0, 0], [0.017, 0], [0.017, 0.005], [0.013, 0.009], [0, 0.009]], 14), n, [fx, cy, lz]));
+      fine(piece, "interior", orient(softBox(-0.0015, 0.0015, 0, 0.0016, -0.006, 0.006, { r: 0.001, e: 0.0005, steps: 1, corner: 1 }), n, [fx + sx * 0.009, cy, lz]));
+    }
+  }
+  // the wired glass: two panes with a steel wire grid between them
+  part(piece, "glass", softBox(-0.004, 0.004, win.y0, win.y1, win.z0, win.z1, { r: 0.001, e: 0.001, steps: 1, corner: 1 }));
+  for (let k = 1; k < 6; k++) {
+    const z = win.z0 + ((win.z1 - win.z0) * k) / 6;
+    fine(piece, "steel", softBox(-0.0006, 0.0006, win.y0, win.y1, z - 0.0006, z + 0.0006, { r: 0.0003, e: 0.0003, steps: 1, corner: 1 }));
+  }
+  for (let k = 1; k < 15; k++) {
+    const y = win.y0 + ((win.y1 - win.y0) * k) / 15;
+    fine(piece, "steel", softBox(-0.0006, 0.0006, y - 0.0006, y + 0.0006, win.z0, win.z1, { r: 0.0003, e: 0.0003, steps: 1, corner: 1 }));
+  }
+  // three hinges on the hinge edge, their knuckles on the office side; the closer at the top on the office face
+  for (const y of [0.25, 1.2, 2.15]) {
+    part(piece, "brushed", lathe(-ht - 0.008, -hz - 0.002, [[0, y - 0.06], [0.008, y - 0.06], [0.009, y - 0.055], [0.009, y + 0.055], [0.008, y + 0.06], [0, y + 0.06]], 10));
+    fine(piece, "brushed", lathe(-ht - 0.008, -hz - 0.002, [[0, y + 0.06], [0.004, y + 0.06], [0.004, y + 0.075], [0, y + 0.075]], 8));
+  }
+  if (!b) {
+    part(piece, "steel", softBox(-ht - 0.05, -ht, 2.2, 2.27, -hz + 0.05, -hz + 0.35, { r: 0.012, e: 0.008, steps: 2, corner: 2 }));
+    fine(piece, "steel", tubePath([[-ht - 0.045, 2.3, -hz + 0.3], [-ht - 0.11, 2.31, -hz + 0.42], [-ht - 0.2, 2.31, -hz + 0.5]], 0.006, 0.006, 6, 2));
+    // the placard on the hall face, above the window
+    part(piece, "steel", panelZY(ht, 0.003, 1.99, 2.14, -0.19, 0.19, 0.008, 0.0012));
+    frontPic(piece, "pic_door", doorPlacardSvg(), ht + 0.0032, 1.995, 2.135, -0.185, 0.185);
+  } else {
+    // flush bolts in the latch edge, top and bottom (the passive leaf)
+    for (const y of [0.15, 2.25]) part(piece, "brushed", softBox(-0.012, 0.012, y - 0.08, y + 0.08, hz - 0.001, hz + 0.002, { r: 0.003, e: 0.001, steps: 1, corner: 2 }));
+  }
+  return piece;
+}
+
+/** The security office's key, on a hook on the garage booth's west face beside its lit window (src/engine/garage-view.ts
+ *  places it; the game hides it once taken): a screwed plate and hook, a split ring, the office's key and a second
+ *  smaller one, and a red tag reading "13 · SEGURIDAD". A wall piece: back to the booth (-x), front +x. */
+function secKeyRing(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.03, hz: 0.04, h: 0.08 }, radius: 0.05, wall: true, coarse: {} };
+  // the plate and its screws, the hook bent up at its tip
+  part(piece, "brushed", panelZY(-0.03, 0.003, -0.025, 0.025, -0.012, 0.012, 0.004, 0.001));
+  for (const y of [-0.016, 0.016]) fine(piece, "steel", orient(boltHead(0.0035, false), [1, 0, 0], [-0.027, y, 0]));
+  part(piece, "brushed", tubePath([[-0.027, 0, 0], [0.0, 0, 0], [0.008, 0.012, 0]], 0.0028, 0.0028, 6, 3));
+  // the split ring round the hook (in the y-z plane), hanging under it
+  const ring: V3[] = Array.from({ length: 13 }, (_, i): V3 => {
+    const a = (i / 12) * Math.PI * 2;
+    return [-0.004, -0.014 + Math.cos(a) * 0.014, Math.sin(a) * 0.014];
+  });
+  part(piece, "brushed", tubePath(ring, 0.0016, 0.0016, 5, 1));
+  // the keys: a big brass one (the office's) and a small steel one, a little turned
+  const key = (scale: number) => {
+    const g = new Geo();
+    addTo(g, flatZY(-0.0016 * scale, 0.0032 * scale, -0.024 * scale, 0.0, -0.014 * scale, 0.014 * scale, 0.012 * scale, 0.0012));
+    addTo(g, flatZY(-0.0012, 0.0024, -0.08 * scale, -0.02 * scale, -0.0045 * scale, 0.0045 * scale, 0.0015, 0.0008));
+    for (let s = 0; s < 3; s++) addTo(g, flatZY(-0.0012, 0.0024, (-0.07 + s * 0.016) * scale, (-0.062 + s * 0.016) * scale, 0.003 * scale, 0.0075 * scale, 0.001, 0.0006));
+    return g;
+  };
+  part(piece, "gold", placed(key(1), 0.25, -0.002, -0.026, 0.004));
+  part(piece, "brushed", placed(key(0.75), -0.35, -0.006, -0.026, -0.004));
+  // the tag: a red plastic paddle on a short chain of the ring, its face printed
+  const tz = -0.012;
+  part(piece, "key_tag", flatZY(-0.003, 0.004, -0.098, -0.03, tz - 0.0155, tz + 0.0155, 0.006, 0.0012));
+  // (printed along its length, the hole end up: the picture turned a quarter, its left edge at the ring)
+  pictureQuad(piece, "pic_tag", keyTagSvg(), [[0.0012, -0.0335, tz - 0.0145], [0.0012, -0.0945, tz - 0.0145], [0.0012, -0.0945, tz + 0.0145], [0.0012, -0.0335, tz + 0.0145]], [1, 0, 0]);
+  return piece;
+}
+
 const CAL = { w: 0.34, h: 0.5, top: 1.86 };
 /** A hardware store's wall calendar on a nail: a card back, the month's pages, a wire binding along the top and the
  *  wire hanger, the page printed (./security-papers.mts), its foot curling off the wall a little. */
@@ -4822,6 +4953,9 @@ export const PIECES: Record<string, () => Piece> = {
   sec_calendar: secCalendar,
   sec_water: secWater,
   sec_dvr: secDvr,
+  sec_door_leaf_a: () => secDoorLeaf(false),
+  sec_door_leaf_b: () => secDoorLeaf(true),
+  sec_key_ring: secKeyRing,
   // the garage's parked cars (scripts/kit/cars.mts), placed by the game, not by props.json
   ...CAR_PIECES,
 };

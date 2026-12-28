@@ -83,6 +83,14 @@ const run = (s: Sanity, seconds: number, light: number) => {
   run(s, 4, 0);
   check("nor does the short rest in the dark", s.level === 0.5, s.level.toFixed(3));
 }
+{
+  // a garage (runtime.ts): no recovery there and its own drain, so sanity falls even with the flashlight on (Augusto, 2026-12-27)
+  const s = new Sanity();
+  s.recovers = false;
+  s.setDrain("garage", 1 / 220);
+  run(s, 60, 1);
+  check("in a garage, the flashlight on, sanity still falls", s.level < 0.75 && s.level > 0.7, s.level.toFixed(3));
+}
 if (failed) {
   console.log(`${failed} failed`);
   process.exit(1);

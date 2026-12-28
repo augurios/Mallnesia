@@ -3,11 +3,11 @@
 //
 // It is built from a small set of chunks on a grid of column bays: bays with painted stalls and parked cars,
 // dead ends (a ramp that climbs into the ceiling, or a "Salida" arrow pointing into a wall), the stairwell door the
-// player came through, and the attendant's booth with a payphone that is the way out. The cells are joined by a
+// player came through, and the attendant's booth, where the security office's key hangs (the goal). The cells are joined by a
 // maze with a few loops, so the same recurring minivan can be passed again and again. It starts looking normal; the
 // level signs along the way then skip (P2, P3, P7, P-12) and the "Salida" arrows point into walls.
 // It is a contained, guided sequence: the way from the stairwell door to the booth always exists (checked here), and
-// the signs, the van and the payphone's ring lead along it. The seed is fixed by default; a flag randomizes it.
+// the signs and the van lead along it, and the booth's lit window shows from far off. The seed is fixed by default; a flag randomizes it.
 //
 // Plan coordinates (meters, x east, y north), the origin at the south-west corner of the first cell.
 
@@ -99,7 +99,7 @@ export const ceilingAt = (layout: Pick<GarageLayout, "cell" | "height" | "lowHei
 export function stripPart(layout: GarageLayout, doorHole = false, closed = true): GarageLayout {
   const C = layout.cell;
   const inside = (x: number) => x >= 0 && x <= C;
-  let boxes = layout.boxes.filter((b) => b.kind !== "door" && b.kind !== "booth" && b.kind !== "phone" && b.x0 >= -0.4 && b.x1 <= C + 0.4);
+  let boxes = layout.boxes.filter((b) => b.kind !== "door" && b.kind !== "booth" && b.x0 >= -0.4 && b.x1 <= C + 0.4);
   // the west wall (the stairwell's) stays, in front of the mall's own wall, with the opening cut out of it
   const half = GARAGE_ENTRANCES[0].half;
   // (a hair wider than the mall's own opening: the cut's end faces would be coplanar with its jambs, and flicker)
@@ -240,6 +240,10 @@ export const GARAGE = {
   VANS: 3,
   /** The booth's goal circle radius (m). */
   GOAL_R: 2.4,
+  /** The security office's key (decided by Augusto, 2026-12-27): on a hook on the booth's west face, beside its window
+   *  (this far north of the booth's middle, m) at this height (m). */
+  KEY_ALONG: 1.4,
+  KEY_H: 1.5,
   /** Every garage has at least this many ramps (to other garages). */
   RAMPS_MIN: 2,
   /** Ramps keep apart: no cell of one (its two cells and its foot) within this many cells of another's, counted the
@@ -253,14 +257,9 @@ export const GARAGE = {
   RAMP_HOLE_FROM: 3.6,
   /** Standing this high (m) on a ramp, the player's eye is above the slab, in the dark, and the world swaps to the next garage. */
   RAMP_SWAP: 4.4,
-  /** The way out: a roll-up gate in the east wall south of the booth, this wide (m) and this far from the booth's centre line, and the ramp beyond it. */
-  GATE_FROM: [-5.6, -2.2] as [number, number],
-  RAMP_LENGTH: 9,
-  RAMP_WIDTH_EXTRA: 0.3,
-  EXIT_R: 1.4,
 };
 
-export type BoxKind = "wall" | "column" | "car" | "van" | "booth" | "ramp" | "door" | "phone" | "gate";
+export type BoxKind = "wall" | "column" | "car" | "van" | "booth" | "ramp" | "door";
 
 /** An axis-aligned block: collision and, in the view, the solid it is drawn as. */
 export interface Box {
@@ -298,13 +297,13 @@ export function carRect(c: Car, m = 0) {
   return { x0: c.x - hx, x1: c.x + hx, y0: c.y - hy, y1: c.y + hy };
 }
 
-/** A painted marking on the floor: a stall number, a drive arrow, or the "ALTO" before the gate. */
+/** A painted marking on the floor: a stall number or a drive arrow. */
 export interface Mark {
   x: number;
   y: number;
   /** Plan heading the marking reads toward (its top, or where the arrow points). */
   heading: number;
-  kind: "number" | "arrow" | "alto";
+  kind: "number" | "arrow";
   text?: string;
 }
 
@@ -354,17 +353,12 @@ export interface GarageLayout {
   /** Where the player appears and which way they face, just inside the stairwell door. */
   spawn: { x: number; y: number; heading: number };
   stairDoor: { x: number; y: number };
-  /** The payphone beside the booth: the goal is reached within `r` of (x, y). */
+  /** In front of the booth's window, where the security office's key hangs: the goal, reached within `r` of (x, y). */
   goal: { x: number; y: number; r: number };
   booth: { x0: number; x1: number; y0: number; y1: number };
-  /** The roll-up gate that closes the way out (in `boxes` while closed: the game removes it from the collision when the telephone has been answered) and the ramp beyond it. An arrival garage has none (a zero box, no ramp walls, an unreachable zone). */
-  gate: Box;
-  /** The ramp's side walls and end (collision), and the zone at its far end that is the way out. */
-  rampBoxes: Box[];
-  exitZone: { x: number; y: number; r: number };
   /** Ramps that climb into the ceiling, drawn as wedges: the box and the heading they rise toward. Each leads to another garage (`rampTouch`). */
   ramps: { box: Box; rise: number }[];
-  /** A garage the player reaches by a ramp (no booth, no payphone, no ramps of its own): the way out is the first column. */
+  /** A garage the player reaches by a ramp (no booth, no key, no ramps of its own): the way out is the first column. */
   arrival: boolean;
   /**
    * Where a wrong elevator ride opens (elevators.ts docks its car here): a landing in the outer north or south wall of a
@@ -633,7 +627,6 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
 
   const boxes: Box[] = [];
   const W = GARAGE.WALL;
-  let gate: Box = { kind: "gate", x0: 0, x1: 0, y0: 0, y1: 0, top: 0 };
 
   // ---- walls: every cell edge is a wall, with a doorway (centred) where the maze opens it
   // Column 0 is low (the strip), and so are the walls on its east line: the header above them closes the step up
@@ -648,15 +641,9 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
       const y1 = (j + 1) * CELL;
       const exitDoor = arrival && i === 0 && j === entryRow; // a garage reached by a ramp: the way out is an open doorway
       const open = exitDoor || (i > 0 && i < COLS && openE[j][i - 1]);
-      if (!arrival && i === COLS && j === goalRow) {
-        // the way out: the east wall has a gap here, closed by a roll-up gate
-        const gy0 = cy(j) + GARAGE.GATE_FROM[0];
-        const gy1 = cy(j) + GARAGE.GATE_FROM[1];
-        wallX(x, y0, gy0);
-        wallX(x, gy1, y1);
-        gate = { kind: "gate", x0: x - W / 2, x1: x + W / 2 + 0.15, y0: gy0, y1: gy1, top: HEIGHT };
-        boxes.push(gate);
-      } else if (!open) wallX(x, y0, y1);
+      // (the east wall used to have a roll-up gate to a street ramp here: removed with the garage exit, decided by
+      // Augusto 2026-12-27; the booth now holds the security office's key)
+      if (!open) wallX(x, y0, y1);
       else {
         const g = exitDoor ? GARAGE.GAP : wideE[j][i - 1] ? GARAGE.GAP_WIDE : GARAGE.GAP;
         wallX(x, y0, cy(j) - g);
@@ -683,17 +670,6 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   const C = GARAGE.COLUMN;
   for (let j = 0; j <= ROWS; j++) for (let i = 0; i <= COLS; i++) boxes.push({ kind: "column", x0: i * CELL - C / 2, x1: i * CELL + C / 2, y0: j * CELL - C / 2, y1: j * CELL + C / 2, top: i === 0 ? LOW : HEIGHT });
 
-  // the ramp beyond the gate: two side walls and an end wall (collision), and the exit zone at its far end
-  const rampBoxes: Box[] = [];
-  const rx0 = COLS * CELL + W / 2;
-  const rx1 = rx0 + GARAGE.RAMP_LENGTH;
-  if (!arrival) {
-    rampBoxes.push({ kind: "wall", x0: rx0, x1: rx1, y0: gate.y0 - GARAGE.RAMP_WIDTH_EXTRA, y1: gate.y0, top: HEIGHT });
-    rampBoxes.push({ kind: "wall", x0: rx0, x1: rx1, y0: gate.y1, y1: gate.y1 + GARAGE.RAMP_WIDTH_EXTRA, top: HEIGHT });
-    rampBoxes.push({ kind: "wall", x0: rx1, x1: rx1 + W, y0: gate.y0 - GARAGE.RAMP_WIDTH_EXTRA, y1: gate.y1 + GARAGE.RAMP_WIDTH_EXTRA, top: HEIGHT });
-    boxes.push(...rampBoxes);
-  }
-  const exitZone = { x: rx1 - 1.5, y: (gate.y0 + gate.y1) / 2, r: arrival ? -1 : GARAGE.EXIT_R };
 
   // ---- what each cell holds
   const cars: Car[] = [];
@@ -752,7 +728,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   // strip's far wall); the booth's cell never against the east wall, where the booth is.
   const r4 = rng(seed ^ 0x2545f491);
   const sideOpen = (i: number, j: number, side: Side): { open: boolean; wide: boolean } => {
-    if (side === "E") return i < COLS - 1 ? { open: openE[j][i], wide: wideE[j][i] } : { open: !arrival && j === goalRow, wide: true };
+    if (side === "E") return i < COLS - 1 ? { open: openE[j][i], wide: wideE[j][i] } : { open: false, wide: false };
     if (side === "W") return i > 0 ? { open: openE[j][i - 1], wide: wideE[j][i - 1] } : { open: j === entryRow, wide: false };
     if (side === "N") return j < ROWS - 1 ? { open: openN[j][i], wide: wideN[j][i] } : { open: false, wide: false };
     return j > 0 ? { open: openN[j - 1][i], wide: wideN[j - 1][i] } : { open: false, wide: false };
@@ -881,16 +857,16 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
         goal.x = cx(i);
         goal.y = cy(j);
       } else if (isGoalCell) {
-        // the attendant's booth against the east wall, a lit window facing west, and the payphone beside it
+        // the attendant's booth against the east wall, a lit window facing west; the security office's key hangs at
+        // its window (the goal: taken with E, runtime.ts; it used to be a ringing payphone beside it)
         const bx = COLS * CELL - W / 2;
         booth.x0 = bx - 3.2;
         booth.x1 = bx;
         booth.y0 = cy(j) - 1.6;
         booth.y1 = cy(j) + 1.6;
         boxes.push({ kind: "booth", x0: booth.x0, x1: booth.x1, y0: booth.y0, y1: booth.y1, top: 2.4 });
-        boxes.push({ kind: "phone", x0: booth.x0 - 0.4, x1: booth.x0 - 0.05, y0: cy(j) + 2.0, y1: cy(j) + 2.35, top: 1.7 });
         goal.x = booth.x0 - 0.9;
-        goal.y = cy(j) + 2.15;
+        goal.y = cy(j) + GARAGE.KEY_ALONG;
         // the booth's lights are always on
         for (const l of lights.slice(-4)) l.state = "on";
       } else if (dead) rand(); // (a dead end used to toss a coin for a ramp here; the stream stays as it was)
@@ -973,7 +949,6 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
     const back = k / (path.length - 1) > 0.5 && r4() < 0.4;
     marks.push({ x: cx(i) - ox * 2.2 - Math.cos(ahead) * 1.5, y: cy(j) - oy * 2.2 - Math.sin(ahead) * 1.5, heading: back ? ahead + Math.PI : ahead, kind: "arrow" });
   }
-  if (!arrival) marks.push({ x: COLS * CELL - 2.2, y: (gate.y0 + gate.y1) / 2, heading: 0, kind: "alto", text: "ALTO" });
   // dead ends point the wrong way as well
   for (const [i, j] of deadEnds) if (!rampCells.has(`${i},${j}`)) signs.push({ x: cx(i), y: cy(j), facing: 0, kind: "exit", text: "Salida", arrow: Math.PI, wrong: true });
 
@@ -994,9 +969,6 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
     stairDoor,
     goal,
     booth,
-    gate,
-    rampBoxes,
-    exitZone,
     ramps,
     arrival,
     elevatorDock,
@@ -1081,10 +1053,10 @@ export function rampHole(r: { box: Box; rise: number }): { x0: number; x1: numbe
   return Math.sin(r.rise) > 0 ? { ...b, y0: b.y0 + t0 * len } : { ...b, y1: b.y1 - t0 * len };
 }
 
-/** Whether the player is at the payphone. */
-/** Whether the player is at the way out (the far end of the ramp beyond the gate). */
-export const atExit = (layout: GarageLayout, x: number, y: number) => Math.hypot(x - layout.exitZone.x, y - layout.exitZone.y) <= layout.exitZone.r;
+/** Where the security office's key hangs: on the booth's west face (plan x, y; `h` above the floor). */
+export const garageKeySpot = (layout: GarageLayout) => ({ x: layout.booth.x0, y: (layout.booth.y0 + layout.booth.y1) / 2 + GARAGE.KEY_ALONG, h: GARAGE.KEY_H });
 
+/** Whether the player is at the booth (in front of the key). */
 export const atGoal = (layout: GarageLayout, x: number, y: number) => Math.hypot(x - layout.goal.x, y - layout.goal.y) <= layout.goal.r;
 
 /**

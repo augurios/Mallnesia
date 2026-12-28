@@ -4,8 +4,9 @@
 // the game runs.
 //
 // Built so far:
-//   - THE GARAGE: answer the payphone (it rings, the way to go), then the roll-up gate rises and a ramp climbs to the
-//     street (garage-gen.ts has the gate and the ramp; the runtime runs the stages).
+//   - (The garage's street exit, the payphone, gate and ramp, was removed by Augusto on 2026-12-27: the garage's booth now
+//     holds the security office's key, and the way out is back into the mall. `garage_seen` and `garage_open` may sit in
+//     older saves; nothing reads them.)
 //   - THE MAIN DOORS: "don't take your eyes off them" (Augusto, 2026-12-13; it replaced "go up when the exit is below",
 //     which was confusing). The mall only changes what nobody is watching, so the doors stay open only while the player
 //     watches them. A faint strip of street light shows at them from far off, at the end of the floor 1 east hall (a
@@ -15,14 +16,12 @@
 //     from far off. Reaching them while held wins. `MainDoorsWatch` is the rule; the runtime says what is seen.
 //   - Not built yet: the service dock (the third; see the card).
 
-export type ExitId = "garage" | "main";
+export type ExitId = "main";
 
 /** Ids stored in `progress.exits` (saved): what the player has seen or opened. (`main_open`, from the old stair rule, may sit in older saves; nothing reads it.) */
 export const EXIT_FLAGS = {
   /** The main doors were held in sight from afar at least once. */
   mainSeen: "main_seen",
-  garageSeen: "garage_seen",
-  garageOpen: "garage_open",
 } as const;
 
 /** The main doors (plan meters, floor 1), and how close the player must come to walk out. */

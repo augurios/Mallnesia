@@ -151,6 +151,8 @@ const KINDS: Record<string, Kind> = {
   // the guard's office (sec_* kit pieces): powder-coated lockers and key cabinet, the cork board
   locker_paint: "painted",
   cork: "molded",
+  door_steel: "painted",
+  key_tag: "molded",
   candy_blue: "molded",
   candy_purple: "molded",
 };

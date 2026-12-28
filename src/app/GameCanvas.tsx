@@ -22,7 +22,7 @@ export default function GameCanvas() {
   const [touchRuntime, setTouchRuntime] = useState<Runtime | null>(null); // the runtime, for the touch controls (a ref cannot be read while rendering)
   const [subtitle, setSubtitle] = useState<string | null>(null);
   const [tip, setTip] = useState<"move" | "flashlight" | null>(null);
-  const [ended, setEnded] = useState<"guard" | "garage" | "main" | null>(null);
+  const [ended, setEnded] = useState<"guard" | "main" | null>(null);
   const [note, setNote] = useState<{ title: string; body: string[] } | null>(null);
   const [elevPanel, setElevPanel] = useState<ElevatorPanel | null>(null);
   const [monitor, setMonitor] = useState<{ label: string; index: number; total: number; glitch: number; clock: string } | null>(null);
@@ -58,7 +58,7 @@ export default function GameCanvas() {
       onNotice: (key) => {
         setNotice(es[key]);
         if (noticeTimer.current) clearTimeout(noticeTimer.current);
-        noticeTimer.current = setTimeout(() => setNotice(null), 1800);
+        noticeTimer.current = setTimeout(() => setNotice(null), key === "keyTaken" ? 3600 : 1800);
       },
     });
     runtimeRef.current = runtime;

@@ -1,7 +1,9 @@
 import * as THREE from "three";
 
-// The mall opens, closes and slams its own doors; the player never touches them. Doors come from the
-// blockout GLB (see scripts/blockout/doors.mts): a root node per door with one pivot node per leaf.
+// The mall opens, closes and slams its own doors; the player uses the secret-hallway doors with E. Doors come from the
+// blockout GLB (see scripts/blockout/doors.mts): a root node per door with one pivot node per leaf. A door with a `lock`
+// (the security office's, f3_security) stays shut until the player holds its key (`unlock`): the mall never opens it
+// while locked, and once unlocked it is like the others. Its leaves are kit pieces put on the pivots (`dressLeaves`).
 
 const OPEN_ANGLE = THREE.MathUtils.degToRad(100);
 const SLOW_SPEED = 1 / 2.4; // fraction of the swing per second
@@ -21,8 +23,8 @@ export interface DoorEvents {
   onCreak(x: number, y: number, z: number): void;
   /** A door hit its frame hard. */
   onSlam(x: number, y: number, z: number): void;
-  /** The player tried a door only the mall can move. */
-  onLocked(x: number, y: number, z: number): void;
+  /** The player tried a door only the mall can move (`kind` "mall"), or one locked with a key they do not hold ("key"). */
+  onLocked(x: number, y: number, z: number, kind: "mall" | "key"): void;
 }
 
 interface Door {
@@ -35,6 +37,10 @@ interface Door {
   half: number;
   /** Only the mall can move this door; the player's use fails. */
   locked: boolean;
+  /** The key that opens it (null: none needed, or already unlocked). While set, nobody opens it, not even the mall. */
+  lock: string | null;
+  /** The key it was built locked with (`relock` puts it back). */
+  key: string | null;
   leaves: { node: THREE.Object3D; sign: number }[];
   angle: number; // 0 closed .. 1 open
   target: number;
@@ -54,7 +60,11 @@ export class Doors {
   /** Clock speed of the mall's own door changes: 1 is normal, more when sanity is low (set by the runtime). */
   tempo = 1;
 
-  constructor(private events: DoorEvents) {}
+  private events: DoorEvents;
+
+  constructor(events: DoorEvents) {
+    this.events = events; // (a plain field, so node can run this file for scripts/test-doors.mts)
+  }
 
   /** Finds the door nodes in a loaded scene. */
   load(scene: THREE.Object3D) {
@@ -70,6 +80,8 @@ export class Doors {
         axis: o.userData.axis,
         half: o.userData.width / 2,
         locked: o.userData.leadsTo === "garage",
+        lock: typeof o.userData.lock === "string" ? o.userData.lock : null,
+        key: typeof o.userData.lock === "string" ? o.userData.lock : null,
         leaves,
         angle: 0,
         target: 0,
@@ -99,7 +111,7 @@ export class Doors {
   }
 
   /** The door the player could use from here (close enough and facing it), if any. */
-  usable(x: number, z: number, floor: number, yaw: number): { id: string; locked: boolean } | null {
+  usable(x: number, z: number, floor: number, yaw: number): { id: string; locked: boolean; lock: string | null } | null {
     const fx = -Math.sin(yaw);
     const fz = -Math.cos(yaw);
     let best: Door | null = null;
@@ -116,7 +128,7 @@ export class Doors {
       bestD = dist;
       best = d;
     }
-    return best ? { id: best.id, locked: best.locked } : null;
+    return best ? { id: best.id, locked: best.locked, lock: best.lock } : null;
   }
 
   /** How open a door is, 0 closed to 1 open (0 for an id that does not exist). */
@@ -128,8 +140,67 @@ export class Doors {
   use(id: string) {
     const d = this.doors.find((x) => x.id === id);
     if (!d) return;
-    if (d.locked) this.events.onLocked(d.x, d.y, d.z);
+    if (d.locked) this.events.onLocked(d.x, d.y, d.z, "mall");
+    else if (d.lock) this.events.onLocked(d.x, d.y, d.z, "key");
     else this.swing(d, d.target === 1 ? 0 : 1, false);
+  }
+
+  /** Unlocks a door locked with a key (the player used the key on it). */
+  unlock(id: string) {
+    const d = this.doors.find((x) => x.id === id);
+    if (d) d.lock = null;
+  }
+
+  /** Every door built locked with `key` is locked and shut again at once (a load: the key opens it again with E). */
+  relock(key: string) {
+    for (const d of this.doors)
+      if (d.key === key) {
+        d.lock = key;
+        this.setAngle(d, 0);
+      }
+  }
+
+  /** Debug (screenshots, where time stands still): a door fully open at once, with no swing and no sound. */
+  openNow(id: string) {
+    const d = this.doors.find((x) => x.id === id);
+    if (d) this.setAngle(d, 1);
+  }
+
+  /** Where a door is (world meters, mid-height), for sounds. */
+  where(id: string): { x: number; y: number; z: number } | null {
+    const d = this.doors.find((x) => x.id === id);
+    return d ? { x: d.x, y: d.y, z: d.z } : null;
+  }
+
+  /**
+   * Puts a kit piece on each leaf that asks for one (a steel door: extras `kit`, `kitAt`, `kitYaw`, `kitMirror`, written
+   * by scripts/blockout/write.mts), in place of its plain leaf. `load` gives the piece's scene (or null: the plain leaf
+   * stays); `style` gives it the game's surfaces.
+   */
+  async dressLeaves(load: (name: string) => Promise<THREE.Object3D | null>, style?: (o: THREE.Object3D) => void) {
+    const jobs: Promise<void>[] = [];
+    for (const d of this.doors)
+      for (const leaf of d.leaves) {
+        const u = leaf.node.userData as { kit?: string; kitAt?: number[]; kitYaw?: number; kitMirror?: boolean };
+        if (!u.kit) continue;
+        jobs.push(
+          load(u.kit).then((src) => {
+            if (!src) return;
+            const o = src.clone(true);
+            o.traverse((m) => {
+              if (!(m instanceof THREE.Mesh)) return;
+              if ((m.material as THREE.Material).name === "barrier" || m.name.endsWith("_far")) m.visible = false; // (its collider; the near version only: a door is seen close)
+            });
+            o.position.fromArray(u.kitAt ?? [0, 0, 0]);
+            o.rotation.y = u.kitYaw ?? 0;
+            if (u.kitMirror) o.scale.x = -1;
+            style?.(o);
+            leaf.node.add(o);
+            if (leaf.node instanceof THREE.Mesh) leaf.node.geometry = new THREE.BufferGeometry(); // the plain leaf goes
+          }),
+        );
+      }
+    await Promise.all(jobs);
   }
 
   /** Debug: act on the door nearest to the player on the same floor. Returns its id. */
@@ -145,6 +216,13 @@ export class Doors {
       }
     }
     return best?.id ?? null;
+  }
+
+  private setAngle(d: Door, angle: number) {
+    d.angle = d.target = angle;
+    d.slamming = false;
+    const swing = smooth(angle) * OPEN_ANGLE;
+    for (const leaf of d.leaves) leaf.node.rotation.y = leaf.sign * swing;
   }
 
   private swing(d: Door, target: number, slam: boolean) {
@@ -203,7 +281,7 @@ export class Doors {
         for (const leaf of d.leaves) leaf.node.rotation.y = leaf.sign * swing;
       }
 
-      if (!this.auto) continue;
+      if (!this.auto || d.lock) continue; // (a locked door: the mall leaves it shut)
       d.timer -= dt * this.tempo;
       if (d.timer > 0 || d.angle !== d.target) continue;
       const near = Math.hypot(d.x - player.x, d.z - player.z);
