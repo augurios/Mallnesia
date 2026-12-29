@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node -e \"const f=require('fs');process.exit(['mall_blockout.glb','ao.png','props.json','nav.json'].every((n)=>f.existsSync('public/models/'+n))?0:1)\" || npm run assets --silent",
+    "predev": "node -e \"const f=require('fs');process.exit(['mall_blockout.glb','ao.png','props.json','nav.json','light.png'].every((n)=>f.existsSync('public/models/'+n))?0:1)\" || npm run assets --silent",
     "dev": "next dev",
     "prebuild": "npm run assets --silent",
     "build": "next build",
@@ -47,7 +47,8 @@
     "pieces": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/piece-shots.mts",
     "props": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-props.mts",
     "nav": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-nav.mts",
-    "assets": "npm run blockout --silent && npm run props --silent && npm run nav --silent"
+    "light": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-light.mts",
+    "assets": "npm run blockout --silent && npm run props --silent && npm run light --silent && npm run nav --silent"
   },
   "dependencies": {
     "next": "16.4.5",

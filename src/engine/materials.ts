@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { NIGHT_LIGHT, NIGHT_LIGHT_LOOK, LIGHT_TEX } from "./night-light";
 
 // Surface detail for the blockout, added to the GLB's plain materials at run time. Everything is a function
 // of world position (no UVs, no texture files; kit pieces add their baked wear, see WEAR), keyed by the material names set in
@@ -199,6 +200,69 @@ const AO_BY_MATERIAL: Record<string, number> = { stairs: 0.85 };
 const white = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
 white.needsUpdate = true;
 const bakedAO = { value: white as THREE.Texture };
+
+// The night's baked light (night-light.ts, scripts/build-light.mts): the sky's glow through the atrium pyramids and the
+// street's through the shutters, with their shadows. Floors read the map with every shadow at their own spot; walls,
+// ceilings, columns and the kit pieces the one with the blockout's shadows only, a little out from their face, upright
+// faces at NIGHT_LIGHT_LOOK.upright of it and downward ones at .down. Added to the diffuse light (the bake already holds
+// its own occlusion, so the AO map does not dim it). Until the map has loaded it is one black pixel: no light.
+const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
+black.needsUpdate = true;
+const bakedLight = { value: black as THREE.Texture };
+/** The baked light's strength (debug: ?nightlight=<factor>); 0 turns it off. */
+const nightLightGain = { value: 1 };
+
+/** Gives the mall's surfaces the night's baked light (or none, for null). */
+export function setNightLight(texture: THREE.Texture | null) {
+  if (texture) {
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    texture.flipY = false; // image row f * H * RES + plan row
+    texture.needsUpdate = true;
+  }
+  bakedLight.value = texture ?? black;
+}
+export function setNightLightGain(gain: number) {
+  nightLightGain.value = gain;
+}
+
+const v3 = (c: readonly number[]) => `vec3(${c.map((x) => x.toFixed(3)).join(", ")})`;
+const LIGHT_FRAGMENT = /* glsl */ `
+uniform sampler2D bakedLight;
+uniform float nightLightGain;
+uniform mat4 mallFrame;
+// The baked light at world point p (the mall's frame): layer 0 every shadow, 1 the blockout's only. R sky, G street,
+// stored as square roots.
+vec3 nightLightAt(vec3 p, float layer) {
+  float f = clamp(floor(p.y / ${NIGHT_LIGHT.FLOOR_H.toFixed(1)} + 0.001), 0.0, ${(NIGHT_LIGHT.FLOORS - 1).toFixed(1)});
+  vec2 t = (vec2(p.x, -p.z) - vec2(${NIGHT_LIGHT.X0.toFixed(2)}, ${NIGHT_LIGHT.Y0.toFixed(2)})) * ${NIGHT_LIGHT.RES.toFixed(1)}; // texels in the tile
+  if (t.x < 0.0 || t.y < 0.0 || t.x > ${(NIGHT_LIGHT.W * NIGHT_LIGHT.RES).toFixed(1)} || t.y > ${(NIGHT_LIGHT.H * NIGHT_LIGHT.RES).toFixed(1)}) return vec3(0.0);
+  t = clamp(t, vec2(0.5), vec2(${(NIGHT_LIGHT.W * NIGHT_LIGHT.RES - 0.5).toFixed(1)}, ${(NIGHT_LIGHT.H * NIGHT_LIGHT.RES - 0.5).toFixed(1)})); // never into the next tile
+  vec2 uv = vec2((layer * ${(NIGHT_LIGHT.W * NIGHT_LIGHT.RES).toFixed(1)} + t.x) / ${LIGHT_TEX.w.toFixed(1)}, (f * ${(NIGHT_LIGHT.H * NIGHT_LIGHT.RES).toFixed(1)} + t.y) / ${LIGHT_TEX.h.toFixed(1)});
+  vec2 s = texture2D(bakedLight, uv).rg;
+  s *= s;
+  return (${v3(NIGHT_LIGHT_LOOK.sky)} * s.r + ${v3(NIGHT_LIGHT_LOOK.street)} * s.g) * nightLightGain;
+}
+`;
+/** The light on this fragment. An upward face within 30 cm of its storey's floor is the floor: layer 0 at its own spot
+ *  (every shadow; a kit piece's own top, `wear`, never is). Anything else: layer 1 (the blockout's shadows only) a
+ *  little out from its face, less on upright and downward faces, and in a kit piece's crevices (its baked occlusion). */
+const LIGHT_APPLY = (wear: boolean) => /* glsl */ `
+{
+  // the world normal (normal is in view space, already turned to the side seen)
+  vec3 wn = normalize(mat3(mallFrame) * (vec4(normal, 0.0) * viewMatrix).xyz);
+  vec3 nl;
+  if (${wear ? "false" : "wn.y > 0.9 && mod(vWPos.y + 0.001, " + NIGHT_LIGHT.FLOOR_H.toFixed(1) + ") < 0.3"}) nl = nightLightAt(vWPos, 0.0);
+  else {
+    float k = wn.y >= 0.0 ? mix(${NIGHT_LIGHT_LOOK.upright.toFixed(2)}, 1.0, wn.y) : mix(${NIGHT_LIGHT_LOOK.upright.toFixed(2)}, ${NIGHT_LIGHT_LOOK.down.toFixed(2)}, -wn.y);
+    // (a downward face reads the storey under it: a slab's underside is the ceiling of the floor below)
+    nl = nightLightAt(vWPos + vec3(wn.x * 0.3, min(wn.y, 0.0) * 0.5, wn.z * 0.3), 1.0) * k${wear ? " * mix(0.3, 1.0, vWear.x)" : ""};
+  }
+  reflectedLight.directDiffuse += diffuseColor.rgb * nl;
+}
+`;
 
 /**
  * Where the mall is drawn when it is seen from another frame (through a ramp garage's exit doorway: the mall turned and
@@ -777,8 +841,9 @@ const ROUGHNESS: Partial<Record<Kind, string>> = {
   carglass: "roughnessFactor = mix(0.05, 0.5, gGrout);",
 };
 
-/** `wear`: the geometry carries the kit bake (_wear). `leaf`: it also carries leaf coordinates (uv). */
-function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolean) {
+/** `wear`: the geometry carries the kit bake (_wear). `leaf`: it also carries leaf coordinates (uv). `light`: it takes the
+ *  mall's baked night light (not what stands in another level: the garage's cars, the office level's copy room). */
+function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolean, light: boolean) {
   const m = material as THREE.MeshStandardMaterial;
   const varyings = `varying vec3 vWPos;${wear ? "\nvarying vec3 vWear;" : ""}${leaf ? "\nvarying vec2 vLeaf;" : ""}`;
   m.onBeforeCompile = (shader) => {
@@ -794,8 +859,12 @@ function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolea
     if (leaf) color += LEAF;
     if (wear) color += "\nvec3 preWear = diffuseColor.rgb;" + WEAR_COMMON + (WEAR[kind] ?? ""); // preWear: the colour before the common wear, for kinds that keep less of it
     const ao = AO_STRENGTH[kind] ?? AO_BY_MATERIAL[m.name];
+    if (light) {
+      shader.uniforms.bakedLight = bakedLight;
+      shader.uniforms.nightLightGain = nightLightGain;
+    }
     let frag = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${HEADER.replace("varying vec3 vWPos;", varyings)}${ao ? AO_FRAGMENT(ao) : ""}`)
+      .replace("#include <common>", `#include <common>\n${HEADER.replace("varying vec3 vWPos;", varyings)}${ao ? AO_FRAGMENT(ao) : ""}${light ? LIGHT_FRAGMENT : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${color}`);
     if (ao) {
       shader.uniforms.bakedAO = bakedAO;
@@ -805,6 +874,8 @@ function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolea
     if (wear)
       // the baked occlusion dims the ambient light too, like the occlusion map of a textured prop
       frag = frag.replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.25, 1.0, vWear.x); reflectedLight.indirectSpecular *= vWear.x;");
+    // the night's baked light, after the occlusion (the bake has its own); a kit piece's own crevices still dim it
+    if (light) frag = frag.replace("#include <aomap_fragment>", `#include <aomap_fragment>\n${LIGHT_APPLY(wear)}`);
     // glaze and glass do not dent, and on their gloss the dents' value-noise edges show as boxes and lines
     const dents = wear && !leaf && kind !== "china" && kind !== "mirror" && kind !== "carglass";
     const normalMap = [NORMAL[kind], dents ? WEAR_NORMAL : "", leaf ? LEAF_NORMAL : ""].join("\n");
@@ -816,7 +887,7 @@ function patch(material: THREE.Material, kind: Kind, wear: boolean, leaf: boolea
   };
   // Programs are cached by this key; the closure above differs per kind but its source does not.
   const aoKey = AO_STRENGTH[kind] === undefined && AO_BY_MATERIAL[m.name] !== undefined ? "-ao" : ""; // the stairs and the columns share a kind but not a program
-  m.customProgramCacheKey = () => `mallstyle-${kind}${aoKey}${wear ? "-wear" : ""}${leaf ? "-leaf" : ""}`;
+  m.customProgramCacheKey = () => `mallstyle-${kind}${aoKey}${wear ? "-wear" : ""}${leaf ? "-leaf" : ""}${light ? "" : "-nolight"}`;
   m.needsUpdate = true;
 }
 
@@ -842,10 +913,11 @@ export function fogGlass(material: THREE.Material) {
 }
 
 /**
- * Adds (or removes, for the low preset) the procedural surface detail on the blockout's materials.
+ * Adds (or removes, for the low preset) the procedural surface detail on the blockout's materials, and the night's
+ * baked light (`light: false` for what stands in another level, where the mall's light map means nothing).
  * Safe to call again when the quality changes.
  */
-export function styleBlockout(root: THREE.Object3D, detail: boolean) {
+export function styleBlockout(root: THREE.Object3D, detail: boolean, opts: { light?: boolean } = {}) {
   const seen = new Set<THREE.Material>();
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -854,7 +926,7 @@ export function styleBlockout(root: THREE.Object3D, detail: boolean) {
     if (!kind || seen.has(mat)) return;
     seen.add(mat);
     const wear = !!o.geometry.attributes._wear;
-    if (detail) patch(mat, kind, wear, wear && !!o.geometry.attributes.uv);
+    if (detail) patch(mat, kind, wear, wear && !!o.geometry.attributes.uv, opts.light ?? true);
     else unpatch(mat);
   });
 }

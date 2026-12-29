@@ -58,7 +58,9 @@ import { GuardScene, lineTime, GUARD_SCENE, placeAhead } from "./guard-scene";
 import { createGuardView } from "./guard-view";
 import { Fail, FAIL, pickWakeSpot } from "./fail";
 import { Hiding, HIDING, headingToYaw, spotsFromProps, yawToHeading } from "./hiding";
-import { fogGlass, setBakedAO, setMallFrame, styleBlockout } from "./materials";
+import { fogGlass, setBakedAO, setMallFrame, setNightLight, setNightLightGain, styleBlockout } from "./materials";
+import { NIGHT_LIGHT } from "./night-light";
+import { holdTorch, setTorchShadow, shadowFlags, updateTorchShadow } from "./torch-shadow";
 import { LoadProgress } from "./load-progress";
 import { NoiseDirector, pickNoiseSpot } from "./night-noise";
 import { createNoiseWorld, type NoiseWorld } from "./noise-view";
@@ -213,6 +215,9 @@ const SPAWNS: { x: number; y: number }[] = [
 export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): Runtime {
   const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.localClippingEnabled = true;
+  // the flashlight's shadow (torch-shadow.ts): the map is always enabled, the light casts only on the presets that have it
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // Checking each new program for errors reads its log, which waits until the driver has finished compiling it: a stall
   // on the main thread. Only worth it while developing.
@@ -250,6 +255,8 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const flashNear = parseFloat(params.get("flashnear") ?? "");
   softenSpotFalloff(Number.isFinite(flashNear) ? flashNear : FLASH_NEAR); // debug: ?flashnear=<meters> (0: three's plain 1/d², the old look)
   const ambientLevel = parseFloat(params.get("ambient") ?? "");
+  const nightLightParam = parseFloat(params.get("nightlight") ?? ""); // debug: ?nightlight=<factor> scales the baked night light (0: off)
+  if (Number.isFinite(nightLightParam)) setNightLightGain(nightLightParam);
   const isTouch = params.get("touch") === "1" || isTouchDevice({ coarsePointer: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, maxTouchPoints: navigator.maxTouchPoints, mobileUA: /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) }); // debug: ?touch=1 forces touch mode
   const touchMove = { forward: 0, strafe: 0, run: false };
   const exploration = params.get("epx") === "1"; // debug: ?epx=1 is exploration mode: the flashlight and stamina never run out
@@ -267,9 +274,10 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   const hemiBase = hemi.intensity;
   scene.add(hemi);
   const torch = new THREE.SpotLight(0xfff2d0, FLASH_INTENSITY, 40, Math.PI / 5, 0.4);
-  torch.position.set(0, 0, 0);
-  torch.target.position.set(0, 0, -1);
+  // held in the hand, a little right of and below the eye, so its shadows show (torch-shadow.ts); ?torchheld=0 holds it at the eye
+  holdTorch(torch, params.get("torchheld") !== "0");
   camera.add(torch, torch.target);
+  const torchShadowParam = parseInt(params.get("torchshadow") ?? "", 10); // debug: ?torchshadow=<texels> overrides the preset's (0: off)
   scene.add(camera);
 
   const post = createPost(renderer, scene, camera);
@@ -317,14 +325,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, preset.maxPixelRatio));
     (scene.fog as THREE.Fog).far = preset.fogFar;
     torch.distance = preset.torchDistance;
+    setTorchShadow(torch, Number.isFinite(torchShadowParam) ? torchShadowParam : preset.torchShadow, preset.torchDistance);
     post.setSettings({ bloom: preset.bloom, film: preset.film });
     if (blockout) styleBlockout(blockout, preset.detail);
     if (props) styleBlockout(props.group, preset.detail);
     styleBlockout(escView.group, preset.detail);
     styleBlockout(elevView.group, preset.detail);
     styleBlockout(shuttersView.object, preset.detail);
-    styleBlockout(securityView.object, preset.detail);
-    styleBlockout(copyView.object, preset.detail);
+    styleBlockout(securityView.object, preset.detail, { light: false }); // (no night light: see the loading below)
+    styleBlockout(copyView.object, preset.detail, { light: false });
     styleGarageCars(preset.detail);
     resize();
   };
@@ -798,6 +807,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     const mute = { onImpact: () => {}, onScrape: () => {}, walkable: () => true };
     noiseWorld?.spawn("chair_tip", { x: 0, y: 0, heading: 0 }, 0, mute, () => true);
     noiseWorld?.spawn("bin_tip", { x: 0, y: 0, heading: 0 }, 0, mute, () => true);
+    shadowFlags(scene); // (part of each program: set before compiling)
     try {
       await compileFor(scene);
     } catch (err) {
@@ -809,12 +819,22 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     post.render(0); // bloom and film compile on their first render
     warmMs = performance.now() - t0;
     warmDone = true;
+    // Starting on a preset with the flashlight's shadow, and free to drop to one without it (the governor): the programs
+    // without the shadow too, in the background (a material keeps one per light setup), so a drop mid-game does not
+    // rebuild every shader at once. The light setup is read when the compile is called, so it is put back right away.
+    if (autoQuality && torch.castShadow) {
+      torch.castShadow = false;
+      const spare = compileFor(scene).catch((err) => console.error("Shader warm-up (no flashlight shadow) failed", err));
+      torch.castShadow = true;
+      void spare;
+    }
   };
   /**
    * The warm-up for a model that arrives after it (the girl): its programs compiled in parallel, for the target the
    * frames draw into, and its textures uploaded one a frame, so the first frame it shows in does not stall.
    */
   const prepareLate = async (model: THREE.Object3D) => {
+    shadowFlags(model);
     await compileFor(model, scene); // with the scene's lights: the programs depend on them
     const textures = new Set<THREE.Texture>();
     model.traverse((o) => {
@@ -837,6 +857,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     { name: "mall", weight: 5 },
     { name: "props", weight: 4 },
     { name: "ao", weight: 0.3 },
+    { name: "light", weight: 0.5 },
     { name: "nav", weight: 0.3 },
     { name: "extra", weight: 0.6 },
     { name: "guard", weight: 4 },
@@ -857,7 +878,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
   void (async () => {
     try {
       // The props are optional: a missing or broken props file must not stop the mall from loading.
-      const [gltf, loadedProps, ao] = await Promise.all([
+      const [gltf, loadedProps, ao, nightLight] = await Promise.all([
         loader.loadAsync(BLOCKOUT_URL, (e) => {
           load.report("mall", e.loaded, e.lengthComputable && e.total > 0 ? e.total : MALL_BYTES_GUESS);
           announce();
@@ -882,6 +903,13 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
             return null;
           })
           .then((t) => (load.finish("ao"), announce(), t)),
+        new THREE.TextureLoader()
+          .loadAsync(NIGHT_LIGHT.URL)
+          .catch((err) => {
+            console.error("Could not load the baked night light", err);
+            return null;
+          })
+          .then((t) => (load.finish("light"), announce(), t)),
       ]);
       // the guard now that the big files are in (he must be here before the warm-up, which compiles his shaders); the
       // girl too when ?girlat places her (screenshots: she is then in place, warmed up, the moment the game is ready)
@@ -894,9 +922,12 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       const watchersIn = watchersAtPending ? watchersView.load() : null;
       // screenshots (precompile=sync): the security office furniture alongside the guard, before the warm-up, so it is in
       // every shot (headless virtual time races ahead while images decode, so a late load never lands in time)
-      const styleOffice = (model: THREE.Object3D) => styleBlockout(model, QUALITY_PRESETS[quality].detail); // the kit pieces' surfaces
+      // the kit pieces' surfaces. No baked night light: the copy stands in the office level, and it shares its materials with
+      // the real office (one fetch, cloned), a closed room on floor 3 that neither the sky nor the street reaches
+      const styleOffice = (model: THREE.Object3D) => styleBlockout(model, QUALITY_PRESETS[quality].detail, { light: false });
       const securityIn = syncCompile ? Promise.all([securityView.load((model) => void clipMall(model), styleOffice), copyView.load(undefined, styleOffice)]) : null;
       setBakedAO(ao); // before the first styled frame: the shader samples it
+      setNightLight(nightLight);
       gltf.scene.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         const kind = (o.material as THREE.Material).name; // chunks share the material's name; node names are made unique
@@ -1036,7 +1067,7 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
       if (watchers.enabled || watchersAtPending) void watchersView.load(prepareLate);
       // the security office furniture (floor 3, far from the start): after the game is ready too, warmed up the same way
       if (!syncCompile) {
-        const styleOffice = (model: THREE.Object3D) => styleBlockout(model, QUALITY_PRESETS[quality].detail);
+        const styleOffice = (model: THREE.Object3D) => styleBlockout(model, QUALITY_PRESETS[quality].detail, { light: false }); // (see above)
         void securityView
           .load(async (model) => {
             clipMall(model);
@@ -2912,6 +2943,15 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     }
     audio.setListener(player.x, player.y + EYE_HEIGHT, player.z, yaw);
     if (stats) renderer.info.reset();
+    // what appears mid-game gets its flashlight-shadow flags before its first frame (torch-shadow.ts): the office level's
+    // chunks as they stream in, the garages as they are built, a fallen chair or bin
+    if (area === "offices" && offices) shadowFlags(offices.view.group);
+    if (area === "garage" && garage) {
+      shadowFlags(garage.view.group);
+      if (rampPrep) shadowFlags(rampPrep.next.view.group);
+    }
+    if (noiseWorld) shadowFlags(noiseWorld.object);
+    updateTorchShadow(renderer, torch);
     if (warmDone || syncCompile) post.render(now / 1000); // nothing is drawn while loading: see the warm-up
     if (stats && statusTimer === 1) stats.textContent = `${renderer.info.render.triangles.toLocaleString()} tris · ${renderer.info.render.calls} calls · zona ${area} (${player.x.toFixed(1)}, ${(-player.z).toFixed(1)}) · cordura ${sanity.level.toFixed(2)} · peor cuadro ${worstShown.toFixed(0)} ms · precarga ${warmMs < 0 ? "-" : warmMs.toFixed(0) + " ms"}${shadow ? ` · sombra ${shadow.state} ${shadow.awareness.toFixed(2)}` : ""}`;
 

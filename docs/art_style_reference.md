@@ -152,13 +152,15 @@ Add the object after it, for example: "plastic food court chair, stackable, red,
 
 Done: the blockout's base colors are the muted values from the material table above; world-space procedural detail on floors, walls, ceilings, stairs and concrete; ACES tone mapping with a dark blue fog; a faint hemisphere sky glow; bloom, film grain, vignette and color drain on medium and high.
 
-Not done yet, in the order I would do them: baked per-vertex lighting for the few stuck-on fixtures and the exterior glow (needs subdivided floors and walls); real small textures where procedural patterns are not enough (the food court floor, signage); exit signs, standby LEDs and other tiny lights; the sanity effects driving the post pass; reflections on the glossy floors.
+Done since (2026-12-29): the exterior glow is baked, with shadows, in a plan-space light map rather than per vertex (no subdivision needed): the sky through the atrium pyramids and the street through the south shutters (`docs/engine-architecture.md`, "the night's baked light"); and the flashlight casts a real-time shadow on high.
+
+Not done yet, in the order I would do them: the few stuck-on fixtures in the baked light (the bake can take them; their places are still to decide); real small textures where procedural patterns are not enough (the food court floor, signage); exit signs, standby LEDs and other tiny lights; the sanity effects driving the post pass; reflections on the glossy floors.
 
 ## Open decisions
 
 - **Decided:** present-day setting (see "Era and condition").
 - **Decided (Augusto):** the game is set at night, mall closed, lights mostly off, little light mostly from outside, dark tones (see "Time of day: night").
-- **[decide]** Whether the exterior glow is baked or dynamic (engine test, early). Also which fixtures are "stuck on" in each area, since they double as flashlight recharge points.
+- **Proposed, to confirm (2026-12-29):** the exterior glow is baked (a plan-space light map with shadows, see above). **[decide]** Which fixtures are "stuck on" in each area (they no longer recharge the flashlight, which refills by itself).
 - **Decided (Augusto):** realistic low-poly, not PS1. This is the same approach as the base project (dirien/backrooms); see "How the base project gets its look".
 - **Decided (Augusto, 2026-11-05):** the graphic style is similar to the reference repo (dirien/backrooms), as described in "How the base project gets its look". Kit pieces (tables, chairs, benches, bins) are modelled from the reference photos with their real silhouette and curvature, at the detail, ornament and wear set by the "Kit piece detail standard" below (palette colors are only the base under the wear). Example: food court chairs are curved one-piece molded red shells for one person (not benches) on grey tube legs, and the tables are white rectangles with a black edge on a black post and cross foot (`reference/photos/foodcourt_second-floor.jpg`).
 - **[decide]** Resolution budget for characters (guard, watchers).

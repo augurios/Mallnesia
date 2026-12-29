@@ -83,7 +83,7 @@ export function setGarageCars(pieces: Partial<Record<CarType, THREE.Object3D | n
 /** The cars' surface detail (wear, dust, orange peel), on or off with the quality preset. */
 export function styleGarageCars(detail: boolean) {
   for (const root of roots) {
-    styleBlockout(root, detail);
+    styleBlockout(root, detail, { light: false }); // (the garage has its own light: garage-view.ts)
     // at the garage's ambient level, like the rest of it (garage-view.ts); styleBlockout sets the shader hook afresh each time
     root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;

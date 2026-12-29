@@ -438,6 +438,27 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "bridge_strip_f3", floor: 3, x: 52.2, y: 146, yaw: 180, pitch: -8, extra: "&ambient=30&fov=80" },
   { name: "bridge_strip_f3_east", floor: 3, x: 76.8, y: 138, yaw: 0, pitch: -8, extra: "&ambient=30&fov=80" },
   { name: "bridge_deck", floor: 2, x: 48.5, y: 138, yaw: 270, pitch: 5, extra: "&ambient=30&fov=80" },
+  // the night's baked light (night-light.ts, scripts/build-light.mts) at the game's own night levels: the sky's glow down
+  // through Atrium A and B with the balconies' and kiosks' shadows, the street's through the shutters into the food court
+  // and the lobby; each also as `_off` (?nightlight=0) to compare. Then the flashlight's shadow (torch-shadow.ts) close up.
+  ...[
+    { name: "nl_atrium_a", floor: 1, x: 64.5, y: 103.5, yaw: 180, pitch: -6 },
+    { name: "nl_atrium_a_floor2", floor: 2, x: 77, y: 100, yaw: 135, pitch: -28 },
+    { name: "nl_atrium_b", floor: 1, x: 75.5, y: 125.5, yaw: 55, pitch: 2 },
+    { name: "nl_foodcourt", floor: 2, x: 64, y: 34, yaw: 175, pitch: -8 },
+    { name: "nl_lobby", floor: 1, x: 70, y: 26, yaw: 190, pitch: -6 },
+  ].flatMap((v) => [
+    { ...v, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&fov=80" },
+    { ...v, name: `${v.name}_off`, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&fov=80&nightlight=0" },
+  ]),
+  ...[
+    { name: "torch_kiosks", floor: 1, x: 61.5, y: 101.0, yaw: 25, pitch: -12 },
+    { name: "torch_tables", floor: 2, x: 62, y: 30, yaw: 200, pitch: -22 },
+    { name: "torch_hall", floor: 1, x: 40, y: 100, yaw: 0, pitch: -8 },
+  ].flatMap((v) => [
+    { ...v, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&fov=75" },
+    { ...v, name: `${v.name}_off`, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&fov=75&torchshadow=0&torchheld=0" },
+  ]),
 ];
 
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".glb": "model/gltf-binary", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };

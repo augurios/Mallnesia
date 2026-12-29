@@ -11,6 +11,7 @@
 //   ONLY=atrium,garage npm run bench:frame       some views
 //   PROFILE=1 npm run bench:frame                also a CPU profile per view: the functions with the most self time
 //   BREAKDOWN=1 npm run bench:frame             also one frame's draw calls per view, by what drew them
+//   EXTRA="torchshadow=0" npm run bench:frame   adds query parameters to every view (an A/B of a debug switch)
 //
 // The views run with the threats off and ?forcerun=1 (the game runs without pointer lock), so every run sees the same.
 import { createServer } from "node:http";
@@ -26,6 +27,7 @@ const PROFILE = process.env.PROFILE === "1";
 const BREAKDOWN = process.env.BREAKDOWN === "1";
 const SECONDS = parseFloat(process.env.SECONDS ?? "4") || 4;
 const ONLY = process.env.ONLY?.split(",");
+const EXTRA = process.env.EXTRA ? `&${process.env.EXTRA}` : "";
 const PORT = 9300 + Math.floor(Math.random() * 400);
 if (!existsSync(join(OUT_DIR, "index.html"))) throw new Error("no out/ folder: run npm run build first");
 if (!existsSync(CHROME)) throw new Error(`Chrome not found at ${CHROME}: set CHROME=/path/to/chrome`);
@@ -41,6 +43,9 @@ const VIEWS: { name: string; q: string }[] = [
   { name: "shops_hall", q: "floor=1&x=30&y=80&yaw=0&pitch=2" },
   { name: "long_hall", q: "floor=2&x=48&y=100&yaw=0" },
   { name: "flashlight", q: "floor=1&x=30&y=80&yaw=0&flash=1" },
+  // the flashlight's shadow (torch-shadow.ts) where it has the most to draw: the food court's tables, Atrium A's floor
+  { name: "flash_foodcourt", q: "floor=2&x=60&y=33&yaw=180&pitch=-10&flash=1" },
+  { name: "flash_atrium", q: "floor=1&x=64&y=80&yaw=0&pitch=-6&flash=1" },
   { name: "garage", q: "area=garage" },
   { name: "offices", q: "area=offices" },
   { name: "offices_well", q: "area=offices&x=44&y=-0.9&yaw=180&pitch=-20" },
@@ -126,7 +131,7 @@ async function measure(view: { name: string; q: string }) {
   const evaluate = async <T,>(expression: string): Promise<T> => ((await send("Runtime.evaluate", { expression, returnByValue: true }, sessionId)) as { result?: { value?: T } }).result?.value as T;
   await send("Page.enable", {}, sessionId);
   await send("Page.addScriptToEvaluateOnNewDocument", { source: HOOK }, sessionId);
-  await send("Page.navigate", { url: `${origin}/?quality=${QUALITY}&autoquality=off&stats=1&forcerun=1${QUIET}&${view.q}` }, sessionId);
+  await send("Page.navigate", { url: `${origin}/?quality=${QUALITY}&autoquality=off&stats=1&forcerun=1${QUIET}&${view.q}${EXTRA}` }, sessionId);
   const started = Date.now();
   while (Date.now() - started < 120_000 && !(await evaluate<boolean>("!!document.querySelector('.game-hint')"))) await wait(100);
   await wait(3000); // late models, their warm-up, the first frames

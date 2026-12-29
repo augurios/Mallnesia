@@ -16,14 +16,18 @@ export interface QualityPreset {
   bloom: boolean;
   /** Film grain, vignette and color drain. */
   film: boolean;
+  /** The flashlight's shadow map, texels a side (0: no shadow). See torch-shadow.ts. High only: with a shadow-casting
+   *  light three.js re-uploads its matrices at every shader switch, about 4 ms of main thread a frame in the atriums on
+   *  medium (`npm run bench:frame`, flash_atrium); on high the GPU's own work hides most of it (about 1.5 ms). */
+  torchShadow: number;
 }
 
 export const QUALITY_LEVELS: QualityLevel[] = ["low", "medium", "high"];
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
-  low: { maxPixelRatio: 0.75, fogFar: 40, torchDistance: 25, lodDistance: 6, detail: false, bloom: false, film: false },
-  medium: { maxPixelRatio: 1, fogFar: 55, torchDistance: 32, lodDistance: 8, detail: true, bloom: false, film: true },
-  high: { maxPixelRatio: 2, fogFar: 70, torchDistance: 40, lodDistance: 12, detail: true, bloom: true, film: true },
+  low: { maxPixelRatio: 0.75, fogFar: 40, torchDistance: 25, lodDistance: 6, detail: false, bloom: false, film: false, torchShadow: 0 },
+  medium: { maxPixelRatio: 1, fogFar: 55, torchDistance: 32, lodDistance: 8, detail: true, bloom: false, film: true, torchShadow: 0 },
+  high: { maxPixelRatio: 2, fogFar: 70, torchDistance: 40, lodDistance: 12, detail: true, bloom: true, film: true, torchShadow: 1024 },
 };
 
 const STORAGE_KEY = "elmallvivo.quality"; // the player's own choice from the pause menu: always wins
