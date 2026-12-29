@@ -1,7 +1,7 @@
 // Garage test: the generator (src/engine/garage-gen.ts): the same garage from the same seed, a way from the stairwell
 // door to the booth, where the security office's key hangs, that a body can really walk, the recurring van, signs that go wrong.
 // Run: npm run test:garage
-import { GARAGE_AO, bakeGarageAO, sampleGarageAO } from "../src/engine/garage-ao.ts";
+import { GARAGE_AO, bakeGarageAO, sampleGarageAO, sampleGarageLight } from "../src/engine/garage-ao.ts";
 import { GARAGE, GARAGE_ENTRANCES, GARAGE_ENTRANCE_DEPTH, GARAGE_EXIT_INSIDE, STRIP_WEST, atGoal, blockRange, entranceSeed, garageKeySpot, garageToStrip, generateGarage, pitBoxes, rampHeight, resolveGarage, stripBlockAt, stripBoxes, stripPart, stripToGarage, columnGaps, gapWalls, seamSeen, stripRows, stripSeams } from "../src/engine/garage-gen.ts";
 
 let failed = 0;
@@ -388,12 +388,17 @@ for (const e of GARAGE_ENTRANCES) {
 // view and the garage's agree; open floor is unshaded; walls, columns and cars darken the floor near them
 {
   const ao = bakeGarageAO(g);
-  const own0 = bakeGarageAO({ ...g, boxes: g.boxes.filter((b) => b.x0 >= -0.4 && b.x1 <= g.cell + 0.4) });
+  const own0 = bakeGarageAO({ ...g, boxes: g.boxes.filter((b) => b.x0 >= -0.4 && b.x1 <= g.cell + 0.4), lights: g.lights.filter((l) => l.x < g.cell) }, { strip: true });
   let diff = 0;
   for (let j = 0; j < ao.h; j++)
-    for (let i = 0; i < ao.w; i++) if (ao.x0 + (i + 0.5) / GARAGE_AO.RES < g.cell) for (let c = 0; c < 2; c++) diff = Math.max(diff, Math.abs(ao.data[(j * ao.w + i) * 4 + c] - own0.data[(j * own0.w + i) * 4 + c]));
-  check("AO: column 0 depends only on column 0's pieces (the strip and the garage match)", diff === 0, `${diff}`);
-  const lone = (boxes: typeof g.boxes) => bakeGarageAO({ cell: 12, width: 40, depth: 40, boxes });
+    for (let i = 0; i < ao.w; i++)
+      if (ao.x0 + (i + 0.5) / GARAGE_AO.RES < g.cell)
+        for (let c = 0; c < 4; c++) {
+          const k = (j * ao.w + i) * 4 + c;
+          diff = Math.max(diff, Math.abs(ao.data[k] - own0.data[k]), Math.abs(ao.light[k] - own0.light[k]), Math.abs(ao.wallLight[k] - own0.wallLight[k]));
+        }
+  check("AO and tube light: column 0 depends only on column 0's pieces and tubes (the strip and the garage match)", diff === 0, `${diff}`);
+  const lone = (boxes: typeof g.boxes, lights: typeof g.lights = []) => bakeGarageAO({ cell: 12, width: 40, depth: 40, boxes, lights, height: GARAGE.HEIGHT, lowHeight: GARAGE.LOW_HEIGHT });
   const wall = lone([{ kind: "wall", x0: 0, x1: 40, y0: 19.8, y1: 20.2, top: 5 }]);
   const car = lone([{ kind: "car", x0: 18, x1: 22.5, y0: 19, y1: 20.8, top: 1.4 }]);
   const [open] = sampleGarageAO(wall, 20, 30);
@@ -402,6 +407,14 @@ for (const e of GARAGE_ENTRANCES) {
   const [flank] = sampleGarageAO(car, 20.2, 21.1);
   check("AO: open floor is unshaded, a wall's foot and the slab by it darker", open === 1 && foot > 0.5 && foot < 0.75 && slabBy < 0.8, `${open} ${foot.toFixed(2)} ${slabBy.toFixed(2)}`);
   check("AO: under a car is darkest, its flank dark, and the slab over it open", under < 0.4 && under < flank && flank > 0.4 && flank < 0.75 && slabOver === 1, `${under.toFixed(2)} ${flank.toFixed(2)} ${slabOver}`);
+  // the tubes' light (it replaced the flat pools): falls off, stopped by walls, shadowed by cars, flicker groups apart
+  const lit = lone([{ kind: "wall", x0: 0, x1: 40, y0: 25.8, y1: 26.2, top: 5.4 }, { kind: "car", x0: 21.5, x1: 24, y0: 19, y1: 21, top: 1.5 }], [{ x: 20, y: 20, state: "on" }, { x: 32, y: 32, state: "flicker" }]);
+  const E = (x: number, y: number) => sampleGarageLight(lit, x, y);
+  check("light: brightest under the tube, falling off", E(20, 20)[0] > 0.5 && E(23, 20)[0] < E(20, 20)[0] && E(20, 16)[0] > E(20, 14)[0] && E(20, 14)[0] > 0, E(20, 20)[0].toFixed(2));
+  check("light: a wall stops it", E(20, 27)[0] === 0 && E(20, 25.5)[0] > 0);
+  check("light: a car shades the floor under and behind it", E(22.7, 20)[0] === 0 && E(25, 20)[0] < E(20, 15)[0] * 0.5, `${E(25, 20)[0].toFixed(2)} vs ${E(20, 15)[0].toFixed(2)}`);
+  check("light: but not the walls' map (its shadow does not climb a wall)", sampleGarageLight(lit, 25, 20, true)[0] > E(25, 20)[0] * 2 && sampleGarageLight(lit, 20, 27, true)[0] === 0);
+  check("light: a flickering tube goes in its own group's channel", E(32, 32)[0] === 0 && E(32, 32).slice(1).filter((v) => v > 0).length === 1);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall good");

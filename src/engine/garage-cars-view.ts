@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CAR_PAINT, CAR_TYPES, VAN_PAINT, type CarType } from "./garage-cars";
 import type { Box, Car } from "./garage-gen";
 import { styleBlockout } from "./materials";
+import { GARAGE_AO } from "./garage-ao";
 
 // The parked cars of the garage views (garage-view.ts): the kit pieces car_<type>.glb (scripts/kit/cars.mts), loaded
 // once and shared by every garage and strip view. Each view draws its cars as instanced copies of the shared geometry,
@@ -81,7 +82,22 @@ export function setGarageCars(pieces: Partial<Record<CarType, THREE.Object3D | n
 
 /** The cars' surface detail (wear, dust, orange peel), on or off with the quality preset. */
 export function styleGarageCars(detail: boolean) {
-  for (const root of roots) styleBlockout(root, detail);
+  for (const root of roots) {
+    styleBlockout(root, detail);
+    // at the garage's ambient level, like the rest of it (garage-view.ts); styleBlockout sets the shader hook afresh each time
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const m = o.material as THREE.Material;
+      const before = m.onBeforeCompile.bind(m);
+      const key = m.customProgramCacheKey.bind(m);
+      m.onBeforeCompile = (sh, r) => {
+        before(sh, r);
+        sh.fragmentShader = sh.fragmentShader.replace("#include <aomap_fragment>", `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= ${GARAGE_AO.AMBIENT.toFixed(3)};\nreflectedLight.indirectSpecular *= ${GARAGE_AO.AMBIENT.toFixed(3)};`);
+      };
+      m.customProgramCacheKey = () => `${key()}-garage`;
+      m.needsUpdate = true;
+    });
+  }
 }
 
 export const hasGarageCars = () => models.size > 0;
