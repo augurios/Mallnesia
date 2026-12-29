@@ -15,13 +15,11 @@ export class Geo {
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
-  /** Quad with a normal per corner (smooth shading), wound to face along the average normal. */
+  /** Quad with a normal per corner (smooth shading), wound to face along the average normal. Its facing is read from
+   *  the diagonals, so a quad with two corners on one point (a lathe's pole) is still wound the right way. */
   quadN(a: V3, b: V3, c: V3, d: V3, na: V3, nb: V3, nc: V3, nd: V3, uv?: [number, number][]) {
-    const cross = [
-      (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
-      (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
-      (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
-    ];
+    const [p, q] = [[c[0] - a[0], c[1] - a[1], c[2] - a[2]], [d[0] - b[0], d[1] - b[1], d[2] - b[2]]];
+    const cross = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
     const facing = [0, 1, 2].reduce((acc, k) => acc + cross[k] * (na[k] + nb[k] + nc[k] + nd[k]), 0) > 0;
     const corners: [V3, V3][] = facing ? [[a, na], [b, nb], [c, nc], [d, nd]] : [[a, na], [d, nd], [c, nc], [b, nb]];
     const base = this.pos.length / 3;

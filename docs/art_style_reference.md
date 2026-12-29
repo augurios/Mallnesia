@@ -193,6 +193,7 @@ Record each non-original asset here so licences are traceable.
 | Shop front roller shutter (`scripts/kit/polyhaven/rollershutter_door.glb`, used by the `store_front_shutter` and `restaurant_vacant` kit pieces) | Poly Haven, "Rollershutter Door" (`rollershutter_door`, https://polyhaven.com/a/rollershutter_door), 1k glTF via `scripts/kit/import-polyhaven.mts`, the clean copy only, textures 512 | 2026-12-06 | CC0 |
 | Atrium B bridge cafe's folding bistro table and chairs (`scripts/kit/polyhaven/cafe_table.glb`, `cafe_chair.glb`, used by the `cafe_set` and `cafe_set_closed` kit pieces) | Poly Haven, "Outdoor Table Chair Set 01" (`outdoor_table_chair_set_01`, https://polyhaven.com/a/outdoor_table_chair_set_01, by James Ray Cock), 1k glTF via `scripts/kit/import-polyhaven.mts`, split by material (the table, one chair), textures 512 | 2026-12-28 | CC0 |
 | Atrium B ottomans (`scripts/kit/polyhaven/ottoman.glb`, the `ottoman` kit piece) | Poly Haven, "Ottoman 01" (`Ottoman_01`, https://polyhaven.com/a/Ottoman_01, by Caspian Fortune), 1k glTF via `scripts/kit/import-polyhaven.mts`, textures 512 | 2026-12-28 | CC0 |
+| Atriums' big round planters' plant (`scripts/kit/polyhaven/calathea.glb`, the `planter_round` kit piece) | Poly Haven, "Calathea Orbifolia 01" (`calathea_orbifolia_01`, https://polyhaven.com/a/calathea_orbifolia_01, by Rob Tuytel and Rico Cilliers), 1k glTF via `scripts/kit/import-polyhaven.mts`, plant `_a` only, textures 512 | 2026-12-29 | CC0 |
 
 ## Kit piece detail standard (decided by Augusto, 2026-11-06; strengthened the same day)
 

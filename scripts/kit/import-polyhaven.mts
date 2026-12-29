@@ -22,7 +22,8 @@ import { dedup, prune, textureCompress } from "@gltf-transform/functions";
 import sharp from "sharp";
 
 const OUT = "scripts/kit/polyhaven";
-const MODELS: { id: string; node: string; out: string; texture: number }[] = [
+// `png`: keep the base colour texture as PNG (a leaf's cut-out alpha; JPEG has none); the others are JPEG all the same.
+const MODELS: { id: string; node: string; out: string; texture: number; png?: boolean }[] = [
   // the shutter of a closed shop front (pieces.mts, store_front_shutter and restaurant_vacant): the clean copy, not the graffiti one
   { id: "rollershutter_door", node: "rollershutter_door", out: "rollershutter_door", texture: 512 },
   // Atrium B (pieces in ./atrium-b.mts): the bridge cafe's folding bistro set, split by material (a textured part takes
@@ -30,6 +31,9 @@ const MODELS: { id: string; node: string; out: string; texture: number }[] = [
   { id: "outdoor_table_chair_set_01", node: "outdoor_table_chair_set_01_chair_01", out: "cafe_chair", texture: 512 },
   { id: "outdoor_table_chair_set_01", node: "outdoor_table_chair_set_01_table", out: "cafe_table", texture: 512 },
   { id: "Ottoman_01", node: "Ottoman_01", out: "ottoman", texture: 512 },
+  // the atriums' floor 1 (pieces in ./atrium-floor.mts): the broad-leaf plant in the big round planters (the biggest
+  // of the scan's five)
+  { id: "calathea_orbifolia_01", node: "calathea_orbifolia_01_a", out: "calathea", texture: 512, png: true },
 ];
 const only = process.env.ONLY?.split(",");
 
@@ -59,7 +63,9 @@ for (const m of MODELS.filter((m) => !only || only.includes(m.out))) {
   const nodes = doc.getRoot().listNodes();
   if (!nodes.some((n) => n.getName() === m.node)) throw new Error(`${m.id}: no node "${m.node}" (has ${nodes.map((n) => n.getName()).join(", ")})`);
   for (const n of nodes) if (n.getName() !== m.node) n.dispose();
-  await doc.transform(prune(), dedup(), textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: [m.texture, m.texture] }));
+  const size: [number, number] = [m.texture, m.texture];
+  if (m.png) await doc.transform(textureCompress({ encoder: sharp, targetFormat: "png", resize: size, slots: /^baseColorTexture$/ }));
+  await doc.transform(prune(), dedup(), textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: size, ...(m.png ? { slots: /^(?!baseColorTexture$).*/ } : {}) }));
   const bytes = await io.writeBinary(doc);
   writeFileSync(`${OUT}/${m.out}.glb`, bytes);
   console.log(`${m.id} (${m.node}) -> ${OUT}/${m.out}.glb  ${(bytes.byteLength / 1024).toFixed(0)} KB`);

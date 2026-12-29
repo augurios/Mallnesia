@@ -55,6 +55,20 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "atrium_b_donas", floor: 2, x: 61, y: 139.2, yaw: 35, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
   { name: "atrium_b_bridge_night", floor: 2, x: 62.5, y: 139.4, yaw: 20, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&ambient=3&fov=75" },
   { name: "atrium_b_from_floor3", floor: 3, x: 77, y: 141, yaw: 105, pitch: -32, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  // the atriums' floor 1 dressing (scripts/kit/atrium-floor.mts): Atrium A's middle from the escalators, the ride-ons
+  // close in the flashlight at night, Atrium B's promo stand by the bridge's south-east column, both from floor 2
+  { name: "planter_close", floor: 1, x: 59.3, y: 98.7, yaw: 45, pitch: -22, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=70" },
+  { name: "planter_close2", floor: 1, x: 69.0, y: 98.4, yaw: 0, pitch: -8, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=70" },
+  { name: "planter_close3", floor: 1, x: 75.6, y: 85.0, yaw: 0, pitch: -35, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=70" },
+  { name: "atrium_a_kiosk_row", floor: 1, x: 61.5, y: 101.0, yaw: 25, pitch: -12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&ambient=3&fov=75" },
+  { name: "atrium_a_north_edge", floor: 1, x: 64.5, y: 90, yaw: 0, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_a_middle", floor: 1, x: 64.5, y: 103.5, yaw: 180, pitch: -6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_a_rideons", floor: 1, x: 58.2, y: 91.0, yaw: 110, pitch: -12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=75" },
+  { name: "atrium_a_rideons_night", floor: 1, x: 57.0, y: 93.5, yaw: 90, pitch: -14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&ambient=3&fov=75" },
+  { name: "atrium_a_middle_floor2", floor: 2, x: 77, y: 100, yaw: 135, pitch: -28, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_b_promo", floor: 1, x: 70.5, y: 130.0, yaw: 300, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
+  { name: "atrium_b_promo_night", floor: 1, x: 72.8, y: 131.6, yaw: 315, pitch: -16, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&flash=1&ambient=3&fov=75" },
+  { name: "atrium_b_east", floor: 1, x: 66.0, y: 128.0, yaw: 330, pitch: 4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=8&fov=80" },
   // the garden pit in front of the south tower (scripts/blockout/pit.mts), lit up to see it
   { name: "pit_from_atrium", floor: 1, x: 64.5, y: 82, yaw: 180, pitch: 8, extra: "&ambient=8&fov=80" },
   { name: "pit_over_rail", floor: 1, x: 64.5, y: 68.6, yaw: 180, pitch: -38, extra: "&ambient=8&fov=80" },

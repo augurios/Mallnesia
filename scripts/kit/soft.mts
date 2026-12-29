@@ -151,7 +151,30 @@ export function turned(cx: number, cz: number, profile: [number, number][], side
       return [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
     }),
   );
-  return loft(rings, true, [cx, profile[0][1], cz]);
+  const g = loft(rings, true, [cx, profile[0][1], cz]);
+  // loft's facing vote reads one ring, which can be a lip's underside that faces the axis point: judge the whole
+  // surface instead, by its enclosed volume when it is closed (the profile starts and ends on the axis, or is a loop),
+  // else by facing away from the axis, and turn an open one over only when nearly all of it faces the axis (a thin
+  // post, whose vote the ring's height outweighs; a bin's liner faces the axis on purpose, a flat washer neither way)
+  const [first, last] = [profile[0], profile[profile.length - 1]];
+  const solid = (first[0] < 1e-3 && last[0] < 1e-3) || Math.hypot(first[0] - last[0], first[1] - last[1]) < 1e-6;
+  const cy = profile.reduce((acc, p) => acc + p[1], 0) / profile.length; // (a volume does not care where it is measured from; the share below does)
+  let [v, all] = [0, 0];
+  for (let i = 0; i < g.idx.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k): V3 => {
+      const o = g.idx[i + k] * 3;
+      return [g.pos[o] - cx, g.pos[o + 1] - cy, g.pos[o + 2] - cz];
+    });
+    const n = solid ? cross(b, c) : cross(sub(b, a), sub(c, a));
+    const t = solid ? a[0] * n[0] + a[1] * n[1] + a[2] * n[2] : n[0] * (a[0] + b[0] + c[0]) + n[2] * (a[2] + b[2] + c[2]); // 6x a signed volume, or the outward lean
+    v += t;
+    all += Math.abs(t);
+  }
+  if (v < (solid ? -0.2 : -0.8) * all) {
+    for (let i = 0; i < g.idx.length; i += 3) [g.idx[i + 1], g.idx[i + 2]] = [g.idx[i + 2], g.idx[i + 1]];
+    for (let i = 0; i < g.nrm.length; i++) g.nrm[i] = -g.nrm[i];
+  }
+  return g;
 }
 
 /** A tube along a smooth path (Catmull-Rom through `points`), radius optionally tapering from `r0` to `r1`. */

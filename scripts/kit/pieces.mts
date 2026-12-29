@@ -22,6 +22,8 @@ import { CAR_PIECES } from "./cars.mts";
 import { playSignSvg, closedCardSvg, CLOSED_PX, jewelFasciaSvg, jewelCardSvg, JEWEL_CARD_PX, techHeaderSvg, repairSignSvg, REPAIR_PX } from "./playarea.mts";
 import { salidaSvg } from "./exit-sign.mts";
 import { ATRIUM_B_PIECES } from "./atrium-b.mts";
+import { ATRIUM_FLOOR_PIECES } from "./atrium-floor.mts";
+import { miniHeaderSvg } from "./atrium-floor-art.mts";
 import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg, logPageSvg, doorPlacardSvg, keyTagSvg } from "./security-papers.mts";
 import { LOG_PAPER } from "../../src/engine/security.ts";
 
@@ -3799,17 +3801,23 @@ function kioskRing(piece: Piece, stock: (a: number, b: number, y: number, c: num
   if (tops) for (let x = -hx + 0.2; x < hx - 0.2; x += 0.6) fine(piece, "shop_paint", softBox(x - 0.12, x + 0.12, h, h + 0.02, hz - 0.45, hz - 0.1, TINY)); // trays left on top
 }
 
-function hallKiosk(trade: KioskTrade): Piece {
-  const piece: Piece = { parts: {}, collider: { hx: KK.hx, hz: KK.hz, h: KK.tower + 0.3 }, radius: 1.8, refine: 0.6, farError: 0.05, coarse: {}, lod: 0.5 };
-  const r = rng(strHash(trade) + 5);
-  const stock =
+/** What a kiosk of `trade` keeps in a deck of its cases (x0, x1, y, z0, z1): boxes, glasses, plush or trinkets. */
+function kioskStock(piece: Piece, trade: KioskTrade, r: () => number): (x0: number, x1: number, y: number, z0: number, z1: number) => void {
+  return (
     trade === "celulares" ? rows(0.11, r, (x, y, z) => { const h = 0.02 + r() * 0.12; item(piece, pick(r, BOXES), x - 0.03, x + 0.03, y, y + h, z - 0.035, z + 0.035); })
       : trade === "lentes" ? rows(0.16, r, (x, y, z) => spectacles(piece, pick(r, ["tv_plastic", "leather_brown", "gold", "cloth_red", "cloth_white"]), x, y + 0.01, z, [0, 1, 0]))
         : trade === "peluches" ? rows(0.24, r, (x, y, z) => plush(piece, pick(r, ["food_bun", "cloth_pink", "cloth_sky", "rest_purple", "cloth_yellow", "cloth_white"]), x, y, z, 0.09 + r() * 0.03, r() - 0.5))
           : (x0: number, x1: number, y: number, z0: number, z1: number) => {
             fine(piece, "velvet", softBox(x0, x1, y, y + 0.015, z0, z1, { r: 0.01, e: 0.006, steps: 1, corner: 2 }));
             rows(0.11, r, (x, yy, z) => fine(piece, r() < 0.5 ? "gold" : "chrome", orient(lathe(0, 0, [[0.011, 0], [0.014, 0], [0.014, 0.004], [0.011, 0.004]], 6), [0, 0, 1], [x, yy + 0.014, z])))(x0, x1, y + 0.015, z0, z1);
-          };
+          }
+  );
+}
+
+function hallKiosk(trade: KioskTrade): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: KK.hx, hz: KK.hz, h: KK.tower + 0.3 }, radius: 1.8, refine: 0.6, farError: 0.05, coarse: {}, lod: 0.5 };
+  const r = rng(strHash(trade) + 5);
+  const stock = kioskStock(piece, trade, r);
   kioskRing(piece, stock, true);
   if (trade === "lentes") {
     // a spinner stand of sunglasses at the front corner
@@ -3819,6 +3827,57 @@ function hallKiosk(trade: KioskTrade): Piece {
     for (let y = y0 + 0.15; y < y0 + 0.6; y += 0.11) for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + y * 3; spectacles(piece, pick(r, ["tv_plastic", "leather_brown", "gold"]), sx + Math.cos(a) * 0.07, y, sz + Math.sin(a) * 0.07, [Math.cos(a), 0, Math.sin(a)]); }
   }
   if (trade === "peluches") for (let k = 0; k < 7; k++) plush(piece, pick(r, ["food_bun", "cloth_pink", "rest_purple", "cloth_sky"]), -1.2 + k * 0.4, KK.h, 0.72, 0.12 + r() * 0.05, (r() - 0.5) * 0.6);
+  return piece;
+}
+
+// The small kiosks along Atrium A's north edge (asked by Augusto, 2026-12-29; hall_kiosks-first-floor): 2 m by 1.2 m,
+// the same aluminium and glass cases as the hall kiosks in an L (a long counter on the front, a short one at one end)
+// with one glass tower at the back and the vendor's gap beside it, chained shut for the night with a padlock. A printed
+// board over it all carries the name (./atrium-floor-art.mts). Its front faces +x, its width along z.
+const MK = { hx: 0.6, hz: 1.0, h: 1.0, tower: 1.85, board: 0.3 };
+
+function miniKiosk(trade: KioskTrade): Piece {
+  const { hx, hz, h, tower, board } = MK;
+  const piece: Piece = { parts: {}, collider: { hx, hz, h: tower + board + 0.02 }, radius: 1.25, refine: 0.6, farError: 0.05, coarse: {}, lod: 0.5 };
+  const r = rng(strHash(trade) + 29);
+  const stock = kioskStock(piece, trade, r);
+  const d = 0.5; // a counter's depth
+  glassCase(piece, hx - d, hx, -hz, hz, h, [0.55], stock, "alu", "shop_glass"); // the front
+  glassCase(piece, -hx, hx - d - 0.02, -hz, -hz + d, h, [0.55], stock, "alu", "shop_glass"); // the end
+  const [t0, t1] = [-hx, -hx + 0.5]; // the tower, at the back corner
+  glassCase(piece, t0, t1, hz - 0.55, hz, tower, [0.55, 0.95, 1.35], stock);
+  // the board: on the tower's top and on a post standing on the end counter, a printed face toward the front
+  const [bx, bt] = [(t0 + t1) / 2, 0.025];
+  part(piece, "alu", softBox(bx - 0.012, bx + 0.012, h, tower, -hz + 0.22, -hz + 0.25, { r: 0.006, e: 0.004, steps: 1, corner: 2 })); // the post
+  part(piece, "alu", softBox(bx - 0.04, bx + 0.04, h, h + 0.012, -hz + 0.19, -hz + 0.28, TINY)); // its foot plate
+  for (const z of [-hz + 0.205, -hz + 0.265]) fine(piece, "chrome", oriented(boltHead(0.004, false), [0, 1, 0], [bx, h + 0.012, z]));
+  part(piece, "tv_plastic", softBox(bx - bt, bx + bt, tower, tower + board, -hz + 0.02, hz, { r: 0.012, e: 0.008, steps: 2, corner: 2 })); // the box
+  part(piece, "alu", softBox(bx + bt - 0.004, bx + bt + 0.006, tower + board - 0.025, tower + board, -hz + 0.02, hz, TINY)); // a trim along its top
+  picture(piece, "pic_header", miniHeaderSvg(trade), bx + bt + 0.002, [{ y0: tower + 0.02, y1: tower + board - 0.03, z0: -hz + 0.05, z1: hz - 0.03 }]);
+  // the vendor's gap, chained shut: a chain sagging from the tower to the end counter, a padlock hanging off it
+  const [gz0, gz1, gy] = [-hz + d + 0.01, hz - 0.56, 0.86];
+  const chain: V3[] = [];
+  for (let k = 0; k <= 8; k++) {
+    const t = k / 8;
+    chain.push([-hx - 0.01, gy - 0.12 * Math.sin(Math.PI * t), gz0 + (gz1 - gz0) * t]);
+  }
+  fine(piece, "chrome", tubePath(chain, 0.005, 0.005, 5, 3));
+  for (const z of [gz0, gz1]) fine(piece, "chrome", oriented(lathe(0, 0, [[0.008, 0], [0.012, 0], [0.012, 0.012], [0.008, 0.012]], 8), [1, 0, 0], [-hx - 0.012, gy, z])); // the eyes it hangs from
+  const lz = (gz0 + gz1) / 2;
+  part(piece, "gold", softBox(-hx - 0.03, -hx + 0.0, gy - 0.2, gy - 0.155, lz - 0.022, lz + 0.022, { r: 0.006, e: 0.004, steps: 1, corner: 2 })); // the padlock's body
+  fine(piece, "chrome", tubePath([[-hx - 0.015, gy - 0.157, lz - 0.014], [-hx - 0.015, gy - 0.13, lz - 0.012], [-hx - 0.015, gy - 0.12, lz], [-hx - 0.015, gy - 0.13, lz + 0.012], [-hx - 0.015, gy - 0.157, lz + 0.014]], 0.0035, 0.0035, 5, 3)); // its shackle
+  // inside: the vendor's stool, a power strip trailing to a floor box, trays left on the front counter
+  part(piece, "chrome", lathe(-0.2, 0.1, [[0, 0.012], [0.18, 0.012], [0.18, 0.02], [0.03, 0.04], [0.025, 0.6], [0.16, 0.6], [0.16, 0.66], [0, 0.67]], 14));
+  fine(piece, "tv_plastic", tubePath([[t1 - 0.05, 0.013, hz - 0.5], [-0.1, 0.013, 0.2], [-0.35, 0.013, -0.3]], 0.006, 0.006, 5, 4));
+  fine(piece, "tv_plastic", softBox(-0.42, -0.3, 0.004, 0.04, -0.36, -0.3, TINY));
+  for (let z = -hz + 0.25; z < hz - 0.2; z += 0.5) fine(piece, "shop_paint", softBox(hx - 0.4, hx - 0.1, h, h + 0.02, z - 0.12, z + 0.12, TINY));
+  if (trade === "lentes") {
+    // a spinner of sunglasses on the front counter
+    const [sx, sz, y0] = [hx - 0.25, hz - 0.3, h];
+    part(piece, "steel", lathe(sx, sz, [[0, y0], [0.12, y0], [0.12, y0 + 0.012], [0.015, y0 + 0.03], [0.012, y0 + 0.62], [0, y0 + 0.63]], 14));
+    for (let y = y0 + 0.15; y < y0 + 0.6; y += 0.11) for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + y * 3; spectacles(piece, pick(r, ["tv_plastic", "leather_brown", "gold"]), sx + Math.cos(a) * 0.07, y, sz + Math.sin(a) * 0.07, [Math.cos(a), 0, Math.sin(a)]); }
+  }
+  if (trade === "peluches") for (let k = 0; k < 4; k++) plush(piece, pick(r, ["food_bun", "cloth_pink", "rest_purple", "cloth_sky"]), hx - 0.25, h, -hz + 0.3 + k * 0.45, 0.12 + r() * 0.05, (r() - 0.5) * 0.6);
   return piece;
 }
 
@@ -5597,6 +5656,61 @@ function playRail(len: number, spans: number, ends: boolean, card = false): Piec
   return piece;
 }
 
+/** One belt stanchion standing at the origin, by material: the weighted base and its rubber ring, the post, the head
+ *  with the belt's cassette (as playRail's posts). */
+function stanchionPost(): Record<string, Geo> {
+  const g: Record<string, Geo> = { steel: new Geo(), chrome: new Geo(), car_rubber: new Geo() };
+  addTo(g.steel, lathe(0, 0, [[0, 0], [0.16, 0], [0.165, 0.006], [0.155, 0.018], [0.05, 0.03], [0.03, 0.05], [0, 0.05]], 20));
+  addTo(g.steel, lathe(0, 0, [[0.032, 0.05], [0.032, 0.93], [0, 0.93]], 12));
+  addTo(g.steel, lathe(0, 0, [[0.032, 0.86], [0.038, 0.87], [0.038, 0.95], [0.034, 0.97], [0.02, 0.98], [0, 0.985]], 14));
+  addTo(g.chrome, lathe(0, 0, [[0.033, 0.06], [0.036, 0.062], [0.036, 0.075], [0.033, 0.077]], 12));
+  addTo(g.car_rubber, lathe(0, 0, [[0.158, -0.0005], [0.168, 0.0], [0.168, 0.004], [0.158, 0.005]], 20));
+  return g;
+}
+
+/** Two stanchions left out of line (atrium_upper-floors-from-center-1, the loose ones round the play area): one
+ *  standing at local z -0.8, the other knocked over beside it, lying on its base's rim and its head, its belt run out
+ *  of the head along the floor and up to the standing one's clip. */
+function stanchionTipped(): Piece {
+  const piece: Piece = { parts: {}, collider: { hx: 0.55, hz: 1.0, h: 1.0 }, radius: 1.05 };
+  for (const [m, g] of Object.entries(stanchionPost())) part(piece, m, placed(g, 0, 0, 0, -0.8));
+  // fallen: turned about z until the base's rim and the head both touch the floor, then turned a little in plan
+  const tilt = -Math.PI / 2 - Math.atan2(0.165 - 0.04, 0.95); // past square: the head (0.04 m round) drops to the floor
+  const [c, sn] = [Math.cos(tilt), Math.sin(tilt)];
+  const yaw = -0.35;
+  for (const [m, g] of Object.entries(stanchionPost())) {
+    const out = new Geo();
+    for (let i = 0; i < g.pos.length; i += 3) {
+      const [x, y, z] = [g.pos[i] - 0.165, g.pos[i + 1], g.pos[i + 2]];
+      out.pos.push(x * c - y * sn, x * sn + y * c, z);
+      out.nrm.push(g.nrm[i] * c - g.nrm[i + 1] * sn, g.nrm[i] * sn + g.nrm[i + 1] * c, g.nrm[i + 2]);
+    }
+    out.idx.push(...g.idx);
+    part(piece, m, placed(out, yaw, -0.2, 0.0005, 0.35));
+  }
+  // where the head ends up: the post's top (0.93 m up its axis, 0.165 m in from the rim it turned on)
+  const hx = -0.165 * c - 0.93 * sn;
+  const head: V3 = [-0.2 + Math.cos(yaw) * hx, -0.165 * sn + 0.93 * c, 0.35 - Math.sin(yaw) * hx];
+  // the belt: a flat strip from the head's slot, along the floor in a slack S, rising to the standing post's clip
+  const path: V3[] = [head, [head[0] - 0.05, 0.004, head[2] - 0.2], [0.35, 0.004, -0.15], [0.12, 0.004, -0.5], [0.03, 0.3, -0.74], [0, 0.9, -0.76]];
+  const pts: V3[] = [];
+  for (let k = 0; k < path.length - 1; k++) for (let q = 0; q < 6; q++) {
+    const t = q / 6;
+    pts.push([0, 1, 2].map((i) => path[k][i] + (path[k + 1][i] - path[k][i]) * t) as V3);
+  }
+  pts.push(path[path.length - 1]);
+  const grid = pts.map((p, k): V3[] => {
+    const nxt = pts[Math.min(k + 1, pts.length - 1)];
+    const prv = pts[Math.max(k - 1, 0)];
+    const along = vUnit(vSub(nxt, prv));
+    const across: V3 = p[1] < 0.02 ? vUnit(vCross(along, [0, 1, 0])) : [0, 1, 0]; // flat on the floor, upright hanging
+    return [vAdd(p, vMul(across, -0.025)), vAdd(p, vMul(across, 0.025))];
+  });
+  part(piece, "cloth_black", plate(grid, 0.003, [0, 1, 0]));
+  fine(piece, "chrome", softBox(-0.008, 0.008, 0.89, 0.945, -0.8 + 0.025, -0.8 + 0.05, { r: 0.004, e: 0.002, steps: 1, corner: 1 })); // the empty clip
+  return piece;
+}
+
 // ---- the jeweller's island ---------------------------------------------------------------------------------------
 
 // A big jeweller's island beside the play area (the "joyería" island in atrium_upper-floors-from-center-1/2): 6 by 3 m,
@@ -5949,6 +6063,10 @@ export const PIECES: Record<string, () => Piece> = {
   kiosk_peluches: () => hallKiosk("peluches"),
   kiosk_joyeria: () => hallKiosk("joyeria"),
   kiosk_cubierto: hallKioskCovered,
+  kiosk_mini_celulares: () => miniKiosk("celulares"),
+  kiosk_mini_lentes: () => miniKiosk("lentes"),
+  kiosk_mini_peluches: () => miniKiosk("peluches"),
+  kiosk_mini_joyeria: () => miniKiosk("joyeria"),
   kiosk_madera: woodKiosk,
   kiosk_multitienda: multitienda,
   hall_disc_red: () => hallDisc("red"),
@@ -6008,10 +6126,15 @@ export const PIECES: Record<string, () => Piece> = {
   play_rail_10: () => playRail(10.5, 6, true),
   play_rail_3: () => playRail(3, 2, true, true),
   play_rail_9: () => playRail(9, 5, false),
+  // loose stanchions left round Atrium A (atrium_upper-floors-from-center-1): a short run, a knocked-over pair
+  stanchion_run_4: () => playRail(4, 2, true),
+  stanchion_tipped: stanchionTipped,
   kiosk_isla_joyeria: kioskIslaJoyeria,
   kiosk_isla_tecno: kioskIslaTecno,
   // Atrium B's floor and bridge: the two island kiosks, the donut kiosk, the cafe sets and the ottomans (./atrium-b.mts)
   ...ATRIUM_B_PIECES,
+  // the atriums' floor 1: ride-ons, planters, the promo stand, totems, column speakers, bins (./atrium-floor.mts)
+  ...ATRIUM_FLOOR_PIECES,
   // the guard's office (placed by the game: src/engine/security-view.ts)
   sec_lockers: secLockers,
   sec_keys: secKeys,

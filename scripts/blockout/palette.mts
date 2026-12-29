@@ -210,4 +210,17 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   // wood-grain laminate (atrium_third-floor-looking-down)
   volt_indigo: { color: hex("#2f2a78"), rough: 0.35 },
   wood_grey: { color: hex("#8a857b"), rough: 0.5 },
+  // the atriums' floor 1 (scripts/kit/atrium-floor.mts; photos hall_atrium-side-below-second-floor,
+  // atrium_third-floor-looking-down, stairs_center-curved-from-third-floor): the animal ride-ons' plush, the deflated
+  // mascot's vinyl, the promo bench's grey upholstery, the round planters' soil
+  plush_white: { color: hex("#d6d0c3"), rough: 0.98 },
+  plush_grey: { color: hex("#46474d"), rough: 0.98 },
+  plush_tan: { color: hex("#c38846"), rough: 0.98 },
+  plush_orange: { color: hex("#c75f22"), rough: 0.98 },
+  plush_gold: { color: hex("#c79d4c"), rough: 0.98 },
+  plush_brown: { color: hex("#62402a"), rough: 0.98 },
+  pvc_orange: { color: hex("#e2671c"), rough: 0.4 },
+  pvc_white: { color: hex("#e4e2dc"), rough: 0.4 },
+  cloth_grey: { color: hex("#5e6064"), rough: 0.95 },
+  soil: { color: hex("#2c241c"), rough: 0.95 },
 };
