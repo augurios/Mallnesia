@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { createRuntime, type ElevatorPanel, type PlayerStatus, type Runtime } from "@/engine/runtime";
 import type { CarButton } from "@/engine/elevators-geom";
 import TouchControls from "./TouchControls";
+import BugReport from "./BugReport";
+import { installErrorLog, REPORTS_ON } from "./bug-report";
 import { QUALITY_LEVELS, type QualityLevel } from "@/engine/quality";
 import { SENSITIVITY_MAX, SENSITIVITY_MIN, SENSITIVITY_STEP, type ViewSettings } from "@/engine/view";
 import { es } from "@/strings/es-CR";
@@ -32,14 +34,19 @@ export default function GameCanvas() {
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [savedTimes, setSavedTimes] = useState<{ manual: number | null; checkpoint: number | null }>({ manual: null, checkpoint: null });
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [reporting, setReporting] = useState<Runtime | null>(null); // the pause menu's bug report form is open (dev and alpha)
 
   useEffect(() => {
+    installErrorLog(); // dev and alpha: keeps the last errors for a bug report
     const root = rootRef.current;
     if (!root) return;
     const runtime = createRuntime(root, {
       onLockChange: (isLocked) => {
         setLocked(isLocked);
-        if (isLocked) setStarted(true);
+        if (isLocked) {
+          setStarted(true);
+          setReporting(null);
+        }
       },
       onStatus: setStatus,
       onSubtitle: setSubtitle,
@@ -207,76 +214,85 @@ export default function GameCanvas() {
         </div>
       )}
       {!locked && load.ready && !ended && (
-        <div className="game-hint" onClick={() => runtimeRef.current?.requestLock()}>
-          <div>
-            <h1>{started ? es.paused : isTouch ? es.tapToPlay : es.clickToPlay}</h1>
-            <p>{started ? es.resume : isTouch ? es.touchControls : es.controls}</p>
-            {!started && !isTouch && <p>{es.debugFloors}</p>}
-            {!started && !isTouch && <p>{es.debugDoors}</p>}
-            {!started && !isTouch && <p>{es.debugSanity}</p>}
-            {!started && !isTouch && <p>{es.debugShadow}</p>}
-            {!started && !isTouch && <p>{es.debugFaint}</p>}
-            {!started && !isTouch && <p>{es.debugGarage}</p>}
-            {!started && !isTouch && <p>{es.debugGuard}</p>}
-            <div className="game-quality" onClick={(e) => e.stopPropagation()}>
-              {started && <button onClick={saveGame}>{es.saveGame}</button>}
-              <button disabled={savedTimes.manual === null} onClick={() => loadGame("manual")}>
-                {es.loadGame}
-              </button>
-              {savedTimes.manual !== null && (
-                <span>
-                  {es.savedAt} {when(savedTimes.manual)}
-                </span>
+        <div className="game-hint" onClick={() => !reporting && runtimeRef.current?.requestLock()}>
+          {reporting ? (
+            <BugReport runtime={reporting} onClose={() => setReporting(null)} />
+          ) : (
+            <div>
+              <h1>{started ? es.paused : isTouch ? es.tapToPlay : es.clickToPlay}</h1>
+              <p>{started ? es.resume : isTouch ? es.touchControls : es.controls}</p>
+              {!started && !isTouch && <p>{es.debugFloors}</p>}
+              {!started && !isTouch && <p>{es.debugDoors}</p>}
+              {!started && !isTouch && <p>{es.debugSanity}</p>}
+              {!started && !isTouch && <p>{es.debugShadow}</p>}
+              {!started && !isTouch && <p>{es.debugFaint}</p>}
+              {!started && !isTouch && <p>{es.debugGarage}</p>}
+              {!started && !isTouch && <p>{es.debugGuard}</p>}
+              <div className="game-quality" onClick={(e) => e.stopPropagation()}>
+                {started && <button onClick={saveGame}>{es.saveGame}</button>}
+                <button disabled={savedTimes.manual === null} onClick={() => loadGame("manual")}>
+                  {es.loadGame}
+                </button>
+                {savedTimes.manual !== null && (
+                  <span>
+                    {es.savedAt} {when(savedTimes.manual)}
+                  </span>
+                )}
+              </div>
+              {savedTimes.checkpoint !== null && (
+                <div className="game-quality" onClick={(e) => e.stopPropagation()}>
+                  <button onClick={() => loadGame("checkpoint")}>{es.loadCheckpoint}</button>
+                  <span>{when(savedTimes.checkpoint)}</span>
+                </div>
+              )}
+              {saveMsg && (
+                <p role="status" onClick={(e) => e.stopPropagation()}>
+                  {saveMsg}
+                </p>
+              )}
+              <div className="game-quality" onClick={(e) => e.stopPropagation()}>
+                <span>{es.quality}</span>
+                {QUALITY_LEVELS.map((level) => (
+                  <button
+                    key={level}
+                    className={level === quality ? "on" : undefined}
+                    onClick={() => {
+                      runtimeRef.current?.setQuality(level);
+                      setQuality(level);
+                    }}
+                  >
+                    {es.qualityLevels[level]}
+                  </button>
+                ))}
+              </div>
+              <div className="game-quality" onClick={(e) => e.stopPropagation()}>
+                <label htmlFor="game-sensitivity">{es.sensitivity}</label>
+                <input
+                  id="game-sensitivity"
+                  type="range"
+                  min={SENSITIVITY_MIN}
+                  max={SENSITIVITY_MAX}
+                  step={SENSITIVITY_STEP}
+                  value={view.sensitivity}
+                  onChange={(e) => changeView({ ...view, sensitivity: parseFloat(e.target.value) })}
+                />
+                <span className="game-value">{view.sensitivity.toFixed(1)}</span>
+              </div>
+              <div className="game-quality" onClick={(e) => e.stopPropagation()}>
+                <span>{es.cameraMotion}</span>
+                {[true, false].map((motion) => (
+                  <button key={String(motion)} className={view.motion === motion ? "on" : undefined} onClick={() => changeView({ ...view, motion })}>
+                    {motion ? es.on : es.off}
+                  </button>
+                ))}
+              </div>
+              {REPORTS_ON && started && (
+                <div className="game-quality" onClick={(e) => e.stopPropagation()}>
+                  <button onClick={() => setReporting(runtimeRef.current)}>{es.bugReport.open}</button>
+                </div>
               )}
             </div>
-            {savedTimes.checkpoint !== null && (
-              <div className="game-quality" onClick={(e) => e.stopPropagation()}>
-                <button onClick={() => loadGame("checkpoint")}>{es.loadCheckpoint}</button>
-                <span>{when(savedTimes.checkpoint)}</span>
-              </div>
-            )}
-            {saveMsg && (
-              <p role="status" onClick={(e) => e.stopPropagation()}>
-                {saveMsg}
-              </p>
-            )}
-            <div className="game-quality" onClick={(e) => e.stopPropagation()}>
-              <span>{es.quality}</span>
-              {QUALITY_LEVELS.map((level) => (
-                <button
-                  key={level}
-                  className={level === quality ? "on" : undefined}
-                  onClick={() => {
-                    runtimeRef.current?.setQuality(level);
-                    setQuality(level);
-                  }}
-                >
-                  {es.qualityLevels[level]}
-                </button>
-              ))}
-            </div>
-            <div className="game-quality" onClick={(e) => e.stopPropagation()}>
-              <label htmlFor="game-sensitivity">{es.sensitivity}</label>
-              <input
-                id="game-sensitivity"
-                type="range"
-                min={SENSITIVITY_MIN}
-                max={SENSITIVITY_MAX}
-                step={SENSITIVITY_STEP}
-                value={view.sensitivity}
-                onChange={(e) => changeView({ ...view, sensitivity: parseFloat(e.target.value) })}
-              />
-              <span className="game-value">{view.sensitivity.toFixed(1)}</span>
-            </div>
-            <div className="game-quality" onClick={(e) => e.stopPropagation()}>
-              <span>{es.cameraMotion}</span>
-              {[true, false].map((motion) => (
-                <button key={String(motion)} className={view.motion === motion ? "on" : undefined} onClick={() => changeView({ ...view, motion })}>
-                  {motion ? es.on : es.off}
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       )}
     </div>

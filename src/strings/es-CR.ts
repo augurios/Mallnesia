@@ -121,4 +121,23 @@ export const es = {
   cameraMotion: "Movimiento de cámara",
   on: "Sí",
   off: "No",
+  // The pause menu's bug report (dev and alpha builds only; for testers).
+  bugReport: {
+    open: "Reportar un error",
+    title: "Reportar un error",
+    placeholder: "¿Qué pasó? ¿Qué estaba haciendo y qué esperaba que pasara?",
+    contact: "Su nombre o correo (opcional, por si hay preguntas)",
+    screenshot: "Adjuntar captura de pantalla",
+    includes: "Se envían también su posición, la cordura, la calidad gráfica, el navegador y los últimos errores del juego.",
+    includesMail: "Se abrirá su aplicación de correo, con su posición, la cordura, la calidad gráfica y el navegador ya escritos. La captura no va sola: descárguela y adjúntela al correo.",
+    download: "Descargar captura",
+    send: "Enviar",
+    sending: "Enviando…",
+    cancel: "Cancelar",
+    close: "Cerrar",
+    sent: "¡Gracias! El reporte se envió.",
+    mailOpened: "Se abrió su aplicación de correo: envíe el mensaje desde ahí.",
+    failed: "No se pudo enviar. Revise su conexión e intente otra vez.",
+    notSetUp: "Los reportes no están configurados en esta versión.",
+  },
 } as const;

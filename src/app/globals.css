@@ -655,3 +655,99 @@ body {
     font-size: 18px;
   }
 }
+
+/* The pause menu's bug report form (dev and alpha builds). */
+.game-report {
+  width: min(92vw, 480px);
+  max-height: 92vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  cursor: default;
+}
+
+.game-report h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.game-report p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.game-report textarea,
+.game-report input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.5);
+  color: #ddd;
+  border: 1px solid #555;
+  padding: 8px;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+
+.game-report textarea:focus,
+.game-report input[type="text"]:focus {
+  outline: none;
+  border-color: #e8d9a0;
+}
+
+.game-report-shot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.game-report-shot img {
+  width: 160px;
+  height: auto;
+  border: 1px solid #555;
+}
+
+.game-report-shot a {
+  color: #e8d9a0;
+}
+
+.game-report-shot input {
+  accent-color: #e8d9a0;
+}
+
+.game-report-note {
+  color: #888;
+}
+
+.game-report [role="alert"] {
+  color: #e89a8a;
+}
+
+.game-report-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.game-report button {
+  background: transparent;
+  color: #aaa;
+  border: 1px solid #555;
+  padding: 4px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.game-report button.on {
+  color: #fff;
+  border-color: #e8d9a0;
+}
+
+.game-report button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

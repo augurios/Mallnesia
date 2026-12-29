@@ -164,6 +164,9 @@ export interface Runtime {
   getView(): ViewSettings;
   /** Applies view settings right away and remembers them for next time. */
   setView(view: ViewSettings): void;
+  /** For a bug report (dev and alpha builds): the game's state now, and a small JPEG of the view (a data URL, at most
+   *  `shotBytes` long; null if nothing is drawn yet or it cannot fit). */
+  report(shotBytes: number): { state: Record<string, unknown>; screenshot: string | null };
   dispose(): void;
 }
 
@@ -2109,6 +2112,27 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
     camera.updateProjectionMatrix();
   };
 
+  /** A JPEG of the view for a bug report, as a data URL no longer than `bytes`: drawn now and read back in the same task
+   *  (the canvas keeps no copy of the last frame), shrunk and compressed until it fits. Null before the warm-up is done. */
+  const screenshot = (bytes: number): string | null => {
+    if (!warmDone) return null;
+    post.render(performance.now() / 1000);
+    const src = renderer.domElement;
+    const shot = document.createElement("canvas");
+    const ctx = shot.getContext("2d");
+    if (!ctx || !src.width || !src.height) return null;
+    for (const width of [800, 640, 480, 360]) {
+      shot.width = Math.min(width, src.width);
+      shot.height = Math.round((shot.width * src.height) / src.width);
+      ctx.drawImage(src, 0, 0, shot.width, shot.height);
+      for (const q of [0.75, 0.55, 0.4]) {
+        const url = shot.toDataURL("image/jpeg", q);
+        if (url.length <= bytes) return url;
+      }
+    }
+    return null;
+  };
+
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", resize);
@@ -2983,6 +3007,43 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         camera.fov = baseFov;
         camera.updateProjectionMatrix();
       }
+    },
+    report(shotBytes) {
+      const gl = renderer.getContext();
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
+      return {
+        screenshot: screenshot(shotBytes),
+        state: {
+          area,
+          floor: floor + 1,
+          x: round(player.x),
+          y: round(-player.z),
+          height: round(player.y),
+          yawDeg: Math.round(THREE.MathUtils.radToDeg(yaw)),
+          pitchDeg: Math.round(THREE.MathUtils.radToDeg(pitch)),
+          sanity: round(sanity.level),
+          charge: round(charge),
+          flashlightOn: flashOn,
+          hiding: hiding.state,
+          monitoring: monitoring.active,
+          elevatorPanel: panel !== null,
+          shadow: shadow ? { state: shadow.state, awareness: round(shadow.awareness) } : null,
+          guardRounds: rounds.phase,
+          fail: fail.state,
+          ended,
+          garageSeed,
+          progress: snapshot(),
+          quality,
+          autoQuality,
+          worstFrameMs: Math.round(worstShown),
+          triangles: renderer.info.render.triangles,
+          drawCalls: renderer.info.render.calls,
+          gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null,
+          canvas: `${renderer.domElement.width}x${renderer.domElement.height}`,
+          touch: isTouch,
+        },
+      };
     },
     dispose() {
       cancelAnimationFrame(frame);

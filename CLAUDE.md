@@ -14,6 +14,7 @@ A first-person, browser-based horror game inspired by *Amnesia: The Dark Descent
 
 - **Release:** free, on the web (itch.io or similar), as a **static export** (plain files, no server).
 - **Platforms:** desktop browsers first; mobile touch support where practical.
+- **Bug reports (decided, 2026-12-28):** the dev server and alpha builds (`npm run build:alpha`) have a "Reportar un error" button in the pause menu that emails Augusto the tester's comment, a screenshot and the game's state (through EmailJS; a mailto fallback until it is set up). Release builds have none. See `docs/bug-reports.md`.
 - **Owner:** Augusto. He makes all creative decisions; propose, don't decide.
 
 ## Key documents
