@@ -73,7 +73,7 @@ check("and ones that point the right way early on", g.signs.some((s) => s.kind =
   // half the tubes that would work do (Augusto, 2026-12-28): about 42% on or flickering, the booth's 4 always on
   const working = g.lights.filter((l) => l.state !== "dead").length / g.lights.length;
   const booth = g.lights.filter((l) => l.x > g.booth.x0 - 9 && Math.abs(l.y - (g.booth.y0 + g.booth.y1) / 2) < 6);
-  check("some lights flicker, most are dead, about 42% work", g.lights.some((l) => l.state === "flicker") && g.lights.some((l) => l.state === "on") && working > 0.3 && working < 0.56, `${(working * 100).toFixed(0)}% work`);
+  check("some lights flicker, most are dead, about 25% work", g.lights.some((l) => l.state === "flicker") && g.lights.some((l) => l.state === "on") && working > 0.15 && working < 0.34, `${(working * 100).toFixed(0)}% work`);
   check("the booth's tubes are on", booth.length === 4 && booth.every((l) => l.state === "on"), `${booth.length}`);
 }
 check("dead ends exist", g.deadEnds.length >= 1);

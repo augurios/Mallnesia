@@ -25,7 +25,7 @@ export type Plan = { boxes: Box[]; polygons: Poly[] };
 
 // Not "balcony": the food court's balcony (floors 2 and 3) is outside, behind the south front's shutters (closed at night,
 // src/engine/shutters-geom.ts), and so not built.
-export const WALKABLE = new Set(["hall", "office", "foodcourt", "bath", "restroom", "secret", "garage", "cinema_lobby", "cinema_hall", "restaurant_open", "bridge"]);
+export const WALKABLE = new Set(["hall", "office", "closet", "foodcourt", "bath", "restroom", "secret", "garage", "cinema_lobby", "cinema_hall", "restaurant_open", "bridge"]);
 export const SOLID = new Set([
   "shop", "restaurant", "cinema", "kiosk", "elevator", "escalator", "intermittent", "machines", "stairs", "wall",
 ]);

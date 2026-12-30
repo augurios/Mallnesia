@@ -22,7 +22,8 @@ import { CAR_PIECES } from "./cars.mts";
 import { playSignSvg, closedCardSvg, CLOSED_PX, jewelFasciaSvg, jewelCardSvg, JEWEL_CARD_PX, techHeaderSvg, repairSignSvg, REPAIR_PX } from "./playarea.mts";
 import { salidaSvg } from "./exit-sign.mts";
 import { ATRIUM_B_PIECES } from "./atrium-b.mts";
-import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg, logPageSvg, doorPlacardSvg, keyTagSvg } from "./security-papers.mts";
+import { CLOSET_PIECES } from "./closet.mts";
+import { BOARD_SVG, boardUv, type BoardPaper, calendarSvg, keyIndexSvg, lockerLabelsSvg, dvrFaceSvg, logPageSvg, doorPlacardSvg, closetPlacardSvg, keyTagSvg } from "./security-papers.mts";
 import { LOG_PAPER } from "../../src/engine/security.ts";
 
 export interface Piece {
@@ -33,6 +34,9 @@ export interface Piece {
   /** Collision boxes in place of the one `collider` box (an elevator landing: either side of its doorway, which the game
    *  closes with its own leaves). `collider` still gives the piece's size for placement and the nav map. */
   solids?: { x0: number; x1: number; z0: number; z1: number; h: number }[];
+  /** The nav map blocks the cells near each of `solids` in place of the collider's disc (a whole furnished room, whose
+   *  floor between the furniture stays walkable). */
+  navSolids?: boolean;
   /** Placement keeps every cell within this radius of the origin walkable, plus the aisle the rule asks for. */
   radius: number;
   /** A piece that stands with its back (local -x) to a wall, front facing +x. The collider's hx is its half depth. */
@@ -4824,6 +4828,71 @@ function secDoorLeaf(b: boolean): Piece {
   return piece;
 }
 
+/** The cleaning storeroom's door (decided by Augusto, 2026-12-29: floor 1, beside the SE bathrooms; only the mall opens
+ *  it): one leaf filling its 1 m doorway (docs/floorplans/secret_doors.json, f1_closet; src/engine/doors.ts swings it).
+ *  Built like the security office's leaves (same frame, same way round: hinge edge at -z, latch edge at +z, the hall face
+ *  +x, the storeroom face -x), but solid: grey painted steel with pressed panels, a louvred vent low down (its slats seen
+ *  through), a lever and a key cylinder on both faces, a kick plate under the vent, three hinges on the storeroom side,
+ *  and the blue "ASEO" placard at eye height on the hall face. */
+function closetDoorLeaf(): Piece {
+  const hz = DL.w / 2 - 0.003;
+  const ht = DL.t / 2;
+  const piece: Piece = { parts: {}, collider: { hx: ht, hz, h: DL.h }, radius: hz, coarse: {} };
+  // the vent's opening, low in the leaf (four plates round it, so the slats are really seen through)
+  const win = { y0: 0.24, y1: 0.6, z0: -0.27, z1: 0.27 };
+  part(piece, "door_steel", leafSlab(ht, hz, 0.006, DL.h - 0.004, win));
+  for (const sx of [1, -1]) {
+    const fx = sx * ht;
+    const n: V3 = [sx, 0, 0];
+    // pressed panels: a tall upper one, a short one between the lever and the vent
+    const prof: [number, number][] = [[-0.008, 0], [-0.005, 0.003], [0.003, 0.003], [0.006, 0]];
+    fine(piece, "door_steel", sweep(rectPath([fx, 1.66, 0], [0, 0, 1], [0, 1, 0], hz - 0.09, 0.56, 0.02, 2), n, prof));
+    fine(piece, "door_steel", sweep(rectPath([fx, 0.83, 0], [0, 0, 1], [0, 1, 0], hz - 0.09, 0.12, 0.02, 2), n, prof));
+    // the vent's pressed frame round the opening, and the kick plate under it with its screws
+    fine(piece, "door_steel", sweep(rectPath([fx, (win.y0 + win.y1) / 2, 0], [0, 0, 1], [0, 1, 0], (win.z1 - win.z0) / 2 + 0.014, (win.y1 - win.y0) / 2 + 0.014, 0.006, 1), n, [[-0.014, 0], [-0.011, 0.006], [0.011, 0.006], [0.014, 0]]));
+    part(piece, "brushed", softBox(sx > 0 ? fx : fx - 0.0025, sx > 0 ? fx + 0.0025 : fx, 0.02, 0.2, -hz + 0.02, hz - 0.02, { r: 0.004, e: 0.001, steps: 1, corner: 2 }));
+    for (const z of [-hz + 0.05, hz - 0.05]) for (const y of [0.04, 0.18]) fine(piece, "steel", orient(boltHead(0.0035, false), n, [fx + sx * 0.0025, y, z]));
+    // the lever and the key cylinder under it
+    const lz = hz - 0.075;
+    const ly = 1.02;
+    part(piece, "brushed", orient(lathe(0, 0, [[0, 0], [0.027, 0], [0.027, 0.004], [0.022, 0.009], [0.009, 0.011], [0, 0.011]], 14), n, [fx, ly, lz]));
+    part(piece, "brushed", tubePath([[fx + sx * 0.008, ly, lz], [fx + sx * 0.05, ly, lz], [fx + sx * 0.062, ly, lz - 0.02], [fx + sx * 0.062, ly, lz - 0.12]], 0.0085, 0.0085, 8, 3));
+    const cy = 0.9;
+    part(piece, "gold", orient(lathe(0, 0, [[0, 0], [0.017, 0], [0.017, 0.005], [0.013, 0.009], [0, 0.009]], 14), n, [fx, cy, lz]));
+    fine(piece, "interior", orient(softBox(-0.0015, 0.0015, 0, 0.0016, -0.006, 0.006, { r: 0.001, e: 0.0005, steps: 1, corner: 1 }), n, [fx + sx * 0.009, cy, lz]));
+  }
+  // the louvre: chevron slats across the opening (each a thin plate tilted down toward the hall), close enough that
+  // the storeroom's dark shows only between them
+  const SLATS = 9;
+  const pitch = (win.y1 - win.y0) / SLATS;
+  for (let k = 0; k < SLATS; k++) {
+    const y = win.y0 + pitch * (k + 0.5);
+    const g = softBox(-0.0008, 0.0008, -pitch * 0.62, pitch * 0.62, win.z0 + 0.001, win.z1 - 0.001, { r: 0.0004, e: 0.0004, steps: 1, corner: 1 });
+    // tilt 45 degrees about z (the slat's length), then lift it into place
+    const c = Math.SQRT1_2;
+    for (let i = 0; i < g.pos.length; i += 3) {
+      const [x0, y0] = [g.pos[i], g.pos[i + 1]];
+      g.pos[i] = x0 * c - y0 * c;
+      g.pos[i + 1] = x0 * c + y0 * c + y;
+    }
+    for (let i = 0; i < g.nrm.length; i += 3) {
+      const [x0, y0] = [g.nrm[i], g.nrm[i + 1]];
+      g.nrm[i] = x0 * c - y0 * c;
+      g.nrm[i + 1] = x0 * c + y0 * c;
+    }
+    part(piece, "door_steel", g);
+  }
+  // three hinges on the hinge edge, their knuckles on the storeroom side
+  for (const y of [0.25, 1.2, 2.15]) {
+    part(piece, "brushed", lathe(-ht - 0.008, -hz - 0.002, [[0, y - 0.06], [0.008, y - 0.06], [0.009, y - 0.055], [0.009, y + 0.055], [0.008, y + 0.06], [0, y + 0.06]], 10));
+    fine(piece, "brushed", lathe(-ht - 0.008, -hz - 0.002, [[0, y + 0.06], [0.004, y + 0.06], [0.004, y + 0.075], [0, y + 0.075]], 8));
+  }
+  // the placard on the hall face, at eye height
+  part(piece, "steel", panelZY(ht, 0.003, 1.48, 1.63, -0.19, 0.19, 0.008, 0.0012));
+  frontPic(piece, "pic_door", closetPlacardSvg(), ht + 0.0032, 1.485, 1.625, -0.185, 0.185);
+  return piece;
+}
+
 /** The security office's key, on a hook on the garage booth's west face beside its lit window (src/engine/garage-view.ts
  *  places it; the game hides it once taken): a screwed plate and hook, a split ring, the office's key and a second
  *  smaller one, and a red tag reading "13 · SEGURIDAD". A wall piece: back to the booth (-x), front +x. */
@@ -6012,6 +6081,7 @@ export const PIECES: Record<string, () => Piece> = {
   kiosk_isla_tecno: kioskIslaTecno,
   // Atrium B's floor and bridge: the two island kiosks, the donut kiosk, the cafe sets and the ottomans (./atrium-b.mts)
   ...ATRIUM_B_PIECES,
+  ...CLOSET_PIECES,
   // the guard's office (placed by the game: src/engine/security-view.ts)
   sec_lockers: secLockers,
   sec_keys: secKeys,
@@ -6021,6 +6091,7 @@ export const PIECES: Record<string, () => Piece> = {
   sec_dvr: secDvr,
   sec_door_leaf_a: () => secDoorLeaf(false),
   sec_door_leaf_b: () => secDoorLeaf(true),
+  closet_door_leaf: closetDoorLeaf,
   sec_key_ring: secKeyRing,
   // the garage's parked cars (scripts/kit/cars.mts), placed by the game, not by props.json
   ...CAR_PIECES,

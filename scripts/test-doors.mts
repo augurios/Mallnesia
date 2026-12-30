@@ -1,6 +1,7 @@
 // Doors test (src/engine/doors.ts): a door locked with a key (the security office's, f3_security) stays shut and blocks
 // the player until they hold the key, the mall never opens it while it is locked, and once unlocked it is a plain door.
-// Also checks the built blockout (public/models/mall_blockout.glb) carries that door, locked, with its steel kit leaves.
+// The cleaning storeroom's door (f1_closet) is one only the mall moves: E rattles it, the mall opens it while unseen.
+// Also checks the built blockout (public/models/mall_blockout.glb) carries those doors, with their steel kit leaves.
 // Run: npm run test:doors (after npm run assets)
 import { readFileSync, existsSync } from "node:fs";
 import * as THREE from "three";
@@ -27,10 +28,11 @@ const addDoor = (id: string, x: number, z: number, extra: Record<string, unknown
 };
 addDoor("sec", 0, 0, { lock: "security" });
 addDoor("plain", 40, 0, {});
+addDoor("closet", 80, 0, { mallOnly: true });
 const events: string[] = [];
 const doors = new Doors({ onCreak: () => events.push("creak"), onSlam: () => events.push("slam"), onLocked: (_x, _y, _z, kind) => events.push(`locked:${kind}`) });
 doors.load(scene);
-check("both doors load", doors.count === 2);
+check("the doors load", doors.count === 3);
 
 // facing the door from the hall (+z side, looking toward -z: yaw 0)
 const at = doors.usable(0, 1, 2, 0);
@@ -44,6 +46,20 @@ const far = { x: 500, z: 500 };
 for (let t = 0; t < 400; t += 0.25) doors.update(0.25, far, 2, away);
 check("the mall never opens the locked door", doors.angleOf("sec") === 0);
 check("but it does move the plain one", events.includes("creak"));
+check("and the storeroom's, only the mall's to move", doors.angleOf("closet") > 0 || events.filter((e) => e === "creak").length >= 2);
+{
+  const c = doors.usable(80, 1, 2, 0);
+  check("the storeroom's door is in reach but held by the mall", c?.id === "closet" && c.locked && c.lock === null, JSON.stringify(c));
+  // (the player beside it: the mall leaves it be; let any swing it had started finish first)
+  const settle = () => { for (let t = 0; t < 4; t += 0.1) doors.update(0.1, { x: 80, z: 1 }, 2, away); };
+  settle();
+  const before = doors.angleOf("closet");
+  const n = events.length;
+  doors.use("closet");
+  const said = events.slice(n); // (before the settle: the mall may creak another door meanwhile)
+  settle();
+  check("E at it: a rattle (the mall kind), it does not move", said.includes("locked:mall") && doors.angleOf("closet") === before, said.join(" "));
+}
 
 // it blocks the player while shut
 const p = { x: 0, z: 0.2 };
@@ -76,6 +92,10 @@ else {
   const leaves = (root?.children ?? []).map((k) => json.nodes[k]).filter((n) => n.extras?.leaf);
   check("its two leaves ask for the steel kit pieces", leaves.length === 2 && leaves.every((n) => typeof n.extras?.kit === "string" && (n.extras.kit as string).startsWith("sec_door_leaf_")), leaves.map((n) => n.extras?.kit).join(" "));
   check("the leaves are a and b", new Set(leaves.map((n) => n.extras?.kit)).size === 2);
+  const closet = json.nodes.find((n) => n.extras?.door === "f1_closet" && !n.extras?.leaf);
+  check("the blockout has the storeroom's door, on floor 1, the mall's only", !!closet && closet.extras?.mallOnly === true && closet.extras?.floor === 0 && !closet.extras?.lock, JSON.stringify(closet?.extras));
+  const cl = (closet?.children ?? []).map((k) => json.nodes[k]).filter((n) => n.extras?.leaf);
+  check("it is one leaf, the closet_door_leaf kit piece", cl.length === 1 && cl[0].extras?.kit === "closet_door_leaf", cl.map((n) => n.extras?.kit).join(" "));
 }
 
 if (failed) {

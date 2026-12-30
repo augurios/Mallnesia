@@ -156,6 +156,11 @@ const KINDS: Record<string, Kind> = {
   locker_paint: "painted",
   cork: "molded",
   door_steel: "painted",
+  // the cleaning storeroom (scripts/kit/closet.mts): cast stone sink, molded cart, cotton mop strings
+  basin_stone: "molded",
+  cart_grey: "molded",
+  mop_cotton: "molded",
+  water_dirty: "china",
   key_tag: "molded",
   candy_blue: "molded",
   candy_purple: "molded",

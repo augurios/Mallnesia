@@ -29,6 +29,7 @@ const props = JSON.parse(readFileSync("public/models/props.json", "utf8")) as { 
 const made = Object.entries(PIECES).map(([name, make]) => [name, make()] as const);
 const colliders = Object.fromEntries(made.map(([name, p]) => [name, p.collider]));
 const fronts = new Set(made.filter(([, p]) => p.front).map(([name]) => name));
+const navSolids = Object.fromEntries(made.filter(([, p]) => p.navSolids && p.solids).map(([name, p]) => [name, p.solids!]));
 const overhead = new Set(made.filter(([, p]) => p.overhead || p.decal || p.companion).map(([name]) => name)); // hang above head height, stuck flat on something, or drawn with a piece that blocks for them: block nothing
 
 const walk = floors.map(() => new Uint8Array(NNX * NNY));
@@ -80,12 +81,16 @@ for (const [name, flat] of Object.entries(props.instances)) {
       for (let I = Math.floor((x - reach) / NAV_CELL); I <= Math.floor((x + reach) / NAV_CELL); I++) {
         if (I < 0 || J < 0 || I >= NNX || J >= NNY || !walk[fi]) continue;
         const [px, py] = [(I + 0.5) * NAV_CELL - x, (J + 0.5) * NAV_CELL - y];
-        if (front) {
+        const boxes = navSolids[name];
+        if (boxes || front) {
           // into the piece's own frame: world (x, z = -y) turned back by its yaw
           const [wx, wz] = [px, -py];
           const lx = c * wx - s * wz;
           const lz = s * wx + c * wz;
-          if (Math.abs(lx) > hx + PROP_MARGIN || Math.abs(lz) > hz + PROP_MARGIN) continue;
+          if (boxes) {
+            const m = PROP_MARGIN;
+            if (!boxes.some((b) => lx > b.x0 - m && lx < b.x1 + m && lz > b.z0 - m && lz < b.z1 + m)) continue;
+          } else if (Math.abs(lx) > hx + PROP_MARGIN || Math.abs(lz) > hz + PROP_MARGIN) continue;
         } else if (Math.hypot(px, py) > reach) continue;
         if (walk[fi][J * NNX + I]) blocked++;
         walk[fi][J * NNX + I] = 0;

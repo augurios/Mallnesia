@@ -240,8 +240,9 @@ export const GARAGE = {
   LIT: 0.62,
   FLICKER: 0.22,
   /** Of the tubes that work (on or flickering), this share keeps working; the rest go dead, picked at random on a
-   *  stream of their own. Halved by Augusto on 2026-12-28 (the garage darker). The booth's always stay on. */
-  WORKING: 0.5,
+   *  stream of their own. Halved by Augusto on 2026-12-28 (the garage darker), and halved again on 2026-12-29 (fewer still).
+   *  The booth's always stay on. */
+  WORKING: 0.25,
   /** The minivan stands in this many cells along the guided path. */
   VANS: 3,
   /** The booth's goal circle radius (m). */
@@ -855,7 +856,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
         }
         place(type, r4() < GARAGE.BACKED_IN, r4(), false, Math.floor(r4() * CAR_PAINT.length));
       }
-      // lights: a 2 x 2 set of tubes, some flickering, some dead (and half of the working ones killed later: GARAGE.WORKING)
+      // lights: a 2 x 2 set of tubes, some flickering, some dead (and three quarters of the working ones killed later: GARAGE.WORKING)
       for (const [lx, ly] of [[-3, -3], [3, -3], [-3, 3], [3, 3]] as const) {
         const r = rand();
         lights.push({ x: cx(i) + lx, y: cy(j) + ly, state: r < GARAGE.LIT ? "on" : r < GARAGE.LIT + GARAGE.FLICKER ? "flicker" : "dead" });
@@ -962,7 +963,7 @@ export function generateGarage(seed: number = GARAGE.SEED, opts: { arrival?: boo
   // dead ends point the wrong way as well
   for (const [i, j] of deadEnds) if (!rampCells.has(`${i},${j}`)) signs.push({ x: cx(i), y: cy(j), facing: 0, kind: "exit", text: "Salida", arrow: Math.PI, wrong: true });
 
-  // half the working tubes go dead (GARAGE.WORKING; not the booth's): a shuffle on a stream of its own, so nothing else moves
+  // three quarters of the working tubes go dead (GARAGE.WORKING keeps a quarter; not the booth's): a shuffle on a stream of its own, so nothing else moves
   {
     const r5 = rng(seed ^ 0x6a09e667);
     const working = lights.filter((l) => l.state !== "dead" && !boothLights.has(l));

@@ -33,7 +33,7 @@ export type Island = { piece: string; floor: number; box: [number, number, numbe
 const data = JSON.parse(readFileSync(`${PLANS}/props.json`, "utf8")) as { fronts?: Fronts[]; islands?: Island[] };
 export const FRONTS = data.fronts ?? [];
 export const ISLANDS = data.islands ?? [];
-export const DOORS = (JSON.parse(readFileSync(`${PLANS}/secret_doors.json`, "utf8")) as { doors: { floor: number; x: number; y: number }[] }).doors;
+export const DOORS = (JSON.parse(readFileSync(`${PLANS}/secret_doors.json`, "utf8")) as { doors: { floor: number; x: number; y: number; axis: "x" | "y"; width: number; leaves?: number }[] }).doors;
 
 const STEPS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 

@@ -1009,6 +1009,24 @@
    "y0": 38,
    "y1": 42,
    "kind": "wall"
+  },
+  {
+   "id": "cleaning_closet",
+   "label": "Cleaning storeroom (floor 1, south end of the SE bathrooms' entry hall)",
+   "x0": 96.5,
+   "x1": 99,
+   "y0": 30.5,
+   "y1": 32.5,
+   "kind": "closet"
+  },
+  {
+   "id": "cleaning_closet_door",
+   "label": "Doorway from the SE bathrooms' entry hall into the cleaning storeroom",
+   "x0": 97,
+   "x1": 98,
+   "y0": 32.5,
+   "y1": 33,
+   "kind": "closet"
   }
  ],
  "openings": [

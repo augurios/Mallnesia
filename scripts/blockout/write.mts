@@ -83,15 +83,18 @@ for (const { d, y0, half, sx, sz } of doorNodes) {
   const root = doc
     .createNode(`door_${d.id}`)
     .setTranslation([d.x, y0, -d.y])
-    .setExtras({ door: d.id, floor: d.floor - 1, axis: d.axis, width: d.width, ...(d.leadsTo ? { leadsTo: d.leadsTo } : {}), ...(d.lock ? { lock: d.lock } : {}) });
-  // Leaf a hinges at the low end of the door line, leaf b at the high end; each reaches the centre.
-  const leaves = d.axis === "x"
+    .setExtras({ door: d.id, floor: d.floor - 1, axis: d.axis, width: d.width, ...(d.leadsTo ? { leadsTo: d.leadsTo } : {}), ...(d.lock ? { lock: d.lock } : {}), ...(d.mallOnly ? { mallOnly: true } : {}) });
+  // Leaf a hinges at the low end of the door line, leaf b at the high end; each reaches the centre. A single-leaf door
+  // (`leaves: 1`) is leaf a alone, across the whole width.
+  const pair = d.axis === "x"
     ? [{ tag: "a", pivot: [-half, 0, 0], dir: [1, 0] }, { tag: "b", pivot: [half, 0, 0], dir: [-1, 0] }]
     : [{ tag: "a", pivot: [0, 0, half], dir: [0, -1] }, { tag: "b", pivot: [0, 0, -half], dir: [0, 1] }];
+  const single = d.leaves === 1;
+  const leaves = single ? pair.slice(0, 1) : pair;
   for (const leaf of leaves) {
     // At +90 degrees about y a leaf pointing along (dx, dz) ends up pointing along (dz, -dx).
     const sign = leaf.dir[1] * sx - leaf.dir[0] * sz > 0 ? 1 : -1;
-    const len = half; // leaves meet exactly at the centre: no slit
+    const len = single ? d.width : half; // leaves meet exactly at the centre: no slit
     const [ax0, ax1] = [Math.min(0, leaf.dir[0] * len), Math.max(0, leaf.dir[0] * len)];
     const [az0, az1] = [Math.min(0, leaf.dir[1] * len), Math.max(0, leaf.dir[1] * len)];
     const box = d.axis === "x"
@@ -99,7 +102,7 @@ for (const { d, y0, half, sx, sz } of doorNodes) {
       : boxGeo(-DOOR_T / 2, DOOR_T / 2, 0, doorData.height, az0, az1);
     const prim = doc
       .createPrimitive()
-      .setMaterial(d.style === "steel" ? steelDoorMat : doorMat)
+      .setMaterial(d.style ? steelDoorMat : doorMat)
       .setAttribute("POSITION", doc.createAccessor().setType("VEC3").setArray(new Float32Array(box.pos)).setBuffer(buffer))
       .setAttribute("NORMAL", doc.createAccessor().setType("VEC3").setArray(new Float32Array(box.nrm)).setBuffer(buffer))
       .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(box.idx)).setBuffer(buffer));
@@ -109,7 +112,8 @@ for (const { d, y0, half, sx, sz } of doorNodes) {
       .setMesh(doc.createMesh(`door_${d.id}_${leaf.tag}`).addPrimitive(prim))
       // a steel door's leaf is a kit piece the game puts on the pivot (sec_door_leaf_a, or _b mirrored): its hinge edge on
       // the pivot, turned so its length runs along the leaf (its local +z) and its +x face looks away from where it swings (mirrored when the turn alone would face it the other way)
-      .setExtras(d.style === "steel" ? { leaf: true, sign, kit: `sec_door_leaf_${leaf.tag}`, kitAt: [(leaf.dir[0] * len) / 2, 0, (leaf.dir[1] * len) / 2], kitYaw: Math.atan2(leaf.dir[0], leaf.dir[1]), kitMirror: sign > 0 } : { leaf: true, sign });
+      // (the storeroom's single leaf is closet_door_leaf, the same way round)
+      .setExtras(d.style ? { leaf: true, sign, kit: d.style === "closet" ? "closet_door_leaf" : `sec_door_leaf_${leaf.tag}`, kitAt: [(leaf.dir[0] * len) / 2, 0, (leaf.dir[1] * len) / 2], kitYaw: Math.atan2(leaf.dir[0], leaf.dir[1]), kitMirror: sign > 0 } : { leaf: true, sign });
     root.addChild(pivot);
     triangles += box.idx.length / 3;
   }

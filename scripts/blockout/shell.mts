@@ -119,7 +119,7 @@ floors.forEach((f, fi) => {
       let mat = "";
       if (c === WALK) {
         const k = f.kind[j * NX + i];
-        mat = k === "void" || k === "esczone" ? "floor_atrium" : k === "bath" || k === "restroom" ? "floor_bath" : k === "garage" ? "floor_garage" : "floors";
+        mat = k === "void" || k === "esczone" ? "floor_atrium" : k === "bath" || k === "restroom" || k === "closet" ? "floor_bath" : k === "garage" ? "floor_garage" : "floors";
         // open volume: floor only at the base, where the garden is (none over a tower's flights down: they go on below)
         if ((k === "stairzone" || k === "stairzone_o") && (fi > 0 || overDown(i, j))) mat = "";
         // an escalator pair: the atrium floor under it on floor 1; above, its own plates and steps are the floor
@@ -253,7 +253,7 @@ floors.forEach((f, fi) => {
           // for floors 2 and 3; floor 1's east hallway runs along the outer wall too, x 99, and showed 100 m of glass onto nothing)
           // and round the bathrooms (docs/floorplans/baths.json), which are closed rooms, and onto the south-west's yard
           // (diag.mts, inYard: nothing is built out there, Augusto 2026-12-27), and the north hall's east end (PLAIN_ENDS)
-          else if (nc === EMPTY && isOutside(i + di, j + dj) && !inYard(i + di, j + dj) && !plainEnd(floorNo, i, j, di, dj) && !(k === "secret" || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom")) {
+          else if (nc === EMPTY && isOutside(i + di, j + dj) && !inYard(i + di, j + dj) && !plainEnd(floorNo, i, j, di, dj) && !(k === "secret" || (floorNo === 2 && k === "restaurant_open") || k === "bath" || k === "restroom" || k === "closet")) {
             // none along the south front: its shutters close it (shutters.mts), on the real outline, in front of this edge
             if (exitFront(floorNo, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "barrier", y0, ...upTo(0) });
             else if (!behindShutters(fi, i, j, di, dj)) edges.push({ dir: d, i, j, mat: "glass", y0, ...upTo(0) });

@@ -210,4 +210,10 @@ export const MATERIALS: Record<string, { color: [number, number, number, number]
   // wood-grain laminate (atrium_third-floor-looking-down)
   volt_indigo: { color: hex("#2f2a78"), rough: 0.35 },
   wood_grey: { color: hex("#8a857b"), rough: 0.5 },
+  // the cleaning storeroom (scripts/kit/closet.mts): the mop sink's cast stone, the cleaning cart's grey plastic, the mop's
+  // grey cotton strings
+  basin_stone: { color: hex("#8e8c85"), rough: 0.6 },
+  cart_grey: { color: hex("#55585c"), rough: 0.45 },
+  mop_cotton: { color: hex("#8f8a7c"), rough: 0.95 },
+  water_dirty: { color: hex("#3a382f"), rough: 0.06 }, // the mop bucket's grey water (opaque: murky)
 };

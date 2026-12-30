@@ -8,8 +8,10 @@
 // ONLY=cafe_chair,cafe_table (output names) imports just those, leaving the other files as they are.
 //
 // Each model is fetched as the 1k glTF; only the node named in MODELS is kept (Poly Haven ships a clean and a
-// graffiti copy side by side: we keep the clean one), its textures are shrunk, and it is written as a plain GLB
-// (no compression, so the build reads it with no decoder).
+// graffiti copy side by side: we keep the clean one), or the nodes in `nodes`, its textures are shrunk, and it is
+// written as a plain GLB (no compression, so the build reads it with no decoder). A kit piece's textured part takes its
+// file's one material, so `material` keeps only the primitives drawn with it (a broom's bristles and its handle are two
+// files). `ratio` simplifies the mesh (the scans are heavy: a kit piece's far version of a textured part is the part).
 //
 // Sources (all CC0): see the table in docs/art_style_reference.md.
 
@@ -18,11 +20,90 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { dedup, prune, textureCompress } from "@gltf-transform/functions";
+import { dedup, prune, simplify, textureCompress, weld } from "@gltf-transform/functions";
+import { MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 
 const OUT = "scripts/kit/polyhaven";
-const MODELS: { id: string; node: string; out: string; texture: number }[] = [
+
+// ---- Spanish labels ----------------------------------------------------------------------------------------------
+// The cleaning products ship with English labels and made-up brands; in-world text is Costa Rican Spanish (CLAUDE.md,
+// "Language"), so each label is painted over in its texture before it is shrunk: a box in the texture (0 to 1, from the
+// top left), its own background, and its words, turned when the label runs along the bottle (`rotate`: 90 reads top to
+// bottom, 180 upside down). The brands are fictional. DRAFT WORDS for Augusto to review.
+type Label = { x0: number; y0: number; x1: number; y1: number; rotate?: 0 | 90 | 180; fill: string; rx?: number; body: (w: number, h: number) => string };
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const txt = (x: number, y: number, size: number, t: string, o: { fill?: string; weight?: number; anchor?: string } = {}) =>
+  `<text x="${x}" y="${y}" font-family="Arial, Helvetica, sans-serif" font-size="${size}" font-weight="${o.weight ?? 700}" fill="${o.fill ?? "#111"}" text-anchor="${o.anchor ?? "middle"}">${esc(t)}</text>`;
+/** Fine print: grey lines standing for text too small to read, under a heading. */
+const fine = (x: number, y: number, w: number, head: string, n: number, size: number, fill = "#333") => {
+  let b = txt(x, y, size, head, { anchor: "start", fill });
+  for (let k = 0; k < n; k++) b += `<rect x="${x}" y="${y + size * 0.5 + k * size * 0.75}" width="${w * (0.55 + 0.4 * Math.abs(Math.sin(k * 2.7 + head.length)))}" height="${size * 0.28}" fill="${fill}" opacity="0.55"/>`;
+  return b;
+};
+const LABELS: Record<string, Label[]> = {
+  // the purple bottle: a black front label with bubbles, a back label
+  bleach: [
+    { x0: 0.1, y0: 0.14, x1: 0.39, y1: 0.5, fill: "#16181b", rx: 6, body: (w, h) =>
+      `<circle cx="${w * 0.72}" cy="${h * 0.42}" r="${w * 0.2}" fill="#2aa7b5" opacity="0.8"/><circle cx="${w * 0.4}" cy="${h * 0.55}" r="${w * 0.12}" fill="#2aa7b5" opacity="0.7"/>` +
+      txt(w / 2, h * 0.17, w * 0.15, "BLANQUITO", { fill: "#f2f2f2" }) + txt(w / 2, h * 0.27, w * 0.07, "MULTIUSO", { fill: "#cfe8ec" }) +
+      txt(w / 2, h * 0.73, w * 0.12, "CLORO ESPESO", { fill: "#f2f2f2" }) + txt(w / 2, h * 0.81, w * 0.07, "EXTRA FUERTE", { fill: "#cfe8ec" }) +
+      `<rect x="${w * 0.18}" y="${h * 0.85}" width="${w * 0.64}" height="${h * 0.1}" rx="${h * 0.05}" fill="#c9608f"/>` + txt(w / 2, h * 0.925, w * 0.08, "LAVANDA", { fill: "#fff" }) },
+    { x0: 0.52, y0: 0.14, x1: 0.735, y1: 0.49, fill: "#2b9aa6", rx: 6, body: (w, h) =>
+      fine(w * 0.08, h * 0.1, w * 0.8, "Modo de uso:", 5, w * 0.085, "#0d2a2e") + fine(w * 0.08, h * 0.45, w * 0.8, "No mezclar:", 3, w * 0.085, "#0d2a2e") + fine(w * 0.08, h * 0.68, w * 0.8, "PRECAUCIÓN", 4, w * 0.085, "#0d2a2e") },
+  ],
+  // the pink spray: the green leaf down its front (read top to bottom), the brand's oval beside it
+  spray: [
+    { x0: 0.26, y0: 0.57, x1: 0.5, y1: 0.92, rotate: 90, fill: "#7cc23a", rx: 30, body: (w, h) =>
+      txt(w / 2, h * 0.36, h * 0.2, "SÚPER", { fill: "#1d4fa0" }) + txt(w / 2, h * 0.6, h * 0.16, "LIMPIADOR", { fill: "#1d4fa0" }) + txt(w / 2, h * 0.84, h * 0.13, "Multiuso", { fill: "#f6ffe8", weight: 400 }) },
+    { x0: 0.53, y0: 0.585, x1: 0.645, y1: 0.81, rotate: 90, fill: "#101418", rx: 60, body: (w, h) =>
+      `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w * 0.47}" ry="${h * 0.4}" fill="#f1e23a"/><ellipse cx="${w / 2}" cy="${h / 2}" rx="${w * 0.42}" ry="${h * 0.32}" fill="#101418"/>` +
+      txt(w / 2, h * 0.63, h * 0.34, "Relumbre", { fill: "#ffffff" }) },
+  ],
+  // the grey bottle and the blue 5 litre jug: one brand, a front label and a back label
+  bottle: [
+    { x0: 0.0, y0: 0.56, x1: 0.29, y1: 1.0, fill: "#e9ece9", body: (w, h) => pulcro(w, h, false) },
+    { x0: 0.29, y0: 0.7, x1: 0.5, y1: 1.0, fill: "#e9ece9", body: (w, h) => fine(w * 0.08, h * 0.12, w * 0.8, "Modo de uso:", 5, w * 0.08) + fine(w * 0.08, h * 0.55, w * 0.8, "PRECAUCIÓN", 4, w * 0.08) },
+  ],
+  fiveLitre: [
+    { x0: 0.06, y0: 0.63, x1: 0.29, y1: 0.92, fill: "#eceeec", rx: 8, body: (w, h) => pulcro(w, h, true) },
+    { x0: 0.44, y0: 0.72, x1: 0.68, y1: 0.92, fill: "#eceeec", rx: 8, body: (w, h) =>
+      fine(w * 0.06, h * 0.16, w * 0.42, "Modo de uso:", 5, w * 0.06) + txt(w * 0.76, h * 0.18, w * 0.065, "PRECAUCIÓN") + txt(w * 0.76, h * 0.3, w * 0.05, "IRRITANTE", { weight: 400 }) + fine(w * 0.06, h * 0.72, w * 0.85, "Contenido: 5 L", 2, w * 0.06) },
+  ],
+  // the yellow tub: a pale label along its side (read top to bottom), the warning upside down on its lid
+  drain: [
+    { x0: 0.0, y0: 0.63, x1: 0.14, y1: 0.98, rotate: 90, fill: "#e8e2bd", rx: 6, body: (w, h) =>
+      txt(w * 0.3, h * 0.42, h * 0.3, "DESTAQUEADOR", { anchor: "middle" }) + txt(w * 0.3, h * 0.78, h * 0.2, "de cañerías", { weight: 400 }) + txt(w * 0.82, h * 0.6, h * 0.22, "500 g") },
+    { x0: 0.28, y0: 0.63, x1: 0.63, y1: 0.77, rotate: 180, fill: "#e8e2bd", rx: 6, body: (w, h) =>
+      txt(w / 2, h * 0.3, h * 0.2, "PRECAUCIÓN · CORROSIVO") + txt(w / 2, h * 0.55, h * 0.14, "No mezclar con cloro ni con otros productos", { weight: 400 }) + txt(w / 2, h * 0.8, h * 0.14, "Manténgase fuera del alcance de los niños", { weight: 400 }) },
+  ],
+};
+/** The PULCRO multi-cleaner's front label (the bottle and the jug). */
+function pulcro(w: number, h: number, jug: boolean): string {
+  return `<ellipse cx="${w / 2}" cy="${h * 0.13}" rx="${w * 0.16}" ry="${h * 0.07}" fill="none" stroke="#2f6b2f" stroke-width="${w * 0.025}"/><path d="M${w / 2} ${h * 0.17} q${-w * 0.09} ${-h * 0.05} ${-w * 0.05} ${-h * 0.09} q${w * 0.05} ${h * 0.02} ${w * 0.05} ${h * 0.09} q${w * 0.09} ${-h * 0.05} ${w * 0.05} ${-h * 0.09} q${-w * 0.05} ${h * 0.02} ${-w * 0.05} ${h * 0.09}z" fill="#3f8a3a"/>` +
+    txt(w / 2, h * 0.34, w * 0.2, "PULCRO", { fill: "#1f4f9a" }) + txt(w / 2, h * 0.46, w * 0.1, "LIMPIADOR", { fill: "#222" }) + txt(w / 2, h * 0.54, w * 0.1, "MULTIUSO", { fill: "#222" }) +
+    txt(w / 2, h * 0.65, w * 0.065, "Quita grasa y", { weight: 400 }) + txt(w / 2, h * 0.71, w * 0.065, "mugre difícil", { weight: 400 }) +
+    txt(w / 2, h * 0.84, w * 0.06, jug ? "5 LITROS" : "750 ml", { fill: "#1f4f9a" }) + txt(w / 2, h * 0.93, w * 0.05, "Ingredientes naturales", { weight: 400 });
+}
+
+/** Paints the labels over a texture's image (any size: the boxes are fractions of it). */
+async function paintLabels(image: Uint8Array, labels: Label[]): Promise<Uint8Array> {
+  const meta = await sharp(image).metadata();
+  const W = meta.width!;
+  const H = meta.height!;
+  let body = "";
+  for (const l of labels) {
+    const [x, y, w, h] = [l.x0 * W, l.y0 * H, (l.x1 - l.x0) * W, (l.y1 - l.y0) * H];
+    const r = l.rotate ?? 0;
+    const [lw, lh] = r === 90 ? [h, w] : [w, h]; // the label's own frame: its words run along lw
+    const turn = r === 90 ? `translate(${x + w} ${y}) rotate(90)` : r === 180 ? `translate(${x + w} ${y + h}) rotate(180)` : `translate(${x} ${y})`;
+    body += `<g transform="${turn}"><rect width="${lw}" height="${lh}" rx="${l.rx ?? 0}" fill="${l.fill}"/>${l.body(lw, lh)}</g>`;
+  }
+  const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${body}</svg>`);
+  const out = await sharp(image).composite([{ input: svg }]).toFormat(meta.format === "png" ? "png" : "jpeg", { quality: 92 }).toBuffer();
+  return new Uint8Array(out);
+}
+const MODELS: { id: string; node: string; nodes?: string[]; material?: string; ratio?: number; error?: number; labels?: Label[]; out: string; texture: number }[] = [
   // the shutter of a closed shop front (pieces.mts, store_front_shutter and restaurant_vacant): the clean copy, not the graffiti one
   { id: "rollershutter_door", node: "rollershutter_door", out: "rollershutter_door", texture: 512 },
   // Atrium B (pieces in ./atrium-b.mts): the bridge cafe's folding bistro set, split by material (a textured part takes
@@ -30,8 +111,26 @@ const MODELS: { id: string; node: string; out: string; texture: number }[] = [
   { id: "outdoor_table_chair_set_01", node: "outdoor_table_chair_set_01_chair_01", out: "cafe_chair", texture: 512 },
   { id: "outdoor_table_chair_set_01", node: "outdoor_table_chair_set_01_table", out: "cafe_table", texture: 512 },
   { id: "Ottoman_01", node: "Ottoman_01", out: "ottoman", texture: 512 },
+  // the cleaning storeroom on floor 1 (pieces in ./closet.mts; approved by Augusto, 2026-12-29)
+  { id: "steel_frame_shelves_02", node: "steel_frame_shelves_02", out: "closet_shelves", texture: 512 },
+  { id: "bleach_bottle", node: "bleach_bottle", out: "bleach_bottle", texture: 256, ratio: 0.12, error: 0.004, labels: LABELS.bleach },
+  { id: "all_purpose_cleaner", node: "all_purpose_cleaner", out: "spray_cleaner", texture: 256, ratio: 0.1, error: 0.004, labels: LABELS.spray },
+  { id: "multi_cleaner_bottle", node: "multi_cleaner_bottle", nodes: ["multi_cleaner_bottle", "multi_cleaner_bottle_sticker"], out: "cleaner_bottle", texture: 256, ratio: 0.06, error: 0.004, labels: LABELS.bottle },
+  { id: "multi_cleaner_5_litre", node: "multi_cleaner_5_litre", nodes: ["multi_cleaner_5_litre", "multi_cleaner_5_litre_cap"], out: "cleaner_5l", texture: 256, ratio: 0.1, error: 0.004, labels: LABELS.fiveLitre },
+  { id: "plastic_bottle_gallon", node: "plastic_bottle_gallon", out: "gallon_bottle", texture: 256, ratio: 0.04, error: 0.004 },
+  { id: "drain_cleaner", node: "drain_cleaner", out: "drain_cleaner", texture: 256, ratio: 0.08, error: 0.004, labels: LABELS.drain },
+  { id: "plastic_broom", node: "plastic_broom", material: "plastic_broom", out: "broom_plastic", texture: 256, ratio: 0.25 },
+  { id: "plastic_broom", node: "plastic_broom", material: "plastic_broom_bristles", out: "broom_plastic_bristles", texture: 256, ratio: 0.15, error: 0.01 },
+  { id: "wooden_broom", node: "wooden_broom", nodes: ["wooden_broom_handle", "wooden_broom"], material: "wooden_broom", out: "broom_wood", texture: 256, ratio: 0.25 },
+  { id: "wooden_broom", node: "wooden_broom_bristles", material: "wooden_broom_bristles", out: "broom_wood_bristles", texture: 256, ratio: 0.2 },
+  { id: "dustpan", node: "dustpan", out: "dustpan", texture: 256, ratio: 0.3 },
+  { id: "plunger", node: "plunger", out: "plunger", texture: 256, ratio: 0.5 },
+  { id: "rubber_boots", node: "rubber_boots_dirty_l", nodes: ["rubber_boots_dirty_l", "rubber_boots_dirt_r"], out: "rubber_boots", texture: 256, ratio: 0.03, error: 0.004 },
+  { id: "cardboard_box_01", node: "cardboard_box_01", out: "cardboard_box", texture: 256, ratio: 0.05, error: 0.004 },
+  { id: "clipboard", node: "clipboard", out: "clipboard", texture: 256, ratio: 0.3 },
 ];
 const only = process.env.ONLY?.split(",");
+await MeshoptSimplifier.ready;
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
@@ -57,10 +156,28 @@ mkdirSync(OUT, { recursive: true });
 for (const m of MODELS.filter((m) => !only || only.includes(m.out))) {
   const doc = await io.read(await download(m.id));
   const nodes = doc.getRoot().listNodes();
-  if (!nodes.some((n) => n.getName() === m.node)) throw new Error(`${m.id}: no node "${m.node}" (has ${nodes.map((n) => n.getName()).join(", ")})`);
-  for (const n of nodes) if (n.getName() !== m.node) n.dispose();
-  await doc.transform(prune(), dedup(), textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: [m.texture, m.texture] }));
+  const keep = m.nodes ?? [m.node];
+  for (const k of keep) if (!nodes.some((n) => n.getName() === k)) throw new Error(`${m.id}: no node "${k}" (has ${nodes.map((n) => n.getName()).join(", ")})`);
+  for (const n of nodes) if (!keep.includes(n.getName()) && !n.listChildren().some((c) => keep.includes(c.getName()))) n.dispose();
+  if (m.material) {
+    const mats = doc.getRoot().listMaterials().map((x) => x.getName());
+    if (!mats.includes(m.material)) throw new Error(`${m.id}: no material "${m.material}" (has ${mats.join(", ")})`);
+    for (const mesh of doc.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) if (p.getMaterial()?.getName() !== m.material) p.dispose();
+  }
+  await doc.transform(prune(), dedup());
+  // a broom's bristles are blended cards: a cut-out instead, so they need no sorting and cast no see-through mess
+  for (const mat of doc.getRoot().listMaterials()) if (mat.getAlphaMode() === "BLEND") mat.setAlphaMode("MASK").setAlphaCutoff(0.5);
+  if (m.labels) {
+    const tex = doc.getRoot().listMaterials()[0]?.getBaseColorTexture();
+    if (!tex) throw new Error(`${m.id}: no base colour texture to label`);
+    tex.setImage(await paintLabels(tex.getImage()!, m.labels));
+  }
+  if (m.ratio) await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: m.ratio, error: m.error ?? 0.002 }));
+  // JPEG for every texture but a cut-out one (the bristles' alpha), which the JPEG pass skips: that one is shrunk as it is
+  await doc.transform(textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: [m.texture, m.texture] }));
+  await doc.transform(textureCompress({ encoder: sharp, resize: [m.texture, m.texture] }));
   const bytes = await io.writeBinary(doc);
   writeFileSync(`${OUT}/${m.out}.glb`, bytes);
-  console.log(`${m.id} (${m.node}) -> ${OUT}/${m.out}.glb  ${(bytes.byteLength / 1024).toFixed(0)} KB`);
+  const tris = doc.getRoot().listMeshes().reduce((a, x) => a + x.listPrimitives().reduce((b, p) => b + (p.getIndices()?.getCount() ?? 0) / 3, 0), 0);
+  console.log(`${m.id} (${keep.join(", ")}${m.material ? `, ${m.material}` : ""}) -> ${OUT}/${m.out}.glb  ${(bytes.byteLength / 1024).toFixed(0)} KB, ${tris} tris`);
 }

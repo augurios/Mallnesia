@@ -100,7 +100,8 @@
     {"piece": "bath_vanity", "x": 107.695, "y": 40, "rot": 180},
     {"piece": "bath_changer", "x": 103.2, "y": 38.065, "rot": 90},
     {"piece": "bath_dryer", "x": 105.2, "y": 38.105, "rot": 90},
-    {"piece": "bath_bin", "x": 106.6, "y": 38.25, "rot": 90}
+    {"piece": "bath_bin", "x": 106.6, "y": 38.25, "rot": 90},
+    {"piece": "closet_room", "x": 97.75, "y": 31.5, "rot": 0, "floors": [1]}
    ]
   }
  ]

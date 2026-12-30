@@ -69,6 +69,17 @@ export const es = {
         "Las otras cosas de aquí solo asustan. Esta no.",
       ],
     },
+    // On the floor of the cleaning storeroom beside the SE bathrooms (floor 1): legend 7, the food court's night noises.
+    limpieza: {
+      title: "Bitácora de aseo, turno de noche",
+      body: [
+        "Lunes. Dejé las sillas de Comidas arriba de las mesas. Volví del baño y estaban todas abajo, en fila.",
+        "Martes. Se cayeron las bandejas de la soda del fondo, una por una. No había nadie.",
+        "Jueves. Pasos detrás de mí mientras trapeaba. Si me detenía, se detenían.",
+        "Siempre pasa cuando uno está de espaldas. Si uno se queda viendo, no se mueve nada.",
+        "El guarda dice que es el edificio acomodándose. Yo ya no subo a Comidas después de las diez.",
+      ],
+    },
     // Taped inside the cinema's food stand, read the first time the player hides behind the counter (HIDE_NOTES).
     dulceria: {
       title: "Memo pegado adentro de la dulcería",

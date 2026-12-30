@@ -3,6 +3,7 @@
 // (legend 15). Which notes were read is saved (`progress.notesRead`). No DOM and no Three.js, so scripts/test-notes.mts
 // runs the exact code the game runs. The words live in strings/es-CR.ts (`notes`), keyed by the ids here.
 import { MALL_ROOM, boardNote } from "./security.ts";
+import { CLOSET, closetLog } from "./closet.ts";
 
 export interface Note {
   id: string;
@@ -15,6 +16,12 @@ export interface Note {
   /** A paper on a wall instead of the floor (part of a kit piece, which draws it): its height above the floor and the
    *  plan heading its face looks along. It is read from in front of it, looking at it. */
   wall?: { h: number; facing: number };
+}
+
+/** The night cleaner's log on its clipboard in the cleaning storeroom (closet.ts). */
+function closetNote(): Note {
+  const c = closetLog();
+  return { id: "limpieza", floor: CLOSET.floor, x: c.x, y: c.y, yaw: 0, wall: { h: c.h, facing: c.facing } };
 }
 
 /** The guard's log pinned on a room's corkboard (security.ts, `boardNote`): the floor 3 office's, or its copy's in the office level. */
@@ -35,6 +42,10 @@ export const NOTES: Note[] = [
   { id: "peon", floor: 0, x: 60, y: 90, yaw: 2.4 },
   // the main doors' rule, at the north end of the floor 1 east hall: look up from it, and the doors' light is at the far end
   { id: "puerta", floor: 0, x: 81, y: 150, yaw: 0.9 },
+  // the night cleaner's log (legend 7, the food court's night noises), on a clipboard on the west wall of the cleaning
+  // storeroom beside the SE bathrooms (closet.ts; the closet_room kit piece draws it), whose door only the mall opens
+  // (docs/floorplans/secret_doors.json, f1_closet). Out of reach from the entry hall while the door is shut.
+  closetNote(),
   { id: "parqueo", floor: 1, x: 14, y: 90, yaw: -1.2 },
   { id: "servicio", floor: 2, x: 48, y: 100, yaw: 0.2 },
   { id: "miradas", floor: 2, x: 109, y: 155, yaw: 1.9 },

@@ -921,6 +921,9 @@ export function createRuntime(root: HTMLElement, options: RuntimeOptions = {}): 
         doors.unlock(SECURITY_DOOR);
         doors.openNow(SECURITY_DOOR);
       }
+      // debug (screenshots): any door open at once by its id, e.g. ?dooropen=f1_closet (the cleaning storeroom's)
+      const openId = params.get("dooropen");
+      if (openId) doors.openNow(openId);
       // the key on the garages' booth hook (any built already too)
       void piece("sec_key_ring").then((o) => {
         if (!o) return;

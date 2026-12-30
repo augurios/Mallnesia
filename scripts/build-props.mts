@@ -201,7 +201,14 @@ function tryPlace(name: string, floor: number, x: number, y: number, rotDeg: num
       if (at(f, i, j) !== WALK) return drop("not clear floor");
       if (isZone(kindAt(f, i, j))) return drop("near a stair");
     }
-  if (doors.some((d) => d.floor === floor && Math.hypot(d.x - x, d.y - y) < 3)) return drop("near a secret door");
+  // (3 m round a double door's swing; a single leaf, the storeroom's, only the circle its leaf sweeps round its hinge,
+  // at the door line's low end)
+  const nearDoor = (d: (typeof doors)[number]) => {
+    if (d.leaves !== 1) return Math.hypot(d.x - x, d.y - y) < 3;
+    const [hx, hy] = d.axis === "x" ? [d.x - d.width / 2, d.y] : [d.x, d.y - d.width / 2];
+    return Math.hypot(hx - x, hy - y) < d.width + 0.1;
+  };
+  if (doors.some((d) => d.floor === floor && nearDoor(d))) return drop("near a secret door");
   if (!beside && placed.some((o) => o.floor === floor && Math.hypot(o.x - x, o.y - y) < o.radius + piece.radius)) return drop("on another piece");
   const reach = piece.radius + 0.1;
   if (!beside && fronts.some((b) => b.floor === floor && x > b.x0 - reach && x < b.x1 + reach && y > b.y0 - reach && y < b.y1 + reach)) return drop("against a shop front");

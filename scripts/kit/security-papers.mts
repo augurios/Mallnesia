@@ -324,6 +324,25 @@ export function doorPlacardSvg(): string {
   return svg(W, H, b);
 }
 
+/** The cleaning storeroom's placard (closet_door_leaf, floor 1 beside the SE bathrooms): a blue enamel sign with a
+ *  bucket-and-mop pictogram, "ASEO", "CUARTO DE LIMPIEZA · SOLO PERSONAL". 720 x 280, like the security door's. */
+export function closetPlacardSvg(): string {
+  const W = 720;
+  const H = 280;
+  let b = `<rect width="${W}" height="${H}" fill="#1f4f8a"/>`;
+  b += `<rect x="10" y="10" width="${W - 20}" height="${H - 20}" fill="none" stroke="#e9e2d6" stroke-width="6"/>`;
+  // a bucket with a mop standing in it
+  b += `<path d="M78 128 h96 l-12 92 h-72 z" fill="#e9e2d6"/><rect x="72" y="118" width="108" height="14" rx="4" fill="#e9e2d6"/>`;
+  b += `<path d="M92 128 q34 -30 68 0" fill="none" stroke="#e9e2d6" stroke-width="6"/>`;
+  b += `<path d="M146 150 L190 40" stroke="#e9e2d6" stroke-width="10" stroke-linecap="round"/>`;
+  b += `<path d="M128 150 q10 -26 28 -10 q14 -16 18 12 z" fill="#1f4f8a" stroke="#e9e2d6" stroke-width="5"/>`;
+  b += text(228, 136, 82, "ASEO", { weight: 700, fill: "#f2ece0" });
+  b += text(230, 186, 28, "CUARTO DE LIMPIEZA", { weight: 700, fill: "#f2ece0" });
+  b += text(230, 222, 24, "SOLO PERSONAL", { weight: 700, fill: "#f2ece0" });
+  for (const [x, y] of [[30, 30], [W - 30, 30], [30, H - 30], [W - 30, H - 30]]) b += `<circle cx="${x}" cy="${y}" r="8" fill="#c9c3b6"/>`;
+  return svg(W, H, b);
+}
+
 /** The key's tag (sec_key_ring): the 13th key of the office's cabinet ("13 ??? no está" on its index). 300 x 140. */
 export function keyTagSvg(): string {
   const W = 300;

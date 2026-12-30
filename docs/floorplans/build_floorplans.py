@@ -175,8 +175,8 @@ BALCONIES = [
 
 COLORS = {"void": "#cfe3ff", "hall": "#f4f4f4", "elevator": "#ff9a9a", "stairs": "#e0c8a0",
           "escalator": "#ffe680", "shop": "#dcdcdc", "bath": "#9be29b", "restroom": "#c4f0c4", "garage": "#c9c9d8",
-          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "wall": "#9a9a9a", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "pit": "#8fc79a", "opening": "#cfe3ff"}
-WALKABLE = {"office", "cinema_lobby", "cinema_hall", "void", "hall", "bath", "restroom", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
+          "secret": "#e3c9f0", "intermittent": "#d6b3ff", "cinema_lobby": "#e4dcf5", "cinema_hall": "#e4dcf5", "cinema": "#8a8aa8", "kiosk": "#f7d774", "machines": "#f0a8d0", "foodcourt": "#fff0cc", "restaurant": "#f2b8a0", "wall": "#9a9a9a", "balcony": "#bfe6dc", "restaurant_open": "#fbd9c8", "bridge": "#fff6e0", "office": "#b9d3e8", "closet": "#a8c8c0", "pit": "#8fc79a", "opening": "#cfe3ff"}
+WALKABLE = {"office", "closet", "cinema_lobby", "cinema_hall", "void", "hall", "bath", "restroom", "garage", "secret", "foodcourt", "balcony", "restaurant_open", "bridge"}
 
 
 def north_floor2(items):
@@ -356,6 +356,13 @@ def floor_items(floor):
             items.append((r["id"], "Bathroom (%s), %s" % ("men's room" if r["who"] == "men" else "women's room", area["id"].upper()), ("box", (x0, x1, y0, y1)), "restroom"))
         for n, (x0, x1, y0, y1) in enumerate(area["walls"]):
             items.append(("%s_bath_wall_%d" % (area["id"], n + 1), "Bathroom wall (%s)" % area["id"].upper(), ("box", (x0, x1, y0, y1)), "wall"))
+    if floor == 1:
+        # the cleaning storeroom (decided by Augusto, 2026-12-29): the solid 3 x 3 m block at the south end of the SE
+        # bathrooms' entry hall (baths.json, its first wall) is hollowed out, its 0.5 m walls kept (the men's room wall
+        # is its east side). Its 1 m doorway is in its north wall, onto the entry hall, half a metre in from the west wall
+        # (so the leaf, swung in, lies clear of that wall); the door in it is one only the mall opens (secret_doors.json, f1_closet). The night cleaner's log lies inside (src/engine/notes.ts, limpieza).
+        items.append(("cleaning_closet", "Cleaning storeroom (floor 1, south end of the SE bathrooms' entry hall)", ("box", (96.5, 99, 30.5, 32.5)), "closet"))
+        items.append(("cleaning_closet_door", "Doorway from the SE bathrooms' entry hall into the cleaning storeroom", ("box", (97, 98, 32.5, 33)), "closet"))
     return items
 
 
@@ -409,7 +416,7 @@ LABELS = {"secret_2_room": "open rest.", "east_stores_rest": "rest.", "atrium_b"
           "a_escalators": "escalators", "n_hall_up": "wide hall", "east_stores": "east stores", "ne_end_store": "store",
           "south_hall": "south hall", "south_shop_1": "shop", "south_shop_3": "shop",
           "east_hall": "east hall", "west_hall_inner": "west hall", "west_hall_outer": "west hall",
-          "hall_ew_garage": "garage hall", "cinema_food": "cinema food", "cinema_hall_1": "", "cinema_hall_2": "", "boxoffice": "", "w2n_wood_kiosk": "", "main_entrance_kiosk": "", "bank": "bank", "atrium_b_bridge": "", "boxoffice_floor": "",  "int_elevator_w2n": "i-elev", "int_elevator_w1n": "i-elev", "int_stairs_w1s": "i-stairs", "balcony_south": "balcony", "balcony_side": "balcony", "security_office": "security", "security_office_door": "", "esc_landing_2w": "", "esc_landing_2e": "", "esc_landing_3w": "", "esc_landing_3e": ""}
+          "hall_ew_garage": "garage hall", "cinema_food": "cinema food", "cinema_hall_1": "", "cinema_hall_2": "", "boxoffice": "", "w2n_wood_kiosk": "", "main_entrance_kiosk": "", "bank": "bank", "atrium_b_bridge": "", "boxoffice_floor": "",  "int_elevator_w2n": "i-elev", "int_elevator_w1n": "i-elev", "int_stairs_w1s": "i-stairs", "balcony_south": "balcony", "balcony_side": "balcony", "security_office": "security", "security_office_door": "", "cleaning_closet": "", "cleaning_closet_door": "", "esc_landing_2w": "", "esc_landing_2e": "", "esc_landing_3w": "", "esc_landing_3e": ""}
 VERTICAL = ("parking", "secret_hall", "east_hall", "west_hall_inner", "west_hall_outer", "west_2n", "west_2s")
 
 

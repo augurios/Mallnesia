@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
-// The mall opens, closes and slams its own doors; the player uses the secret-hallway doors with E. Doors come from the
+// The mall opens, closes and slams its own doors; the player uses the secret-hallway doors with E (not the garage door
+// or the cleaning storeroom's, `mallOnly`: only the mall moves those). Doors come from the
 // blockout GLB (see scripts/blockout/doors.mts): a root node per door with one pivot node per leaf. A door with a `lock`
 // (the security office's, f3_security) stays shut until the player holds its key (`unlock`): the mall never opens it
 // while locked, and once unlocked it is like the others. Its leaves are kit pieces put on the pivots (`dressLeaves`).
@@ -79,7 +80,7 @@ export class Doors {
         z: o.position.z,
         axis: o.userData.axis,
         half: o.userData.width / 2,
-        locked: o.userData.leadsTo === "garage",
+        locked: o.userData.leadsTo === "garage" || o.userData.mallOnly === true, // (the garage door, the storeroom's)
         lock: typeof o.userData.lock === "string" ? o.userData.lock : null,
         key: typeof o.userData.lock === "string" ? o.userData.lock : null,
         leaves,

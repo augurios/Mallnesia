@@ -150,6 +150,14 @@ const VIEWS: { name: string; floor: number; x: number; y: number; yaw: number; p
   { name: "bath_east_floor2", floor: 2, x: 102, y: 37, yaw: 90, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
   { name: "bath_east_floor3", floor: 3, x: 102, y: 33, yaw: 90, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
   { name: "secret3_north", floor: 3, x: 60, y: 199.5, yaw: 270, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
+  // the cleaning storeroom beside the SE bathrooms (floor 1): its door from the entry hall, then open, inside (the
+  // shelves, sink, bucket and cart; the log on its clipboard on the west wall)
+  { name: "closet_door", floor: 1, x: 97.6, y: 37, yaw: 180, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&doors=off&ambient=12&fov=80" },
+  { name: "closet_inside", floor: 1, x: 97.5, y: 35, yaw: 180, pitch: -14, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&doors=off&dooropen=f1_closet&ambient=12&fov=80" },
+  { name: "closet_room", floor: 1, x: 97.55, y: 32.15, yaw: 215, pitch: -16, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&doors=off&dooropen=f1_closet&ambient=12&fov=90" },
+  { name: "closet_room_west", floor: 1, x: 98.3, y: 32.2, yaw: 145, pitch: -12, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&doors=off&dooropen=f1_closet&ambient=12&fov=90" },
+  { name: "closet_log", floor: 1, x: 97.0, y: 31.55, yaw: 90, pitch: -4, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&doors=off&dooropen=f1_closet&ambient=12&fov=45" },
+  { name: "closet_dark", floor: 1, x: 97.55, y: 32.15, yaw: 215, pitch: -16, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&doors=off&dooropen=f1_closet&flash=1&fov=80" },
   { name: "secret3_nw", floor: 3, x: 16.5, y: 180, yaw: 0, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
   { name: "secret3_east", floor: 3, x: 109.5, y: 192, yaw: 180, pitch: 0, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },
   { name: "walkin_posters", floor: 2, x: 52, y: 4.3, yaw: 0, pitch: 6, extra: "&girl=off&watchers=off&shadow=off&guard=off&noise=off&screens=off&ambient=12&fov=80" },

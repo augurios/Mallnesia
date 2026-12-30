@@ -4,14 +4,14 @@ import { floors, at } from "./grid.mts";
 import { geo, boxGeo } from "./geo.mts";
 
 // ---- secret-hallway doors ------------------------------------------------------------------------
-// Double doors from docs/floorplans/secret_doors.json. Each door is a root node ("door_<id>", extras
+// Double doors from docs/floorplans/secret_doors.json (or a single leaf, `leaves: 1`: the storeroom's). Each door is a root node ("door_<id>", extras
 // carry its placement) with one pivot node per leaf ("door_<id>_a/_b", extras.sign = which way +angle
 // swings it). src/engine/doors.ts animates the pivots. A lintel above the leaves goes into "walls".
 
 export const DOOR_T = 0.06; // leaf thickness
 export const SWING: Record<string, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }; // (x, z) in three.js coords
 
-export interface DoorDef { id: string; floor: number; x: number; y: number; axis: "x" | "y"; width: number; swing: string; leadsTo?: string; lock?: string; style?: "steel"; depth?: number }
+export interface DoorDef { id: string; floor: number; x: number; y: number; axis: "x" | "y"; width: number; swing: string; leadsTo?: string; lock?: string; style?: "steel" | "closet"; depth?: number; leaves?: 1 | 2; mallOnly?: boolean }
 export const doorData = JSON.parse(readFileSync(`${PLANS}/secret_doors.json`, "utf8")) as { height: number; doors: DoorDef[] };
 
 
@@ -34,9 +34,9 @@ return doorData.doors.map((d) => {
 
   // Lintel: closes the gap between the leaves and the dropped ceiling.
   // Same thickness as the leaves, so their faces are flush and the closed door shows no step or seam.
-  // A steel door fills its doorway's reveal (`depth`): the lintel is as deep as the wall, and a steel frame lines the
-  // opening (jambs and head, a stop bead each side of the leaves).
-  const t = d.style === "steel" ? (d.depth ?? DOOR_T) : DOOR_T;
+  // A steel door (style steel, or the storeroom's closet) fills its doorway's reveal (`depth`): the lintel is as deep as
+  // the wall, and a steel frame lines the opening (jambs and head, a stop bead each side of the leaves).
+  const t = d.style ? (d.depth ?? DOOR_T) : DOOR_T;
   const lx = d.axis === "x" ? half : t / 2;
   const lz = d.axis === "x" ? t / 2 : half;
   const add = (name: string, g: ReturnType<typeof boxGeo>) => {
@@ -46,8 +46,8 @@ return doorData.doors.map((d) => {
     wg.nrm.push(...g.nrm);
     for (const k of g.idx) wg.idx.push(base + k);
   };
-  add("walls", boxGeo(d.x - lx, d.x + lx, y0 + doorData.height + (d.style === "steel" ? 0.06 : 0), y0 + CEIL_H, -d.y - lz, -d.y + lz));
-  if (d.style === "steel") {
+  add("walls", boxGeo(d.x - lx, d.x + lx, y0 + doorData.height + (d.style ? 0.06 : 0), y0 + CEIL_H, -d.y - lz, -d.y + lz));
+  if (d.style) {
     const F = 0.06; // the frame's face width
     const ax = d.axis === "x";
     const box = (a0: number, a1: number, b0: number, b1: number, yA: number, yB: number) =>
